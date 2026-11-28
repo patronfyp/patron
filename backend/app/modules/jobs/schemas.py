@@ -7,12 +7,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from app.modules.companies.schemas import logo_url
 from app.modules.profiles.models import WorkMode
 
 from .models import JobLevel, JobType
 
 # Monthly PKR - catches a typo with three extra zeros, as on profiles.
-_MAX_SALARY = 10_000_000
+MAX_SALARY = 10_000_000
 _MAX_OPENINGS = 50
 _MAX_DESCRIPTION = 10_000
 _MAX_REQUIREMENTS = 5_000
@@ -82,8 +83,8 @@ class JobCreate(_JobFields):
     title: str = Field(min_length=1, max_length=150)
     location: str = Field(min_length=1, max_length=100)
     work_mode: WorkMode
-    salary_min: int | None = Field(default=None, ge=0, le=_MAX_SALARY)
-    salary_max: int | None = Field(default=None, ge=0, le=_MAX_SALARY)
+    salary_min: int | None = Field(default=None, ge=0, le=MAX_SALARY)
+    salary_max: int | None = Field(default=None, ge=0, le=MAX_SALARY)
     openings: int = Field(default=1, ge=1, le=_MAX_OPENINGS)
 
     @field_validator("title", "location")
@@ -112,8 +113,8 @@ class JobUpdate(_JobFields):
     title: str | None = Field(default=None, min_length=1, max_length=150)
     location: str | None = Field(default=None, min_length=1, max_length=100)
     work_mode: WorkMode | None = None
-    salary_min: int | None = Field(default=None, ge=0, le=_MAX_SALARY)
-    salary_max: int | None = Field(default=None, ge=0, le=_MAX_SALARY)
+    salary_min: int | None = Field(default=None, ge=0, le=MAX_SALARY)
+    salary_max: int | None = Field(default=None, ge=0, le=MAX_SALARY)
     openings: int | None = Field(default=None, ge=1, le=_MAX_OPENINGS)
 
 
@@ -159,3 +160,84 @@ class JobPage(BaseModel):
 
     items: list[JobRead]
     total: int
+
+
+# --- The jobs board (#130, ADR 0026): what any signed-in user sees. ---
+
+# A page of the board; search results are capped the same way.
+BOARD_PAGE_SIZE = 20
+MAX_BOARD_PAGE = 50
+# Filters a request may send; more is a mistake or a scrape.
+MAX_FILTER_SKILLS = 10
+
+
+class CompanyBrief(BaseModel):
+    """The company on a job card - no members, no settings."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    domain: str
+    logo_key: str | None = Field(exclude=True)
+
+    @computed_field
+    @property
+    def logo_url(self) -> str | None:
+        return logo_url(self.logo_key)
+
+
+class JobCard(BaseModel):
+    """A job on the board: enough for a card, without the long text."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    location: str
+    work_mode: WorkMode
+    job_type: JobType | None
+    level: JobLevel | None
+    salary_min: int | None
+    salary_max: int | None
+    openings: int
+    skills: list[str]
+    published_at: datetime | None
+    expires_at: datetime | None
+    company: CompanyBrief
+    # Whether the signed-in user saved it.
+    saved: bool
+    status_stored: str = Field(validation_alias="status", exclude=True)
+    is_expired: bool = Field(exclude=True)
+
+    @computed_field
+    @property
+    def status(self) -> DisplayStatus:
+        """Always "open" on the board; a saved or own-company job may not be."""
+        return "expired" if self.is_expired else self.status_stored
+
+
+class JobDetail(JobCard):
+    """GET /jobs/{id} - the card plus the full posting."""
+
+    description: str | None
+    requirements: str | None
+
+
+class JobCardPage(BaseModel):
+    items: list[JobCard]
+    total: int
+
+
+class JobSearch(BaseModel):
+    """The board's search and filters, all optional and combinable."""
+
+    q: str | None = None
+    location: str | None = None
+    work_mode: WorkMode | None = None
+    job_type: JobType | None = None
+    level: JobLevel | None = None
+    salary_min: int | None = None
+    salary_max: int | None = None
+    # Lowercased; a job matches if it has any of them.
+    skills: list[str] = []

@@ -17,11 +17,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
-from app.modules.companies.models import MemberRole
+from app.modules.companies.models import Company, MemberRole
 
 from . import repository
 from .models import Job, JobStatus
-from .schemas import MIN_DESCRIPTION, JobCreate, JobPage, JobPublish, JobRead, JobUpdate
+from .schemas import (
+    MIN_DESCRIPTION,
+    JobCard,
+    JobCardPage,
+    JobCreate,
+    JobDetail,
+    JobPage,
+    JobPublish,
+    JobRead,
+    JobSearch,
+    JobUpdate,
+)
 
 _WRITERS = {MemberRole.OWNER, MemberRole.RECRUITER, MemberRole.HIRING_MANAGER}
 # Fields that may be cleared with null while a draft; the rest are required.
@@ -169,3 +180,58 @@ async def delete_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> No
     if job.status != JobStatus.DRAFT:
         raise ConflictError("Only a draft can be deleted; close a published job instead.")
     await repository.delete(session, job)
+
+
+# --- The jobs board (#130, ADR 0026): any signed-in user. ---
+
+
+def _card[Card: JobCard](cls: type[Card], job: Job, company: Company, saved: bool) -> Card:
+    fields = {name: getattr(job, name) for name in cls.model_fields if hasattr(job, name)}
+    return cls.model_validate({**fields, "status": job.status, "company": company, "saved": saved})
+
+
+def _visible(job: Job) -> bool:
+    return job.status == JobStatus.OPEN and not job.is_expired
+
+
+async def search_board(
+    session: AsyncSession, user: User, search: JobSearch, *, limit: int, offset: int
+) -> JobCardPage:
+    """Open jobs matching every filter, newest first. Two queries per page."""
+    rows, total = await repository.search_board(
+        session, user.id, search, now=datetime.now(UTC), limit=limit, offset=offset
+    )
+    return JobCardPage(items=[_card(JobCard, *row) for row in rows], total=total)
+
+
+async def get_board_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> JobDetail:
+    """An open job, or any job of the user's own company. Anything else is a
+    404, so drafts and closed jobs don't show that they exist."""
+    row = await repository.get_board_job(session, user.id, job_id)
+    if row is None:
+        raise NotFoundError("No such job")
+    job, company, saved = row
+    if not _visible(job):
+        membership = await companies_repository.get_membership(session, user.id)
+        if membership is None or membership[0].id != company.id:
+            raise NotFoundError("No such job")
+    return _card(JobDetail, job, company, saved)
+
+
+async def list_saved(session: AsyncSession, user: User, *, limit: int, offset: int) -> JobCardPage:
+    """My saved jobs, last saved first. Closed and expired ones stay, marked."""
+    rows, total = await repository.list_saved(session, user.id, limit=limit, offset=offset)
+    return JobCardPage(items=[_card(JobCard, *row) for row in rows], total=total)
+
+
+async def save_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> None:
+    """Only an open job can be saved. Saving twice is fine."""
+    row = await repository.get_board_job(session, user.id, job_id)
+    if row is None or not _visible(row[0]):
+        raise NotFoundError("No such open job")
+    await repository.save_job(session, user.id, job_id)
+
+
+async def unsave_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> None:
+    """Works whatever the job's status now; unsaving twice is fine."""
+    await repository.unsave_job(session, user.id, job_id)
