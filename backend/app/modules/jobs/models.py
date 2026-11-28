@@ -5,7 +5,19 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import ARRAY, DateTime, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import (
+    ARRAY,
+    Computed,
+    DateTime,
+    ForeignKey,
+    Index,
+    PrimaryKeyConstraint,
+    String,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -43,6 +55,18 @@ class Job(Base):
         Index("ix_jobs_company_id_status", "company_id", "status"),
         # "Open jobs, newest first" - the public listing (#130).
         Index("ix_jobs_status_published_at", "status", "published_at"),
+        # Job search (#130, ADR 0026): "contains" matches on title and
+        # location, and "has any of these skills" on the lowercased skills.
+        *(
+            Index(
+                f"ix_jobs_{column}_trgm",
+                column,
+                postgresql_using="gin",
+                postgresql_ops={column: "gin_trgm_ops"},
+            )
+            for column in ("title", "location")
+        ),
+        Index("ix_jobs_skill_keys", "skill_keys", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -65,6 +89,12 @@ class Job(Base):
     level: Mapped[str | None] = mapped_column(String(20), default=None)
     skills: Mapped[list[str]] = mapped_column(
         ARRAY(String(50)), default=list, server_default=text("'{}'")
+    )
+    # `skills` lowercased, kept by Postgres, so search and filters ignore case.
+    # jobs_skill_keys() is created in migration f3a9c1d2b7e4.
+    # The Postgres ARRAY type gives `contains` (@>) and `overlap` (&&).
+    skill_keys: Mapped[list[str]] = mapped_column(
+        PG_ARRAY(String(50)), Computed("jobs_skill_keys(skills)", persisted=True)
     )
 
     # Values come from JobStatus.
@@ -95,3 +125,18 @@ class Job(Base):
 
     def __repr__(self) -> str:
         return f"<Job id={self.id} title={self.title!r} status={self.status!r}>"
+
+
+class SavedJob(Base):
+    """A job a user saved to come back to (#130). Kept when the job closes."""
+
+    __tablename__ = "saved_jobs"
+    __table_args__ = (PrimaryKeyConstraint("user_id", "job_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # Indexed for "who saved this job" and the cascade when a draft is deleted.
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __repr__(self) -> str:
+        return f"<SavedJob user={self.user_id} job={self.job_id}>"

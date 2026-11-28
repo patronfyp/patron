@@ -5,12 +5,30 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Query, status
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentUser, LimiterDep, SessionDep
+from app.core.rate_limit import JOB_SEARCH_PER_USER
+from app.modules.profiles.models import WorkMode
 
 from . import service
-from .schemas import JobCreate, JobPage, JobPublish, JobRead, JobUpdate
+from .models import JobLevel, JobType
+from .schemas import (
+    BOARD_PAGE_SIZE,
+    MAX_BOARD_PAGE,
+    MAX_FILTER_SKILLS,
+    MAX_SALARY,
+    JobCardPage,
+    JobCreate,
+    JobDetail,
+    JobPage,
+    JobPublish,
+    JobRead,
+    JobSearch,
+    JobUpdate,
+)
 
 router = APIRouter(prefix="/companies/me/jobs", tags=["jobs"])
+# The jobs board (#130): open jobs for any signed-in user.
+board_router = APIRouter(prefix="/jobs", tags=["jobs board"])
 
 _UNAUTHORIZED = {401: {"description": "Missing, invalid or expired access token"}}
 _NO_COMPANY = {404: {"description": "You don't belong to a company yet"}}
@@ -147,3 +165,114 @@ async def reopen_job(
 )
 async def delete_job(job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep) -> None:
     await service.delete_job(session, current_user, job_id)
+
+
+# --- The jobs board (#130, ADR 0026) ---
+
+_NOT_VISIBLE = {404: {"description": "No such job, or not open and not your company's"}}
+
+Limit = Annotated[int, Query(ge=1, le=MAX_BOARD_PAGE)]
+Offset = Annotated[int, Query(ge=0)]
+Salary = Annotated[int | None, Query(ge=0, le=MAX_SALARY, description="Monthly PKR")]
+
+
+@board_router.get(
+    "",
+    response_model=JobCardPage,
+    summary="Browse and search open jobs",
+    responses={
+        **_UNAUTHORIZED,
+        422: {"description": "A bad filter, limit or offset"},
+        429: {"description": "More than 60 searches a minute"},
+    },
+)
+async def search_jobs(
+    current_user: CurrentUser,
+    session: SessionDep,
+    limiter: LimiterDep,
+    q: Annotated[
+        str | None,
+        Query(max_length=100, description="Part of a title or company name, or a whole skill"),
+    ] = None,
+    location: Annotated[str | None, Query(max_length=100, description="Part of a place")] = None,
+    work_mode: WorkMode | None = None,
+    job_type: JobType | None = None,
+    level: JobLevel | None = None,
+    salary_min: Salary = None,
+    salary_max: Salary = None,
+    skills: Annotated[
+        list[str] | None,
+        Query(max_length=MAX_FILTER_SKILLS, description="Jobs with any of these skills"),
+    ] = None,
+    limit: Limit = BOARD_PAGE_SIZE,
+    offset: Offset = 0,
+) -> JobCardPage:
+    """Open jobs, newest first, each with its company and whether you saved
+    it. Every filter is optional and they combine. A salary filter keeps only
+    jobs whose range overlaps it, so jobs with no salary drop out."""
+    await limiter.hit(JOB_SEARCH_PER_USER, str(current_user.id))
+    query = (q or "").strip()
+    search = JobSearch(
+        # One letter matches nearly everything and can't use the index.
+        q=query if len(query) >= 2 else None,
+        location=(location or "").strip() or None,
+        work_mode=work_mode,
+        job_type=job_type,
+        level=level,
+        salary_min=salary_min,
+        salary_max=salary_max,
+        skills=sorted({s.strip().lower() for s in skills or [] if s.strip()}),
+    )
+    return await service.search_board(session, current_user, search, limit=limit, offset=offset)
+
+
+@board_router.get(
+    "/saved",
+    response_model=JobCardPage,
+    summary="My saved jobs",
+    responses=_UNAUTHORIZED,
+)
+async def list_saved_jobs(
+    current_user: CurrentUser,
+    session: SessionDep,
+    limit: Limit = BOARD_PAGE_SIZE,
+    offset: Offset = 0,
+) -> JobCardPage:
+    """Last saved first. A job that has since closed or expired stays, with that status."""
+    return await service.list_saved(session, current_user, limit=limit, offset=offset)
+
+
+@board_router.get(
+    "/{job_id}",
+    response_model=JobDetail,
+    summary="Open a job",
+    responses={**_UNAUTHORIZED, **_NOT_VISIBLE},
+)
+async def get_board_job(
+    job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> JobDetail:
+    """The full posting and its company. Drafts and closed jobs are only
+    visible to that company's team."""
+    return await service.get_board_job(session, current_user, job_id)
+
+
+@board_router.put(
+    "/{job_id}/save",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Save a job",
+    responses={**_UNAUTHORIZED, 404: {"description": "No such open job"}},
+)
+async def save_job(job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep) -> None:
+    """Saving twice is fine."""
+    await service.save_job(session, current_user, job_id)
+
+
+@board_router.delete(
+    "/{job_id}/save",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Unsave a job",
+    responses=_UNAUTHORIZED,
+)
+async def unsave_job(job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep) -> None:
+    """Unsaving a job you hadn't saved is fine."""
+    await service.unsave_job(session, current_user, job_id)

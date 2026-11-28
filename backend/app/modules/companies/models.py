@@ -62,6 +62,15 @@ class Company(Base):
     """A company hiring through PATRON. Every row is verified by construction."""
 
     __tablename__ = "companies"
+    # Job search (#130) matches "company name contains ..."; needs pg_trgm.
+    __table_args__ = (
+        Index(
+            "ix_companies_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
 

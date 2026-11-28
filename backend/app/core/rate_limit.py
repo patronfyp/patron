@@ -47,6 +47,8 @@ CONNECTION_REQUESTS_PER_USER = Limit("connect-user", 50, timedelta(days=1))
 # Plenty for typing in a search box (one request per pause); stops scraping
 # the member list.
 PEOPLE_SEARCH_PER_USER = Limit("search-user", 60, timedelta(minutes=1))
+# Every jobs-board page, filtered or not: plenty for browsing, stops scraping.
+JOB_SEARCH_PER_USER = Limit("job-search-user", 60, timedelta(minutes=1))
 
 
 def client_ip(request: Request) -> str:
