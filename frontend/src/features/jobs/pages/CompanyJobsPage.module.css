@@ -1,0 +1,54 @@
+/* The company's jobs. Page padding as Recruiter · Overview (15:2): 28px under
+   the top bar, 40px sides; the table sits in a Card (radius 14, 20px padding). */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1188px;
+  padding: 28px 40px 56px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-surface);
+  box-shadow: var(--patron-elevation-button);
+}
+
+/* Narrow screens scroll the table sideways instead of squashing it. */
+.scroll {
+  overflow-x: auto;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}
+
+.message {
+  margin: 0;
+  padding: 40px 0;
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
+  text-align: center;
+  color: var(--patron-text-tertiary);
+}
+
+@media (max-width: 860px) {
+  .page {
+    padding: 20px 16px 40px;
+  }
+}

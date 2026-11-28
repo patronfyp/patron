@@ -1,0 +1,35 @@
+/* No Figma frame: antd's Modal with the body type styles. */
+
+.text,
+.hint {
+  margin: 0;
+}
+
+.text {
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0 8px;
+}
+
+.label {
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-text-primary);
+}
+
+.select {
+  width: 160px;
+}
+
+.hint {
+  font: var(--patron-type-caption);
+  letter-spacing: var(--patron-type-caption-tracking);
+  color: var(--patron-text-tertiary);
+}

@@ -25,3 +25,53 @@ export function jobSummary(job) {
       : null
   return [job.location, WORK_MODE_LABELS[job.work_mode], salary].filter(Boolean).join(' · ')
 }
+
+// JobType and JobLevel in backend/app/modules/jobs/models.py.
+export const JOB_TYPES = [
+  { value: 'full_time', label: 'Full-time' },
+  { value: 'part_time', label: 'Part-time' },
+  { value: 'contract', label: 'Contract' },
+  { value: 'internship', label: 'Internship' },
+]
+
+export const JOB_LEVELS = [
+  { value: 'intern', label: 'Intern' },
+  { value: 'junior', label: 'Junior' },
+  { value: 'mid', label: 'Mid-level' },
+  { value: 'senior', label: 'Senior' },
+  { value: 'lead', label: 'Lead' },
+]
+
+/**
+ * The status a job shows (ADR 0025) and its chip (Figma Chip/*, 15:329):
+ * open is the accent, expired a warning, a draft the AI blue, closed neutral.
+ */
+export const JOB_STATUSES = [
+  { value: 'draft', label: 'Draft', tone: 'ai' },
+  { value: 'open', label: 'Open', tone: 'accent' },
+  { value: 'expired', label: 'Expired', tone: 'warning' },
+  { value: 'closed', label: 'Closed', tone: 'neutral' },
+]
+
+// The backend's publish rules (backend/app/modules/jobs/schemas.py).
+export const MIN_DESCRIPTION = 50
+export const OPEN_DAYS = [7, 14, 30, 60, 90]
+export const DEFAULT_OPEN_DAYS = 30
+
+const JOB_TYPE_LABELS = Object.fromEntries(JOB_TYPES.map((type) => [type.value, type.label]))
+const JOB_LEVEL_LABELS = Object.fromEntries(JOB_LEVELS.map((level) => [level.value, level.label]))
+
+/** "Mid-level · Full-time" - only the parts that are set. */
+export function jobKind(job) {
+  return [JOB_LEVEL_LABELS[job.level], JOB_TYPE_LABELS[job.job_type]].filter(Boolean).join(' · ')
+}
+
+/** "28 Nov 2026", or null. */
+export function formatJobDate(isoTime) {
+  if (!isoTime) return null
+  return new Date(isoTime).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}

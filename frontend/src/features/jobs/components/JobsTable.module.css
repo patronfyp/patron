@@ -1,0 +1,73 @@
+/* "Top referred candidates", Figma Recruiter · Overview (15:329): a 32px
+   tinted header (radius 8, 11px uppercase label), rows 10px x 12px with a
+   hairline under each, 12px between columns. --patron-* from config/theme.js. */
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.head th {
+  padding: 8px 12px;
+  background: var(--patron-bg-subtle);
+  font: var(--patron-type-label);
+  letter-spacing: var(--patron-type-label-tracking);
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--patron-text-tertiary);
+}
+
+.head th:first-child {
+  border-radius: var(--patron-radius-md) 0 0 var(--patron-radius-md);
+}
+
+.head th:last-child {
+  border-radius: 0 var(--patron-radius-md) var(--patron-radius-md) 0;
+}
+
+.row td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--patron-border-subtle);
+  vertical-align: middle;
+}
+
+.title {
+  display: block;
+  font: var(--patron-type-body-semibold);
+  letter-spacing: var(--patron-type-body-semibold-tracking);
+  color: var(--patron-text-primary);
+}
+
+a.title:hover {
+  color: var(--patron-accent-text);
+}
+
+.summary {
+  display: block;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.cell {
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  white-space: nowrap;
+  color: var(--patron-text-secondary);
+}
+
+.actions {
+  width: 1%;
+  text-align: right;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

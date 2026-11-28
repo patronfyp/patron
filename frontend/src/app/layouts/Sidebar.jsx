@@ -2,12 +2,14 @@ import { Dropdown } from 'antd'
 import { NavLink, useNavigate } from 'react-router-dom'
 
 import patronMark from '@/assets/brand/patron-mark.svg'
+import briefcaseIcon from '@/assets/icons/briefcase.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import homeIcon from '@/assets/icons/home-16.svg'
 import searchIcon from '@/assets/icons/search-15.svg'
 import userIcon from '@/assets/icons/user-16.svg'
 import usersIcon from '@/assets/icons/users-16.svg'
 import { useAuthStore, useLogout } from '@/features/auth'
+import { useMyCompany } from '@/features/companies'
 import { useConnectionRequests } from '@/features/connections'
 import { useProfile } from '@/features/onboarding'
 import { fileUrl } from '@/shared/api/fileUrl'
@@ -28,10 +30,12 @@ const ROLE_LABELS = {
  * Builder and AI Assistant join as they are built - never as dead links.
  *
  * @param {string | undefined} userId
+ * @param {boolean} inCompany - company members also get their company's jobs
  */
-function navItems(userId) {
+function navItems(userId, inCompany) {
   return [
     { to: '/', label: 'Overview', icon: homeIcon, end: true },
+    ...(inCompany ? [{ to: '/company/jobs', label: 'Company jobs', icon: briefcaseIcon }] : []),
     { to: '/connections', label: 'Connections', icon: usersIcon, badge: true },
     { to: `/profile/${userId}`, label: 'Profile', icon: userIcon },
   ]
@@ -57,6 +61,9 @@ function Sidebar({ onSearch }) {
   const { data: profile } = useProfile()
   // The Connections link's chip: how many people are waiting for an answer.
   const { data: waiting } = useConnectionRequests('received')
+  // Only recruiters can be in a company, so no one else asks.
+  const isRecruiter = user?.roles?.includes('recruiter') ?? false
+  const { data: company } = useMyCompany({ enabled: isRecruiter })
 
   // The headline under the name, as Figma shows it; the role until one is written.
   const subline = profile?.headline || ROLE_LABELS[user?.roles?.[0]] || ''
@@ -94,7 +101,7 @@ function Sidebar({ onSearch }) {
 
       <nav aria-label="Workspace">
         <ul className={styles.nav}>
-          {navItems(user?.id).map((item) => (
+          {navItems(user?.id, Boolean(isRecruiter && company)).map((item) => (
             <li key={item.to}>
               <NavLink
                 to={item.to}

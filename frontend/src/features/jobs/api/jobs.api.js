@@ -11,10 +11,19 @@ import { api } from '@/shared/api/client'
  * @property {number | null} salary_min - monthly PKR
  * @property {number | null} salary_max - monthly PKR
  * @property {number} openings - 1-50
- * @property {'draft'} status - the only status for now; posting lands in Sprint 5
+ * @property {string | null} description
+ * @property {string | null} requirements
+ * @property {'full_time' | 'part_time' | 'contract' | 'internship' | null} job_type
+ * @property {'intern' | 'junior' | 'mid' | 'senior' | 'lead' | null} level
+ * @property {string[]} skills
+ * @property {'draft' | 'open' | 'closed' | 'expired'} status - ADR 0025
+ * @property {string | null} published_at
+ * @property {string | null} expires_at
+ * @property {string | null} closed_at
+ * @property {string} created_at
  */
 
-/** GET /api/v1/companies/me/jobs - capped at 200, this company's only. */
+/** GET /api/v1/companies/me/jobs - the first 100, for onboarding's Hiring step. */
 export async function getJobs() {
   // The list is paged (`{ items, total }`, newest first); onboarding shows
   // the first page, which holds every draft a new company could have.
@@ -37,4 +46,45 @@ export async function updateJob({ id, ...changes }) {
 /** DELETE /api/v1/companies/me/jobs/{id}. */
 export async function deleteJob(id) {
   await api.delete(`/api/v1/companies/me/jobs/${id}`)
+}
+
+/**
+ * One page of the company's jobs, newest first (#129).
+ *
+ * @param {{ status?: string, limit: number, offset: number }} params
+ * @returns {Promise<{ items: Job[], total: number }>}
+ */
+export async function listCompanyJobs({ status, limit, offset }) {
+  const response = await api.get('/api/v1/companies/me/jobs', {
+    params: { status, limit, offset },
+  })
+  return response.data
+}
+
+/** GET /api/v1/companies/me/jobs/{id}. */
+export async function getCompanyJob(id) {
+  const response = await api.get(`/api/v1/companies/me/jobs/${id}`)
+  return response.data
+}
+
+/** POST .../{id}/publish - a draft opens for `open_days` (7-90). */
+export async function publishJob({ id, openDays }) {
+  const response = await api.post(`/api/v1/companies/me/jobs/${id}/publish`, {
+    open_days: openDays,
+  })
+  return response.data
+}
+
+/** POST .../{id}/close - an open or expired job stops taking candidates. */
+export async function closeJob(id) {
+  const response = await api.post(`/api/v1/companies/me/jobs/${id}/close`)
+  return response.data
+}
+
+/** POST .../{id}/reopen - a closed or expired job opens again, with a fresh expiry. */
+export async function reopenJob({ id, openDays }) {
+  const response = await api.post(`/api/v1/companies/me/jobs/${id}/reopen`, {
+    open_days: openDays,
+  })
+  return response.data
 }
