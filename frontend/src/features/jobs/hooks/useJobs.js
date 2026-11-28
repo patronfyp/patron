@@ -1,16 +1,62 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { createJob, deleteJob, getJobs, updateJob } from '../api/jobs.api'
+import {
+  closeJob,
+  createJob,
+  deleteJob,
+  getCompanyJob,
+  getJobs,
+  listCompanyJobs,
+  publishJob,
+  reopenJob,
+  updateJob,
+} from '../api/jobs.api'
 
+/** Every company-jobs query starts with this, so one invalidation refreshes them all. */
 export const JOBS_KEY = ['companies', 'me', 'jobs']
 
+const jobKeys = {
+  list: (status) => [...JOBS_KEY, 'list', status ?? 'all'],
+  detail: (id) => [...JOBS_KEY, 'detail', id],
+}
+
+/** Rows per "Load more" on the company's jobs page. */
+export const JOBS_PAGE_SIZE = 20
+
 /**
- * This company's draft jobs (#106, #107).
+ * This company's draft jobs (#106, #107) - the onboarding Hiring step.
  *
  * @param {{ enabled?: boolean }} [options]
  */
 export function useJobs({ enabled = true } = {}) {
   return useQuery({ queryKey: JOBS_KEY, queryFn: getJobs, enabled })
+}
+
+/**
+ * The company's jobs a page at a time, newest first (#131).
+ *
+ * @param {string | undefined} status - draft / open / expired / closed, or all
+ */
+export function useCompanyJobs(status) {
+  return useInfiniteQuery({
+    queryKey: jobKeys.list(status),
+    queryFn: ({ pageParam }) =>
+      listCompanyJobs({ status, limit: JOBS_PAGE_SIZE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+      return loaded < lastPage.total ? loaded : undefined
+    },
+  })
+}
+
+/** One of the company's jobs, for the edit form. */
+export function useCompanyJob(id, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: jobKeys.detail(id),
+    queryFn: () => getCompanyJob(id),
+    enabled: enabled && Boolean(id),
+  })
 }
 
 function useJobsWrite(mutationFn) {
@@ -24,3 +70,6 @@ function useJobsWrite(mutationFn) {
 export const useCreateJob = () => useJobsWrite(createJob)
 export const useUpdateJob = () => useJobsWrite(updateJob)
 export const useDeleteJob = () => useJobsWrite(deleteJob)
+export const usePublishJob = () => useJobsWrite(publishJob)
+export const useCloseJob = () => useJobsWrite(closeJob)
+export const useReopenJob = () => useJobsWrite(reopenJob)

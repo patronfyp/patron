@@ -11,6 +11,7 @@ import {
 } from '@/features/auth'
 import { ConnectionsPage } from '@/features/connections'
 import { HomePage } from '@/features/home'
+import { CompanyJobsPage, JobEditorPage } from '@/features/jobs'
 import { AllSetPage, OnboardingPage, ResumeOnboardingRedirect } from '@/features/onboarding'
 import { EditProfilePage, ProfilePage } from '@/features/profile'
 
@@ -38,6 +39,21 @@ export const router = createBrowserRouter([
             path: 'connections',
             element: <ConnectionsPage />,
             handle: { breadcrumb: ['Home', 'Connections'], title: 'Your network' },
+          },
+          {
+            path: 'company/jobs',
+            element: <CompanyJobsPage />,
+            handle: { breadcrumb: ['Company', 'Jobs'], title: 'Company jobs' },
+          },
+          {
+            path: 'company/jobs/new',
+            element: <JobEditorPage />,
+            handle: { breadcrumb: ['Company', 'Jobs', 'New'], title: null },
+          },
+          {
+            path: 'company/jobs/:jobId/edit',
+            element: <JobEditorPage />,
+            handle: { breadcrumb: ['Company', 'Jobs', 'Edit'], title: null },
           },
           // Pages with a heading of their own leave the top bar's out (title: null).
           {

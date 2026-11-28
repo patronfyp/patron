@@ -1,0 +1,86 @@
+/* Post / edit a job - no Figma frame; the Edit profile layout (cards on the
+   page background, actions top right). --patron-* from config/theme.js. */
+
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 28px 40px 56px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  font: var(--patron-type-h3);
+  letter-spacing: var(--patron-type-h3-tracking);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--patron-text-primary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Card, as on Candidate · Profile (14:194): radius 14, 20px padding. */
+.card {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 20px 4px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-surface);
+  box-shadow: var(--patron-elevation-button);
+}
+
+.cardTitle {
+  margin: 0 0 12px;
+  font: var(--patron-type-title);
+  letter-spacing: var(--patron-type-title-tracking);
+  color: var(--patron-text-primary);
+}
+
+.number {
+  width: 100%;
+}
+
+.fieldIcon {
+  color: var(--patron-text-tertiary);
+}
+
+.message {
+  margin: 0;
+  padding: 40px 0;
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
+  text-align: center;
+  color: var(--patron-text-tertiary);
+}
+
+@media (max-width: 860px) {
+  .page {
+    padding: 20px 16px 40px;
+  }
+}
