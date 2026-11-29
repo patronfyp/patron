@@ -1,0 +1,28 @@
+/* icon/bookmark at 18px in text/secondary (7:658); saved, it takes the
+   accent - Figma has no filled bookmark, so colour carries the state. */
+
+.bookmark {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--patron-text-secondary);
+  cursor: pointer;
+}
+
+.bookmark:hover,
+.saved {
+  color: var(--patron-accent-primary);
+}
+
+.bookmark:focus-visible {
+  border-radius: var(--patron-radius-sm);
+  outline: 2px solid var(--patron-accent-primary);
+  outline-offset: 2px;
+}
+
+.savedButton {
+  border-color: var(--patron-accent-primary);
+  color: var(--patron-accent-text);
+}

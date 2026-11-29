@@ -133,7 +133,12 @@ describe('Sidebar', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Workspace' })
     const links = within(nav).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual(['Overview', 'Connections', 'Profile'])
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Overview',
+      'Jobs',
+      'Connections',
+      'Profile',
+    ])
     expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
       'aria-current',
       'page',

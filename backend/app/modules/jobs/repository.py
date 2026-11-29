@@ -110,12 +110,12 @@ def _board_filters(search: JobSearch, now: datetime) -> list[ColumnElement[bool]
         where.append(Job.id.in_(_matching_text(search.q)))
     if search.location:
         where.append(Job.location.ilike(_contains(search.location), escape="\\"))
-    if search.work_mode:
-        where.append(Job.work_mode == search.work_mode)
-    if search.job_type:
-        where.append(Job.job_type == search.job_type)
-    if search.level:
-        where.append(Job.level == search.level)
+    if search.work_modes:
+        where.append(Job.work_mode.in_(search.work_modes))
+    if search.job_types:
+        where.append(Job.job_type.in_(search.job_types))
+    if search.levels:
+        where.append(Job.level.in_(search.levels))
     if search.skills:
         where.append(Job.skill_keys.overlap(array(search.skills)))
     if search.salary_min is not None or search.salary_max is not None:

@@ -1,0 +1,35 @@
+/* Logo/* tiles: 44px radius 11 on a Job Card (7:654), 64px radius 17 on Job
+   Detail (10:1201). */
+
+.logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--patron-radius-logo);
+  background: var(--patron-bg-inverse);
+  font: var(--patron-type-logo-initial);
+  letter-spacing: var(--patron-type-logo-initial-tracking);
+  color: var(--patron-text-inverse);
+}
+
+.md {
+  width: 44px;
+  height: 44px;
+}
+
+.lg {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--patron-radius-logo-lg);
+  font: var(--patron-type-logo-initial-large);
+  letter-spacing: var(--patron-type-logo-initial-large-tracking);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--patron-bg-surface);
+}

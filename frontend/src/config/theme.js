@@ -258,6 +258,8 @@ export const brand = {
   logoInitialType: { size: 22, lineHeight: 28, weight: 700, tracking: -4 },
   // The letter in a 32px company logo tile, in the referrer's company field (67:425).
   logoInitialSmallType: { size: 16, lineHeight: 20, weight: 700, tracking: -4 },
+  // The letter in the 64px company logo on Job Detail (10:1200): 32px, -1.28px.
+  logoInitialLargeType: { size: 32, lineHeight: 40, weight: 700, tracking: -4 },
   // The percentage inside the profile-strength ring (frame 65:790).
   ringType: { size: 15, lineHeight: 20, weight: 600, tracking: -3 },
   quoteType: { size: 30, lineHeight: 40, weight: 500, tracking: -1.5 },
@@ -323,6 +325,8 @@ export function cssVariables() {
     card: '14px',
     sheet: '20px',
     logo: '11px',
+    // The 64px company logo on Job Detail (10:1201).
+    logoLg: '17px',
     pill: '16px',
     // The ⌘K key hint in the top navigation's search box (7:595).
     key: '5px',
@@ -348,6 +352,7 @@ export function cssVariables() {
   addType('readinessCaption', readiness.captionType)
   addType('logoInitial', brand.logoInitialType)
   addType('logoInitialSmall', brand.logoInitialSmallType)
+  addType('logoInitialLarge', brand.logoInitialLargeType)
   addType('ring', brand.ringType)
   addType('avatarXl', brand.avatarXlType)
   // Avatars without a photo, on and off the dark auth panel.

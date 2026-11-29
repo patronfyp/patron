@@ -27,7 +27,8 @@ jobs grow, and must never show drafts or closed jobs to outsiders.
    `q` under 2 characters is ignored.
 3. **Filters**, all optional and combinable:
    - location: part of the place (trigram index on `jobs.location`);
-   - work mode, job type, level: exact;
+   - work mode, job type, level: any of the values sent (each can repeat, as
+     the filter checkboxes allow several; amended in #132);
    - skills: the job has **any** of them (`&&` on `skill_keys`), at most 10;
    - salary: the ranges overlap. A job with no salary at all is left out; a
      job with only one end is open on the other.

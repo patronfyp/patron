@@ -26,7 +26,7 @@ const ROLE_LABELS = {
 }
 
 /**
- * Only pages that exist. Figma's Jobs, Applications, Referrals, Alumni, CV
+ * Only pages that exist. Figma's Applications, Referrals, Alumni, CV
  * Builder and AI Assistant join as they are built - never as dead links.
  *
  * @param {string | undefined} userId
@@ -35,6 +35,7 @@ const ROLE_LABELS = {
 function navItems(userId, inCompany) {
   return [
     { to: '/', label: 'Overview', icon: homeIcon, end: true },
+    { to: '/jobs', label: 'Jobs', icon: briefcaseIcon },
     ...(inCompany ? [{ to: '/company/jobs', label: 'Company jobs', icon: briefcaseIcon }] : []),
     { to: '/connections', label: 'Connections', icon: usersIcon, badge: true },
     { to: `/profile/${userId}`, label: 'Profile', icon: userIcon },

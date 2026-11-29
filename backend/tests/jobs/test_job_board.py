@@ -144,6 +144,14 @@ async def test_filters_combine(
     assert _titles(await _board(client, owner, level="senior")) == ["Karachi senior"]
     assert _titles(await _board(client, owner, location="Lahore", level="intern")) == ["Intern"]
     assert _titles(await _board(client, owner, location="Karachi", level="intern")) == []
+    # Several values of one filter match any of them.
+    assert _titles(await _board(client, owner, level=["senior", "intern"])) == [
+        "Intern",
+        "Karachi senior",
+    ]
+    assert _titles(await _board(client, owner, work_mode=["remote", "on_site"])) == [
+        "Lahore remote"
+    ]
     bad = await client.get(BOARD_URL, headers=owner, params={"level": "wizard"})
     assert bad.status_code == 422
 

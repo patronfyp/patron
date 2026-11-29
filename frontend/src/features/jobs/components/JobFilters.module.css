@@ -1,0 +1,80 @@
+/* Filters, Figma 10:626: 260px, 20px padding, radius 16, 22px between
+   groups, 10px inside one; 11px uppercase group labels. */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-xl);
+  background: var(--patron-bg-surface);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font: var(--patron-type-title);
+  letter-spacing: var(--patron-type-title-tracking);
+  color: var(--patron-text-primary);
+}
+
+.reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-accent-text);
+  cursor: pointer;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  padding: 0;
+  font: var(--patron-type-label);
+  letter-spacing: var(--patron-type-label-tracking);
+  text-transform: uppercase;
+  color: var(--patron-text-tertiary);
+}
+
+/* A legend sits outside the flex gap; give it the same 10px. */
+legend.label {
+  margin-bottom: 10px;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Figma's checkbox is 18px (10:558); antd's theme sets the radius and fill. */
+.options :global(.ant-checkbox-inner) {
+  width: 18px;
+  height: 18px;
+}
+
+.options :global(.ant-checkbox-label) {
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-primary);
+}
+
+.number {
+  width: 100%;
+}

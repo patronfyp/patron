@@ -16,4 +16,6 @@ export {
   WORK_MODES,
 } from './lib/jobOptions'
 export { default as CompanyJobsPage } from './pages/CompanyJobsPage'
+export { default as JobDetailPage } from './pages/JobDetailPage'
+export { default as JobsBoardPage } from './pages/JobsBoardPage'
 export { default as JobEditorPage } from './pages/JobEditorPage'
