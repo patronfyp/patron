@@ -16,6 +16,7 @@ from app.modules.ai import models as ai_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.companies import models as companies_models  # noqa: F401
 from app.modules.connections import models as connections_models  # noqa: F401
+from app.modules.endorsements import models as endorsements_models  # noqa: F401
 from app.modules.jobs import models as jobs_models  # noqa: F401
 from app.modules.notifications import models as notifications_models  # noqa: F401
 from app.modules.profiles import models as profiles_models  # noqa: F401

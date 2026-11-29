@@ -311,3 +311,10 @@ async def get_person(session: AsyncSession, user_id: uuid.UUID) -> Person | None
     """One active user as a summary, or None."""
     row = (await session.execute(_people().where(User.id == user_id))).first()
     return _person(row) if row else None
+
+
+async def get_people(session: AsyncSession, user_ids: set[uuid.UUID]) -> list[Person]:
+    """Several active users as summaries, in one query."""
+    if not user_ids:
+        return []
+    return [_person(row) for row in await session.execute(_people().where(User.id.in_(user_ids)))]

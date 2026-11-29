@@ -19,6 +19,10 @@ class NotificationType(StrEnum):
     DOCUMENT_UPLOADED = "document_uploaded"
     CONNECTION_REQUEST = "connection_request"
     CONNECTION_ACCEPTED = "connection_accepted"
+    RECOMMENDATION_REQUESTED = "recommendation_requested"
+    RECOMMENDATION_SUBMITTED = "recommendation_submitted"
+    RECOMMENDATION_DECLINED = "recommendation_declined"
+    RECOMMENDATION_WITHDRAWN = "recommendation_withdrawn"
 
 
 class Notification(Base):

@@ -308,3 +308,19 @@ async def search_people(session: AsyncSession, user: User, query: str) -> list[P
             )
         )
     return results
+
+
+# --- for other modules -------------------------------------------------------
+
+
+async def people(session: AsyncSession, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, PersonSummary]:
+    """Summaries of several active users, by id, in one query. A missing id is
+    a deactivated or unknown user."""
+    return {
+        person["id"]: _summary(person) for person in await repository.get_people(session, user_ids)
+    }
+
+
+async def are_connected(session: AsyncSession, one: uuid.UUID, other: uuid.UUID) -> bool:
+    """Whether the two users are connections (Module 3)."""
+    return await repository.get_connection(session, one, other) is not None

@@ -237,3 +237,16 @@ async def read_own_cv(
         raise NotFoundError("You haven't uploaded a CV")
     kind = FileKind(profile.cv_key.rsplit(".", 1)[-1])
     return data, kind, profile.cv_filename or f"cv.{kind.value}"
+
+
+async def read_cv_for(
+    session: AsyncSession, user_id: uuid.UUID, storage: FileStorage
+) -> tuple[bytes, FileKind, str]:
+    """Someone's CV, for a module that has already decided the reader may see
+    it - today only an endorser answering that person's request (5A.4)."""
+    profile = await repository.get_by_user_id(session, user_id)
+    data = await storage.read(profile.cv_key) if profile and profile.cv_key else None
+    if data is None or profile is None or profile.cv_key is None:
+        raise NotFoundError("They haven't uploaded a CV")
+    kind = FileKind(profile.cv_key.rsplit(".", 1)[-1])
+    return data, kind, profile.cv_filename or f"cv.{kind.value}"
