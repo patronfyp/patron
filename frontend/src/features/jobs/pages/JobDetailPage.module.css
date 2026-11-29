@@ -186,6 +186,14 @@
   color: var(--patron-text-primary);
 }
 
+.companyLink {
+  color: inherit;
+}
+
+.companyLink:hover {
+  color: var(--patron-accent-text);
+}
+
 .domain {
   font: var(--patron-type-body-s);
   letter-spacing: var(--patron-type-body-s-tracking);

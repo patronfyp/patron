@@ -91,7 +91,9 @@ describe('JobsBoardPage', () => {
     renderPage()
 
     const article = (await screen.findByText('Software Engineer III')).closest('article')
-    expect(within(article).getByText('Garner · Lahore · Hybrid')).toBeInTheDocument()
+    const company = within(article).getByRole('link', { name: 'Garner' })
+    expect(company).toHaveAttribute('href', '/companies/c-1')
+    expect(company.closest('p')).toHaveTextContent('Garner · Lahore · Hybrid')
     expect(within(article).getByText('Full-time')).toBeInTheDocument()
     expect(within(article).getByText('PKR 450–600k')).toBeInTheDocument()
     expect(within(article).getByText('Mid-level')).toBeInTheDocument()

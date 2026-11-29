@@ -31,6 +31,7 @@ from . import repository
 from .models import Company, CompanyInvite, MemberRole
 from .schemas import (
     CompanyCreate,
+    CompanyPublic,
     CompanyRead,
     CompanyUpdate,
     InviteCreate,
@@ -315,3 +316,11 @@ async def accept_invite(session: AsyncSession, user: User, token: str) -> Compan
     user.is_email_verified = True
     await repository.accept_invite(session, invite, user.id, datetime.now(UTC))
     return CompanyRead.of(company, invite.role)
+
+
+async def get_public(session: AsyncSession, company_id: uuid.UUID) -> CompanyPublic:
+    """Any company's public page (#133). Its open jobs come from the jobs board."""
+    company = await repository.get(session, company_id)
+    if company is None:
+        raise NotFoundError("No such company")
+    return CompanyPublic.model_validate(company)

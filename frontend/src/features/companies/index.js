@@ -8,6 +8,7 @@ export {
   useDeleteCompanyInvite,
   useMyCompany,
   usePreviewCompanyInvite,
+  usePublicCompany,
   useRemoveCompanyLogo,
   useUpdateCompany,
   useUploadCompanyLogo,

@@ -1,0 +1,128 @@
+/* A company's public page - no Figma frame; the header follows Job Detail's
+   (10:1258: 28px padding, radius 16, 64px logo, H2 title), then the open
+   roles as on Candidate · Jobs. --patron-* variables from config/theme.js. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1188px;
+  padding: 28px 40px 56px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 28px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-xl);
+  background: var(--patron-bg-surface);
+}
+
+.headline {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.title {
+  margin: 0;
+  font: var(--patron-type-h2);
+  letter-spacing: var(--patron-type-h2-tracking);
+  overflow-wrap: anywhere;
+  color: var(--patron-text-primary);
+}
+
+/* Chip/success, as "Actively hiring" (10:1203). */
+.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--patron-radius-sm);
+  background: var(--patron-status-success-subtle);
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  white-space: nowrap;
+  color: var(--patron-status-success-text);
+}
+
+.domain {
+  align-self: flex-start;
+  font: var(--patron-type-body-l);
+  letter-spacing: var(--patron-type-body-l-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.domain:hover {
+  color: var(--patron-accent-text);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+
+.fact {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  white-space: nowrap;
+  color: var(--patron-text-secondary);
+}
+
+.roles {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.rolesTitle {
+  margin: 0;
+  font: var(--patron-type-h4);
+  letter-spacing: var(--patron-type-h4-tracking);
+  color: var(--patron-text-primary);
+}
+
+.gone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 60px 0;
+}
+
+.goneText {
+  margin: 0;
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
+  color: var(--patron-text-tertiary);
+}
+
+@media (max-width: 860px) {
+  .page {
+    padding: 20px 16px 40px;
+  }
+
+  .header {
+    flex-wrap: wrap;
+    padding: 20px;
+  }
+}

@@ -11,7 +11,13 @@ import {
 } from '@/features/auth'
 import { ConnectionsPage } from '@/features/connections'
 import { HomePage } from '@/features/home'
-import { CompanyJobsPage, JobDetailPage, JobEditorPage, JobsBoardPage } from '@/features/jobs'
+import {
+  CompanyJobsPage,
+  CompanyPage,
+  JobDetailPage,
+  JobEditorPage,
+  JobsBoardPage,
+} from '@/features/jobs'
 import { AllSetPage, OnboardingPage, ResumeOnboardingRedirect } from '@/features/onboarding'
 import { EditProfilePage, ProfilePage } from '@/features/profile'
 
@@ -49,6 +55,11 @@ export const router = createBrowserRouter([
             path: 'jobs/:jobId',
             element: <JobDetailPage />,
             handle: { breadcrumb: ['Home', 'Jobs', 'Job'], title: null },
+          },
+          {
+            path: 'companies/:companyId',
+            element: <CompanyPage />,
+            handle: { breadcrumb: ['Home', 'Companies'], title: null },
           },
           {
             path: 'company/jobs',

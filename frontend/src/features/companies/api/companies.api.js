@@ -17,6 +17,15 @@ import { api } from '@/shared/api/client'
  */
 
 /** GET /api/v1/companies/me. 404 when the user has no company yet. */
+/**
+ * GET /api/v1/companies/{id} - any company's public page (#133): name,
+ * domain, size, industry, headquarters, logo_url and verified_at only.
+ */
+export async function getCompany(id) {
+  const response = await api.get(`/api/v1/companies/${id}`)
+  return response.data
+}
+
 export async function getMyCompany() {
   const response = await api.get('/api/v1/companies/me')
   return response.data
