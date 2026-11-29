@@ -1,0 +1,106 @@
+"""Request and response shapes for recommendations (Module 5, ADR 0028)."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.modules.connections.schemas import PersonSummary
+from app.modules.jobs.schemas import CompanyBrief
+
+PAGE_SIZE = 20
+MAX_PAGE_SIZE = 50
+
+# The candidate's note (5A.2): optional, short.
+MAX_NOTE = 1000
+# A recommendation (5A.5): long enough to say something real.
+MIN_RECOMMENDATION = 50
+MAX_RECOMMENDATION = 3000
+MAX_DECLINE_REASON = 500
+
+Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_NOTE)]
+RecommendationText = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=MIN_RECOMMENDATION, max_length=MAX_RECOMMENDATION
+    ),
+]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_DECLINE_REASON)]
+
+# What the endorsement looks like to whoever is asking: "expired" is worked out
+# from `expires_at`, not only stored.
+DisplayStatus = Literal["requested", "submitted", "declined", "withdrawn", "expired"]
+Side = Literal["candidate", "endorser"]
+
+
+# --- input ------------------------------------------------------------------
+
+
+class RecommendationRequestCreate(BaseModel):
+    """A candidate asks a connection to recommend them for an open job (5A.1, 5A.2)."""
+
+    job_id: uuid.UUID
+    endorser_id: uuid.UUID
+    note: Note | None = None
+
+
+class RecommendationSubmit(BaseModel):
+    """The endorser's recommendation (5A.5)."""
+
+    recommendation: RecommendationText
+
+
+class RecommendationDecline(BaseModel):
+    """Saying no, with an optional reason only the endorser ever sees (5A.6)."""
+
+    reason: Reason | None = None
+
+
+class RecommendationListParams(BaseModel):
+    """`as`: my recommendations as the candidate, or the ones I'm asked to write."""
+
+    side: Side = Field(alias="as")
+    status: DisplayStatus | None = None
+    limit: int = Field(PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE)
+    offset: int = Field(0, ge=0)
+
+
+# --- output -----------------------------------------------------------------
+
+
+class JobBrief(BaseModel):
+    """The job a recommendation is for."""
+
+    id: uuid.UUID
+    title: str
+    # The job's own displayed status: it can close after the recommendation.
+    status: Literal["draft", "open", "closed", "expired"]
+    company: CompanyBrief
+
+
+class RecommendationRead(BaseModel):
+    """One recommendation, as one of its two people sees it."""
+
+    id: uuid.UUID
+    initiated_by: Literal["candidate", "endorser"]
+    status: DisplayStatus
+    # Which side the signed-in user is on.
+    my_side: Side
+    job: JobBrief
+    candidate: PersonSummary
+    endorser: PersonSummary
+    request_note: str | None
+    recommendation: str | None
+    # Only ever filled for the endorser who declined.
+    decline_reason: str | None
+    # Whether the signed-in user withdrew it (the other side sees only "withdrawn").
+    withdrawn_by_me: bool
+    expires_at: datetime | None
+    responded_at: datetime | None
+    created_at: datetime
+
+
+class RecommendationPage(BaseModel):
+    items: list[RecommendationRead]
+    total: int

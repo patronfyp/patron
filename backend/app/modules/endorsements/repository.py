@@ -1,0 +1,116 @@
+"""Database queries for endorsements - no business decisions here.
+
+A list page is three queries whatever its size: the count, the rows (each with
+its job and company, by join), and the people on them (connections service).
+"""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.companies.models import Company
+from app.modules.jobs.models import Job
+
+from .models import _FINISHED, Endorsement, EndorsementStatus
+
+Row = tuple[Endorsement, Job, Company]
+
+
+def status_filter(status: str, now: datetime) -> ColumnElement[bool]:
+    """The SQL for a displayed status: an unanswered request past its date is
+    "expired" whether or not that was stored, and isn't "requested"."""
+    lapsed = and_(Endorsement.status == EndorsementStatus.REQUESTED, Endorsement.expires_at <= now)
+    if status == EndorsementStatus.EXPIRED:
+        return or_(Endorsement.status == EndorsementStatus.EXPIRED, lapsed)
+    if status == EndorsementStatus.REQUESTED:
+        return and_(
+            Endorsement.status == EndorsementStatus.REQUESTED,
+            or_(Endorsement.expires_at.is_(None), Endorsement.expires_at > now),
+        )
+    return Endorsement.status == status
+
+
+def _with_job():
+    return (
+        select(Endorsement, Job, Company)
+        .join(Job, Job.id == Endorsement.job_id)
+        .join(Company, Company.id == Job.company_id)
+    )
+
+
+async def get(session: AsyncSession, endorsement_id: uuid.UUID) -> Row | None:
+    """One endorsement with its job and company."""
+    row = (await session.execute(_with_job().where(Endorsement.id == endorsement_id))).first()
+    return (row.Endorsement, row.Job, row.Company) if row else None
+
+
+async def get_holding_place(
+    session: AsyncSession,
+    *,
+    type: str,
+    job_id: uuid.UUID,
+    candidate_id: uuid.UUID,
+    endorser_id: uuid.UUID,
+) -> Endorsement | None:
+    """The row holding this pair's one place for this job (5C.4), if any.
+    Uses `uq_endorsements_active_pair_job`."""
+    result = await session.execute(
+        select(Endorsement).where(
+            Endorsement.type == type,
+            Endorsement.job_id == job_id,
+            Endorsement.candidate_id == candidate_id,
+            Endorsement.endorser_id == endorser_id,
+            Endorsement.status.not_in(_FINISHED),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def add(session: AsyncSession, endorsement: Endorsement) -> Endorsement:
+    session.add(endorsement)
+    await session.commit()
+    await session.refresh(endorsement)
+    return endorsement
+
+
+async def save(session: AsyncSession, endorsement: Endorsement) -> Endorsement:
+    await session.commit()
+    await session.refresh(endorsement)
+    return endorsement
+
+
+async def list_for(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    side: str,
+    type: str,
+    status: str | None,
+    now: datetime,
+    limit: int,
+    offset: int,
+) -> tuple[list[Row], int]:
+    """My endorsements on one side, newest first, with a total.
+
+    Served by `ix_endorsements_candidate_id_created_at` (candidate side) and
+    `ix_endorsements_endorser_id_status` (endorser side)."""
+    mine = (
+        Endorsement.candidate_id == user_id
+        if side == "candidate"
+        else Endorsement.endorser_id == user_id
+    )
+    conditions = [mine, Endorsement.type == type]
+    if status is not None:
+        conditions.append(status_filter(status, now))
+
+    total = await session.scalar(select(func.count()).select_from(Endorsement).where(*conditions))
+    result = await session.execute(
+        _with_job()
+        .where(*conditions)
+        .order_by(Endorsement.created_at.desc(), Endorsement.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(row.Endorsement, row.Job, row.Company) for row in result], total or 0

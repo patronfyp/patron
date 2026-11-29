@@ -24,6 +24,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.companies.router import router as companies_router
 from app.modules.connections.router import people_router
 from app.modules.connections.router import router as connections_router
+from app.modules.endorsements.router import router as recommendations_router
 from app.modules.jobs.router import board_router as jobs_board_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.notifications.router import router as notifications_router
@@ -83,6 +84,7 @@ app.include_router(jobs_board_router, prefix=settings.api_v1_prefix)
 app.include_router(connections_router, prefix=settings.api_v1_prefix)
 app.include_router(people_router, prefix=settings.api_v1_prefix)
 app.include_router(ai_router, prefix=settings.api_v1_prefix)
+app.include_router(recommendations_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/health", tags=["system"])
