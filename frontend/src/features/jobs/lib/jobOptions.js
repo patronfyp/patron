@@ -75,3 +75,29 @@ export function formatJobDate(isoTime) {
     year: 'numeric',
   })
 }
+
+const thousands = (amount) => `${Math.round(amount / 1000)}k`
+
+/** "PKR 450–600k", "From PKR 450k", "Up to PKR 600k", or null (Figma 7:674). */
+export function salaryText(job) {
+  const min = job.salary_min ?? null
+  const max = job.salary_max ?? null
+  if (min !== null && max !== null) return `PKR ${Math.round(min / 1000)}–${thousands(max)}`
+  if (min !== null) return `From PKR ${thousands(min)}`
+  if (max !== null) return `Up to PKR ${thousands(max)}`
+  return null
+}
+
+export const workModeLabel = (value) => WORK_MODE_LABELS[value] ?? null
+export const jobTypeLabel = (value) => JOB_TYPE_LABELS[value] ?? null
+export const jobLevelLabel = (value) => JOB_LEVEL_LABELS[value] ?? null
+
+/** "Posted today", "Posted 3 days ago", "Posted 28 Nov 2026". */
+export function postedText(isoTime, now = new Date()) {
+  if (!isoTime) return null
+  const days = Math.floor((now - new Date(isoTime)) / 86_400_000)
+  if (days <= 0) return 'Posted today'
+  if (days === 1) return 'Posted yesterday'
+  if (days < 30) return `Posted ${days} days ago`
+  return `Posted ${formatJobDate(isoTime)}`
+}

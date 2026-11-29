@@ -234,9 +234,10 @@ class JobSearch(BaseModel):
 
     q: str | None = None
     location: str | None = None
-    work_mode: WorkMode | None = None
-    job_type: JobType | None = None
-    level: JobLevel | None = None
+    # Each list: a job matches any value in it; empty means no filter.
+    work_modes: list[WorkMode] = []
+    job_types: list[JobType] = []
+    levels: list[JobLevel] = []
     salary_min: int | None = None
     salary_max: int | None = None
     # Lowercased; a job matches if it has any of them.

@@ -195,9 +195,9 @@ async def search_jobs(
         Query(max_length=100, description="Part of a title or company name, or a whole skill"),
     ] = None,
     location: Annotated[str | None, Query(max_length=100, description="Part of a place")] = None,
-    work_mode: WorkMode | None = None,
-    job_type: JobType | None = None,
-    level: JobLevel | None = None,
+    work_mode: Annotated[list[WorkMode] | None, Query(description="Any of these")] = None,
+    job_type: Annotated[list[JobType] | None, Query(description="Any of these")] = None,
+    level: Annotated[list[JobLevel] | None, Query(description="Any of these")] = None,
     salary_min: Salary = None,
     salary_max: Salary = None,
     skills: Annotated[
@@ -208,7 +208,8 @@ async def search_jobs(
     offset: Offset = 0,
 ) -> JobCardPage:
     """Open jobs, newest first, each with its company and whether you saved
-    it. Every filter is optional and they combine. A salary filter keeps only
+    it. Every filter is optional and they combine; repeat `work_mode`,
+    `job_type`, `level` or `skills` to match any of several values. A salary filter keeps only
     jobs whose range overlaps it, so jobs with no salary drop out."""
     await limiter.hit(JOB_SEARCH_PER_USER, str(current_user.id))
     query = (q or "").strip()
@@ -216,9 +217,10 @@ async def search_jobs(
         # One letter matches nearly everything and can't use the index.
         q=query if len(query) >= 2 else None,
         location=(location or "").strip() or None,
-        work_mode=work_mode,
-        job_type=job_type,
-        level=level,
+        # Sorted and de-duplicated: the same filter is the same query.
+        work_modes=sorted(set(work_mode or [])),
+        job_types=sorted(set(job_type or [])),
+        levels=sorted(set(level or [])),
         salary_min=salary_min,
         salary_max=salary_max,
         skills=sorted({s.strip().lower() for s in skills or [] if s.strip()}),
