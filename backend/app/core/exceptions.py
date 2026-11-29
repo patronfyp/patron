@@ -36,6 +36,14 @@ class ServiceUnavailableError(AppError):
     code = "service_unavailable"
 
 
+class AiUnavailableError(ServiceUnavailableError):
+    """No AI answer right now: no key, the model is down, or its answer was
+    unusable. Its own code so the frontend can say "AI is unavailable" and keep
+    the rest of the page working (ADR 0027)."""
+
+    code = "ai_unavailable"
+
+
 class NotFoundError(AppError):
     status_code = 404
     code = "not_found"

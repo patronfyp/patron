@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
 from app.core.exceptions import UnauthorizedError
+from app.core.llm import LLMClient, get_llm_client
 from app.core.rate_limit import RateLimiter, get_rate_limiter
 from app.core.security import TokenType, decode_token, issued_before, token_user_id
 from app.modules.auth import repository
@@ -50,3 +51,6 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 # Rate limits (ADR 0021): `limiter: LimiterDep`, then `await limiter.hit(...)`.
 LimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+
+# The AI model (ADR 0027): pass it to `ai.service.ask()`. Tests swap in a fake.
+LLMDep = Annotated[LLMClient, Depends(get_llm_client)]

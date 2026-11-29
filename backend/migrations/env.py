@@ -12,6 +12,7 @@ from app.core.database import Base
 # Alembic only sees models that have been imported by the time it reads
 # Base.metadata. Every new model module must be imported here, or
 # `--autogenerate` silently produces an empty migration.
+from app.modules.ai import models as ai_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.companies import models as companies_models  # noqa: F401
 from app.modules.connections import models as connections_models  # noqa: F401

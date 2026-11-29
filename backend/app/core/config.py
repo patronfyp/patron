@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     # Rate-limit counters (ADR 0021). Empty turns rate limiting off.
     redis_url: str = "redis://localhost:6379/0"
 
+    # AI features (Module 10, ADR 0027). Empty key: the app still starts and
+    # every AI feature reports "unavailable" instead of failing.
+    groq_api_key: str = ""
+    # Any chat model Groq serves; check the Groq console if a call says it's gone.
+    groq_model: str = "llama-3.3-70b-versatile"
+    # Seconds to wait for an answer before giving up.
+    ai_timeout_seconds: float = 20.0
+
     @model_validator(mode="after")
     def _strong_secret_key(self) -> "Settings":
         # Every login token is signed with this key: a short or copied one lets

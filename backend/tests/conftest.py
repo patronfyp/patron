@@ -9,10 +9,11 @@ from sqlalchemy import text
 
 from app.core.database import engine
 from app.core.email import get_email_sender
+from app.core.llm import get_llm_client
 from app.core.rate_limit import RateLimiter, get_rate_limiter
 from app.core.storage import get_file_storage
 from app.main import app
-from tests.fakes import MemoryStorage, RecordingSender
+from tests.fakes import FakeLLM, MemoryStorage, RecordingSender
 
 
 @pytest.fixture(autouse=True)
@@ -72,6 +73,23 @@ async def sender() -> AsyncIterator[RecordingSender]:
     app.dependency_overrides[get_email_sender] = lambda: recording
     yield recording
     app.dependency_overrides.pop(get_email_sender, None)
+
+
+@pytest.fixture
+async def llm() -> AsyncIterator[FakeLLM]:
+    """Swap the AI model for a fake that answers from a queue - no Groq call."""
+    fake = FakeLLM()
+    app.dependency_overrides[get_llm_client] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_llm_client, None)
+
+
+@pytest.fixture
+async def clean_ai_cache() -> AsyncIterator[None]:
+    """Empty the AI answer cache, which no user owns, before the test."""
+    async with engine.begin() as conn:
+        await conn.execute(text("TRUNCATE TABLE ai_results"))
+    yield
 
 
 @pytest.fixture
