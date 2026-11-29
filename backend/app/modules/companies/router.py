@@ -13,6 +13,7 @@ from app.core.uploads import CONTENT_TYPES
 from . import service
 from .schemas import (
     CompanyCreate,
+    CompanyPublic,
     CompanyRead,
     CompanyUpdate,
     InviteCreate,
@@ -211,3 +212,19 @@ async def accept_invite(
     """Join the inviting company with the invited role, right after sign-up or
     sign-in. Also marks your email verified."""
     return await service.accept_invite(session, current_user, payload.token)
+
+
+# Last on purpose: "/{company_id}" must not catch "/me", "/logos/..." or
+# "/invites/..." declared above.
+@router.get(
+    "/{company_id}",
+    response_model=CompanyPublic,
+    summary="A company's public page",
+    responses={**_UNAUTHORIZED, 404: {"description": "No such company"}},
+)
+async def get_company_public(
+    company_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> CompanyPublic:
+    """Name, domain, size, industry, headquarters, logo and when it was
+    verified. Its open jobs: `GET /jobs?company_id=`."""
+    return await service.get_public(session, company_id)

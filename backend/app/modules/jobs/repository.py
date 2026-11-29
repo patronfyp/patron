@@ -108,6 +108,9 @@ def _board_filters(search: JobSearch, now: datetime) -> list[ColumnElement[bool]
     where = [status_filter(JobStatus.OPEN, now)]
     if search.q:
         where.append(Job.id.in_(_matching_text(search.q)))
+    if search.company_id:
+        # Served by ix_jobs_company_id_status.
+        where.append(Job.company_id == search.company_id)
     if search.location:
         where.append(Job.location.ilike(_contains(search.location), escape="\\"))
     if search.work_modes:

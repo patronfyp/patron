@@ -122,6 +122,28 @@ class CompanyRead(BaseModel):
         return cls.model_validate({**fields, "my_role": role})
 
 
+class CompanyPublic(BaseModel):
+    """GET /companies/{id} (#133): what anyone signed in may see. Never its
+    members, invites, settings or anyone's email."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    domain: str
+    size: CompanySize
+    industry: Industry
+    headquarters: str
+    logo_key: str | None = Field(exclude=True)
+    # Every company is verified by its email domain when created (ADR 0020).
+    verified_at: datetime
+
+    @computed_field
+    @property
+    def logo_url(self) -> str | None:
+        return logo_url(self.logo_key)
+
+
 class InviteCreate(BaseModel):
     """POST /companies/me/invites - one teammate on the company's domain."""
 

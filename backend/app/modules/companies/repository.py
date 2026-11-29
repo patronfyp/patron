@@ -9,6 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .models import Company, CompanyInvite, CompanyMember
 
 
+async def get(session: AsyncSession, company_id: uuid.UUID) -> Company | None:
+    return await session.get(Company, company_id)
+
+
 async def get_by_domain(session: AsyncSession, domain: str) -> Company | None:
     return await session.scalar(select(Company).where(Company.domain == domain))
 

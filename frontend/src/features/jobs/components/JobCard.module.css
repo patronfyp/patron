@@ -54,6 +54,15 @@
   color: var(--patron-text-secondary);
 }
 
+.companyLink {
+  color: inherit;
+}
+
+.companyLink:hover {
+  color: var(--patron-accent-text);
+  text-decoration: underline;
+}
+
 .facts,
 .skills {
   display: flex;

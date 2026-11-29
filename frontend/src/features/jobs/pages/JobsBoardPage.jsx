@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 
-import { Alert, Button, Input } from 'antd'
+import { Button, Input } from 'antd'
 import { useSearchParams } from 'react-router-dom'
 
 import bookmarkIcon from '@/assets/icons/bookmark-16.svg'
@@ -8,7 +8,7 @@ import searchIcon from '@/assets/icons/search-16.svg'
 import xIcon from '@/assets/icons/x-12.svg'
 import Icon from '@/shared/components/Icon/Icon'
 
-import JobCard from '../components/JobCard'
+import JobFeed from '../components/JobFeed'
 import JobFilters, { TYPING_DELAY_MS } from '../components/JobFilters'
 import { useJobSearch, useSavedJobs } from '../hooks/useBoard'
 import {
@@ -20,49 +20,6 @@ import {
 
 import styles from './JobsBoardPage.module.css'
 
-function Message({ children }) {
-  return <p className={styles.message}>{children}</p>
-}
-
-/** The cards for one query, with Load more - shared by All jobs and Saved. */
-function CardFeed({ query, emptyText, countText }) {
-  const { data, isPending, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    query
-
-  if (isPending) return <Message>Loading jobs…</Message>
-  if (isError) {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        title="Could not load jobs."
-        action={<Button onClick={() => refetch()}>Retry</Button>}
-      />
-    )
-  }
-
-  const jobs = data.pages.flatMap((page) => page.items)
-  if (jobs.length === 0) return <Message>{emptyText}</Message>
-
-  return (
-    <>
-      <p className={styles.count}>{countText(data.pages[0].total)}</p>
-      <div className={styles.grid}>
-        {jobs.map((job) => (
-          <JobCard key={job.id} job={job} />
-        ))}
-      </div>
-      {hasNextPage ? (
-        <div className={styles.more}>
-          <Button onClick={() => fetchNextPage()} loading={isFetchingNextPage}>
-            Load more
-          </Button>
-        </div>
-      ) : null}
-    </>
-  )
-}
-
 const openRoles = (total) => `${total} open ${total === 1 ? 'role' : 'roles'}`
 const savedCount = (total) => `${total} saved`
 
@@ -71,7 +28,7 @@ function AllJobs({ filters }) {
   const query = useJobSearch(params)
   const filtered = Object.keys(params).length > 0
   return (
-    <CardFeed
+    <JobFeed
       query={query}
       emptyText={
         filtered
@@ -86,7 +43,7 @@ function AllJobs({ filters }) {
 function SavedJobs() {
   const query = useSavedJobs()
   return (
-    <CardFeed
+    <JobFeed
       query={query}
       emptyText="No saved jobs yet. Tap the bookmark on a job to keep it here."
       countText={savedCount}

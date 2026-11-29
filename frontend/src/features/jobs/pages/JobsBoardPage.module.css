@@ -80,33 +80,6 @@
   border-color: var(--patron-border-strong);
 }
 
-.count {
-  margin: 0;
-  font: var(--patron-type-body-s-medium);
-  letter-spacing: var(--patron-type-body-s-medium-tracking);
-  color: var(--patron-text-secondary);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 20px;
-}
-
-.more {
-  display: flex;
-  justify-content: center;
-}
-
-.message {
-  margin: 0;
-  padding: 40px 0;
-  font: var(--patron-type-body);
-  letter-spacing: var(--patron-type-body-tracking);
-  text-align: center;
-  color: var(--patron-text-tertiary);
-}
-
 @media (max-width: 980px) {
   .page {
     grid-template-columns: minmax(0, 1fr);

@@ -233,6 +233,8 @@ class JobSearch(BaseModel):
     """The board's search and filters, all optional and combinable."""
 
     q: str | None = None
+    # One company's open jobs, for its public page (#133).
+    company_id: uuid.UUID | None = None
     location: str | None = None
     # Each list: a job matches any value in it; empty means no filter.
     work_modes: list[WorkMode] = []

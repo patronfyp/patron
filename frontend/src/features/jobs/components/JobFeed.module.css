@@ -1,0 +1,28 @@
+/* The cards area of Candidate · Jobs (10:449): two 402px columns, 20px apart. */
+
+.count {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}
+
+.message {
+  margin: 0;
+  padding: 40px 0;
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
+  text-align: center;
+  color: var(--patron-text-tertiary);
+}

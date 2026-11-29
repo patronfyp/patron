@@ -176,7 +176,11 @@ function JobDetailPage() {
             <div className={styles.company}>
               <CompanyLogo company={job.company} />
               <div className={styles.companyNames}>
-                <h2 className={styles.companyName}>{job.company.name}</h2>
+                <h2 className={styles.companyName}>
+                  <Link to={`/companies/${job.company.id}`} className={styles.companyLink}>
+                    {job.company.name}
+                  </Link>
+                </h2>
                 <a
                   className={styles.domain}
                   href={`https://${job.company.domain}`}
@@ -188,8 +192,8 @@ function JobDetailPage() {
               </div>
             </div>
             <p className={styles.verified}>Verified by its email domain.</p>
-            <Link to={`/jobs?q=${encodeURIComponent(job.company.name)}`} className={styles.more}>
-              More jobs at {job.company.name}
+            <Link to={`/companies/${job.company.id}`} className={styles.more}>
+              See {job.company.name} and its open roles
             </Link>
           </div>
         </aside>

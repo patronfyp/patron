@@ -5,6 +5,7 @@ import {
   createCompanyInvite,
   createOrJoinCompany,
   deleteCompanyInvite,
+  getCompany,
   getCompanyInvites,
   getMyCompany,
   previewCompanyInvite,
@@ -15,6 +16,11 @@ import {
 
 export const COMPANY_KEY = ['companies', 'me']
 export const COMPANY_INVITES_KEY = ['companies', 'me', 'invites']
+
+/** Any company's public page (#133). */
+export function usePublicCompany(id) {
+  return useQuery({ queryKey: ['companies', 'public', id], queryFn: () => getCompany(id) })
+}
 
 /**
  * The user's company, or `null` when they have none yet (the API's 404).

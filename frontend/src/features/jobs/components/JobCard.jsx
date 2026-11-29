@@ -48,7 +48,10 @@ function JobCard({ job }) {
             </Link>
           </h3>
           <p className={styles.subline}>
-            {[job.company.name, job.location, workModeLabel(job.work_mode)].join(' · ')}
+            <Link to={`/companies/${job.company.id}`} className={styles.companyLink}>
+              {job.company.name}
+            </Link>
+            {` · ${job.location} · ${workModeLabel(job.work_mode)}`}
           </p>
         </div>
         <SaveButton job={job} />

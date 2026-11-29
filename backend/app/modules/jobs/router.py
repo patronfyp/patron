@@ -194,6 +194,7 @@ async def search_jobs(
         str | None,
         Query(max_length=100, description="Part of a title or company name, or a whole skill"),
     ] = None,
+    company_id: Annotated[uuid.UUID | None, Query(description="One company's jobs")] = None,
     location: Annotated[str | None, Query(max_length=100, description="Part of a place")] = None,
     work_mode: Annotated[list[WorkMode] | None, Query(description="Any of these")] = None,
     job_type: Annotated[list[JobType] | None, Query(description="Any of these")] = None,
@@ -216,6 +217,7 @@ async def search_jobs(
     search = JobSearch(
         # One letter matches nearly everything and can't use the index.
         q=query if len(query) >= 2 else None,
+        company_id=company_id,
         location=(location or "").strip() or None,
         # Sorted and de-duplicated: the same filter is the same query.
         work_modes=sorted(set(work_mode or [])),
