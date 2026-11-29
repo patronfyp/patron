@@ -30,7 +30,9 @@ Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_
 
 # What the endorsement looks like to whoever is asking: "expired" is worked out
 # from `expires_at`, not only stored.
-DisplayStatus = Literal["requested", "submitted", "declined", "withdrawn", "expired"]
+DisplayStatus = Literal[
+    "requested", "awaiting_consent", "submitted", "declined", "withdrawn", "expired"
+]
 Side = Literal["candidate", "endorser"]
 
 
@@ -45,6 +47,15 @@ class RecommendationRequestCreate(BaseModel):
     note: Note | None = None
 
 
+class RecommendationOffer(BaseModel):
+    """Someone recommends a connection for an open job, unasked (5B.1, 5B.2).
+    It waits for the candidate's consent before reaching the company."""
+
+    job_id: uuid.UUID
+    candidate_id: uuid.UUID
+    recommendation: RecommendationText
+
+
 class RecommendationSubmit(BaseModel):
     """The endorser's recommendation (5A.5)."""
 
@@ -52,7 +63,8 @@ class RecommendationSubmit(BaseModel):
 
 
 class RecommendationDecline(BaseModel):
-    """Saying no, with an optional reason only the endorser ever sees (5A.6)."""
+    """Saying no - the endorser to a request (5A.6), or the candidate to being
+    put forward (5B.4) - with an optional reason only they ever see."""
 
     reason: Reason | None = None
 
@@ -92,7 +104,7 @@ class RecommendationRead(BaseModel):
     endorser: PersonSummary
     request_note: str | None
     recommendation: str | None
-    # Only ever filled for the endorser who declined.
+    # Only ever filled for the person who declined.
     decline_reason: str | None
     # Whether the signed-in user withdrew it (the other side sees only "withdrawn").
     withdrawn_by_me: bool

@@ -52,6 +52,8 @@ JOB_SEARCH_PER_USER = Limit("job-search-user", 60, timedelta(minutes=1))
 # Recommendation requests one candidate can send (Module 5): enough to ask
 # several people for several jobs, not enough to spam a whole network.
 RECOMMENDATION_REQUESTS_PER_USER = Limit("rec-request-user", 20, timedelta(days=1))
+# People one user can recommend unasked (5B): the same reasoning.
+RECOMMENDATIONS_OFFERED_PER_USER = Limit("rec-offer-user", 20, timedelta(days=1))
 # Calls that reach the AI model (cached answers don't count): enough for real
 # use, keeps one account from spending the whole Groq quota (ADR 0027).
 AI_PER_USER = Limit("ai-user", 30, timedelta(hours=1))

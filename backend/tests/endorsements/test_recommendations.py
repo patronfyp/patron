@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import SessionLocal
@@ -14,68 +13,22 @@ from app.core.rate_limit import RECOMMENDATION_REQUESTS_PER_USER, RateLimiter
 from app.modules.endorsements.models import Endorsement
 from tests.companies.helpers import garner_owner
 from tests.connections.helpers import connect, count_queries, user
+from tests.endorsements.helpers import (
+    CV_URL,
+    GOOD_TEXT,
+    JOBS_URL,
+    NOTIFICATIONS_URL,
+    PDF,
+    POSTING,
+    REQUESTS_URL,
+    URL,
+    ask,
+    expire,
+    open_job,
+    setup,
+    titles,
+)
 from tests.fakes import MemoryStorage, RecordingSender
-
-URL = "/api/v1/recommendations"
-REQUESTS_URL = f"{URL}/requests"
-JOBS_URL = "/api/v1/companies/me/jobs"
-NOTIFICATIONS_URL = "/api/v1/notifications/me"
-CV_URL = "/api/v1/profile/me/cv"
-
-POSTING = {
-    "title": "Backend Engineer",
-    "location": "Lahore",
-    "work_mode": "hybrid",
-    "description": "Build and run the APIs behind our payments product, with a small team.",
-    "job_type": "full_time",
-    "level": "mid",
-}
-GOOD_TEXT = "Ali shipped our payments API on time and owned every incident with real care."
-PDF = b"%PDF-1.7\n" + b"rest-of-document"
-
-Person = tuple[dict, str]
-
-
-async def _job(client: AsyncClient, owner: dict, title: str = "Backend Engineer") -> str:
-    """A published (open) Garner job."""
-    job = (await client.post(JOBS_URL, headers=owner, json={**POSTING, "title": title})).json()
-    await client.post(f"{JOBS_URL}/{job['id']}/publish", headers=owner, json={})
-    return job["id"]
-
-
-async def _setup(client: AsyncClient, sender: RecordingSender) -> tuple[dict, str, Person, Person]:
-    """Garner's owner with an open job, and Ali and Sara, who are connected."""
-    owner = await garner_owner(client, sender)
-    job_id = await _job(client, owner)
-    ali, sara = await user(client, "ali"), await user(client, "sara")
-    await connect(client, ali, sara)
-    return owner, job_id, ali, sara
-
-
-async def _ask(client: AsyncClient, candidate: Person, endorser: Person, job_id: str, **extra):
-    return await client.post(
-        REQUESTS_URL,
-        headers=candidate[0],
-        json={"job_id": job_id, "endorser_id": endorser[1], **extra},
-    )
-
-
-async def _titles(client: AsyncClient, person: Person) -> list[str]:
-    """Their recommendation notices, newest first (connecting sent others)."""
-    items = (await client.get(NOTIFICATIONS_URL, headers=person[0])).json()["items"]
-    return [item["title"] for item in items if item["type"].startswith("recommendation_")]
-
-
-async def _expire(endorsement_id: str) -> None:
-    """Move a request's deadline into the past."""
-    async with SessionLocal() as session:
-        await session.execute(
-            update(Endorsement)
-            .where(Endorsement.id == uuid.UUID(endorsement_id))
-            .values(expires_at=datetime.now(UTC) - timedelta(minutes=1))
-        )
-        await session.commit()
-
 
 # --- asking -----------------------------------------------------------------
 
@@ -83,9 +36,9 @@ async def _expire(endorsement_id: str) -> None:
 async def test_asking_a_connection_creates_a_request_and_tells_them(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
+    _, job_id, ali, sara = await setup(client, sender)
 
-    response = await _ask(client, ali, sara, job_id, note="  I built two payment APIs.  ")
+    response = await ask(client, ali, sara, job_id, note="  I built two payment APIs.  ")
 
     assert response.status_code == 201
     body = response.json()
@@ -103,7 +56,7 @@ async def test_asking_a_connection_creates_a_request_and_tells_them(
     # Sara sees it from her side, and was told in the app and by email.
     theirs = (await client.get(f"{URL}/{body['id']}", headers=sara[0])).json()
     assert theirs["my_side"] == "endorser"
-    assert await _titles(client, sara) == ["Ali asked you for a recommendation"]
+    assert await titles(client, sara) == ["Ali asked you for a recommendation"]
     email = sender.sent[-1]
     assert email["to"] == "sara@example.com"
     assert email["subject"] == "Ali asked you for a recommendation"
@@ -116,20 +69,20 @@ async def test_asking_a_connection_creates_a_request_and_tells_them(
 async def test_only_a_connection_and_only_an_open_job(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    owner, job_id, ali, sara = await _setup(client, sender)
+    owner, job_id, ali, sara = await setup(client, sender)
     stranger = await user(client, "zoe")
     draft = (await client.post(JOBS_URL, headers=owner, json=POSTING)).json()["id"]
-    closed = await _job(client, owner, "Closed role")
+    closed = await open_job(client, owner, "Closed role")
     await client.post(f"{JOBS_URL}/{closed}/close", headers=owner, json={})
 
-    yourself = await _ask(client, ali, ali, job_id)
-    not_connected = await _ask(client, ali, stranger, job_id)
+    yourself = await ask(client, ali, ali, job_id)
+    not_connected = await ask(client, ali, stranger, job_id)
     nobody = await client.post(
         REQUESTS_URL, headers=ali[0], json={"job_id": job_id, "endorser_id": str(uuid.uuid4())}
     )
-    on_draft = await _ask(client, ali, sara, draft)
-    on_closed = await _ask(client, ali, sara, closed)
-    no_job = await _ask(client, ali, sara, str(uuid.uuid4()))
+    on_draft = await ask(client, ali, sara, draft)
+    on_closed = await ask(client, ali, sara, closed)
+    no_job = await ask(client, ali, sara, str(uuid.uuid4()))
 
     assert yourself.status_code == 422
     assert not_connected.status_code == 422
@@ -142,12 +95,12 @@ async def test_only_a_connection_and_only_an_open_job(
 async def test_one_request_per_pair_per_job(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    owner, job_id, ali, sara = await _setup(client, sender)
-    other_job = await _job(client, owner, "Data Engineer")
+    owner, job_id, ali, sara = await setup(client, sender)
+    other_job = await open_job(client, owner, "Data Engineer")
 
-    first = await _ask(client, ali, sara, job_id)
-    again = await _ask(client, ali, sara, job_id)
-    another_job = await _ask(client, ali, sara, other_job)
+    first = await ask(client, ali, sara, job_id)
+    again = await ask(client, ali, sara, job_id)
+    another_job = await ask(client, ali, sara, other_job)
 
     assert first.status_code == 201
     assert again.status_code == 409
@@ -160,8 +113,8 @@ async def test_one_request_per_pair_per_job(
 async def test_the_endorser_submits_and_the_candidate_is_told(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
-    request_id = (await _ask(client, ali, sara, job_id)).json()["id"]
+    _, job_id, ali, sara = await setup(client, sender)
+    request_id = (await ask(client, ali, sara, job_id)).json()["id"]
 
     too_short = await client.post(
         f"{URL}/{request_id}/submit", headers=sara[0], json={"recommendation": "Great guy."}
@@ -184,14 +137,14 @@ async def test_the_endorser_submits_and_the_candidate_is_told(
     assert twice.status_code == 409
     mine = (await client.get(f"{URL}/{request_id}", headers=ali[0])).json()
     assert mine["recommendation"] == GOOD_TEXT
-    assert await _titles(client, ali) == ["Sara recommended you"]
+    assert await titles(client, ali) == ["Sara recommended you"]
 
 
 async def test_a_decline_keeps_its_reason_private_and_is_final_for_the_job(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
-    request_id = (await _ask(client, ali, sara, job_id)).json()["id"]
+    _, job_id, ali, sara = await setup(client, sender)
+    request_id = (await ask(client, ali, sara, job_id)).json()["id"]
 
     declined = await client.post(
         f"{URL}/{request_id}/decline", headers=sara[0], json={"reason": "We never worked together"}
@@ -208,7 +161,7 @@ async def test_a_decline_keeps_its_reason_private_and_is_final_for_the_job(
     assert notices[0]["title"] == "Sara can't recommend you"
     assert "worked together" not in str(notices)
     # Final for this job: Ali can't ask Sara again.
-    assert (await _ask(client, ali, sara, job_id)).status_code == 409
+    assert (await ask(client, ali, sara, job_id)).status_code == 409
     # And an answered request can't be answered again.
     resubmit = await client.post(
         f"{URL}/{request_id}/submit", headers=sara[0], json={"recommendation": GOOD_TEXT}
@@ -219,8 +172,8 @@ async def test_a_decline_keeps_its_reason_private_and_is_final_for_the_job(
 async def test_either_side_can_withdraw_while_it_is_live(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    owner, job_id, ali, sara = await _setup(client, sender)
-    asked = (await _ask(client, ali, sara, job_id)).json()["id"]
+    owner, job_id, ali, sara = await setup(client, sender)
+    asked = (await ask(client, ali, sara, job_id)).json()["id"]
 
     by_ali = await client.post(f"{URL}/{asked}/withdraw", headers=ali[0])
 
@@ -229,7 +182,7 @@ async def test_either_side_can_withdraw_while_it_is_live(
     assert by_ali.json()["withdrawn_by_me"] is True
     seen_by_sara = (await client.get(f"{URL}/{asked}", headers=sara[0])).json()
     assert seen_by_sara["withdrawn_by_me"] is False
-    assert await _titles(client, sara) == [
+    assert await titles(client, sara) == [
         "Ali withdrew a recommendation",
         "Ali asked you for a recommendation",
     ]
@@ -237,15 +190,15 @@ async def test_either_side_can_withdraw_while_it_is_live(
 
     # A withdrawal frees the place: Ali can ask again, and Sara can take back
     # a submitted one.
-    again = (await _ask(client, ali, sara, job_id)).json()["id"]
+    again = (await ask(client, ali, sara, job_id)).json()["id"]
     await client.post(f"{URL}/{again}/submit", headers=sara[0], json={"recommendation": GOOD_TEXT})
     by_sara = await client.post(f"{URL}/{again}/withdraw", headers=sara[0])
     assert by_sara.status_code == 200
     assert by_sara.json()["status"] == "withdrawn"
 
     # A declined one isn't live.
-    third_job = await _job(client, owner, "Data Engineer")
-    declined = (await _ask(client, ali, sara, third_job)).json()["id"]
+    third_job = await open_job(client, owner, "Data Engineer")
+    declined = (await ask(client, ali, sara, third_job)).json()["id"]
     await client.post(f"{URL}/{declined}/decline", headers=sara[0], json={})
     assert (await client.post(f"{URL}/{declined}/withdraw", headers=ali[0])).status_code == 409
 
@@ -253,9 +206,9 @@ async def test_either_side_can_withdraw_while_it_is_live(
 async def test_an_unanswered_request_expires_after_7_days(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
-    request_id = (await _ask(client, ali, sara, job_id)).json()["id"]
-    await _expire(request_id)
+    _, job_id, ali, sara = await setup(client, sender)
+    request_id = (await ask(client, ali, sara, job_id)).json()["id"]
+    await expire(request_id)
 
     shown = (await client.get(f"{URL}/{request_id}", headers=sara[0])).json()
     submit = await client.post(
@@ -275,7 +228,7 @@ async def test_an_unanswered_request_expires_after_7_days(
     assert waiting["total"] == 0
     assert [item["id"] for item in lapsed["items"]] == [request_id]
     # An expired request frees the place: Ali can ask again, and the old one stays expired.
-    again = await _ask(client, ali, sara, job_id)
+    again = await ask(client, ali, sara, job_id)
     assert again.status_code == 201
     old = (await client.get(f"{URL}/{request_id}", headers=ali[0])).json()
     assert old["status"] == "expired"
@@ -284,8 +237,8 @@ async def test_an_unanswered_request_expires_after_7_days(
 async def test_submitting_needs_the_job_still_open(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    owner, job_id, ali, sara = await _setup(client, sender)
-    request_id = (await _ask(client, ali, sara, job_id)).json()["id"]
+    owner, job_id, ali, sara = await setup(client, sender)
+    request_id = (await ask(client, ali, sara, job_id)).json()["id"]
     await client.post(f"{JOBS_URL}/{job_id}/close", headers=owner, json={})
 
     submit = await client.post(
@@ -303,8 +256,8 @@ async def test_submitting_needs_the_job_still_open(
 async def test_anyone_else_gets_404(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
-    request_id = (await _ask(client, ali, sara, job_id)).json()["id"]
+    _, job_id, ali, sara = await setup(client, sender)
+    request_id = (await ask(client, ali, sara, job_id)).json()["id"]
     zoe = await user(client, "zoe")
 
     assert (await client.get(f"{URL}/{request_id}", headers=zoe[0])).status_code == 404
@@ -318,8 +271,8 @@ async def test_anyone_else_gets_404(
 async def test_only_the_endorser_reads_the_cv_and_only_while_the_request_waits(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender, storage: MemoryStorage
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
-    request_id = (await _ask(client, ali, sara, job_id)).json()["id"]
+    _, job_id, ali, sara = await setup(client, sender)
+    request_id = (await ask(client, ali, sara, job_id)).json()["id"]
 
     no_cv_yet = await client.get(f"{URL}/{request_id}/cv", headers=sara[0])
     await client.put(CV_URL, headers=ali[0], files={"file": ("ali-cv.pdf", PDF, "application/pdf")})
@@ -345,23 +298,23 @@ async def test_only_the_endorser_reads_the_cv_and_only_while_the_request_waits(
 async def test_a_failed_email_still_creates_the_request(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
+    _, job_id, ali, sara = await setup(client, sender)
     sender.fail_next = True
 
-    response = await _ask(client, ali, sara, job_id)
+    response = await ask(client, ali, sara, job_id)
 
     assert response.status_code == 201
-    assert await _titles(client, sara) == ["Ali asked you for a recommendation"]
+    assert await titles(client, sara) == ["Ali asked you for a recommendation"]
 
 
 async def test_requests_are_rate_limited(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender, limiter: RateLimiter
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
+    _, job_id, ali, sara = await setup(client, sender)
     for _ in range(RECOMMENDATION_REQUESTS_PER_USER.max_attempts):
         await limiter.hit(RECOMMENDATION_REQUESTS_PER_USER, ali[1])
 
-    response = await _ask(client, ali, sara, job_id)
+    response = await ask(client, ali, sara, job_id)
 
     assert response.status_code == 429
 
@@ -370,13 +323,13 @@ async def test_the_list_is_paged_newest_first_and_needs_no_extra_queries_per_row
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
     owner = await garner_owner(client, sender)
-    job_id = await _job(client, owner)
+    job_id = await open_job(client, owner)
     ali = await user(client, "ali")
     asked = []
     for n in range(6):
         friend = await user(client, f"friend{n}")
         await connect(client, ali, friend)
-        asked.append((await _ask(client, ali, friend, job_id)).json()["id"])
+        asked.append((await ask(client, ali, friend, job_id)).json()["id"])
 
     first = (await client.get(URL, headers=ali[0], params={"as": "candidate", "limit": 4})).json()
     rest = (
@@ -406,7 +359,7 @@ async def test_the_list_needs_a_side_and_a_sign_in(
 async def test_the_database_refuses_a_second_live_row_and_a_self_endorsement(
     client: AsyncClient, clean_users_table: None, sender: RecordingSender
 ) -> None:
-    _, job_id, ali, sara = await _setup(client, sender)
+    _, job_id, ali, sara = await setup(client, sender)
     row = {
         "type": "recommendation",
         "initiated_by": "candidate",

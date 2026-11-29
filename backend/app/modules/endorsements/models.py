@@ -31,17 +31,26 @@ class Initiator(StrEnum):
 class EndorsementStatus(StrEnum):
     """Where it stands. The company's pipeline states come in Sprint 12."""
 
-    # Asked by the candidate; waiting for the endorser.
+    # Asked by the candidate; waiting for the endorser (5A).
     REQUESTED = "requested"
+    # Written by the endorser unasked; waiting for the candidate's consent (5B.4).
+    # Nothing reaches the company until they agree.
+    AWAITING_CONSENT = "awaiting_consent"
     # Written and sent on to the company.
     SUBMITTED = "submitted"
-    # The endorser said no. Final for this job: the candidate can't ask them again.
+    # Whoever was waited on said no: the endorser to a request, or the candidate
+    # to being put forward. Final for this pair and job.
     DECLINED = "declined"
     # Taken back by either side. The pair may start again.
     WITHDRAWN = "withdrawn"
-    # A request left unanswered for 7 days. Worked out when read (`expires_at`);
-    # stored only when a new request replaces it. The pair may start again.
+    # Left unanswered for 7 days, either way round. Worked out when read
+    # (`expires_at`); stored only when a new one replaces it. The pair may
+    # start again.
     EXPIRED = "expired"
+
+
+# Statuses that wait on someone's answer, and so can lapse (5A.7).
+WAITING = (EndorsementStatus.REQUESTED.value, EndorsementStatus.AWAITING_CONSENT.value)
 
 
 # Rows that no longer hold the pair's one place for a job (5C.4).
@@ -95,7 +104,7 @@ class Endorsement(Base):
 
     # When an unanswered request lapses (5A.7).
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    # When the endorser submitted or declined.
+    # When it was answered: submitted, accepted or declined.
     responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -104,11 +113,11 @@ class Endorsement(Base):
 
     @property
     def is_expired(self) -> bool:
-        """An unanswered request past its date counts as expired, stored or not."""
+        """Left waiting past its date counts as expired, stored or not."""
         if self.status == EndorsementStatus.EXPIRED:
             return True
         return (
-            self.status == EndorsementStatus.REQUESTED
+            self.status in WAITING
             and self.expires_at is not None
             and self.expires_at <= datetime.now(self.expires_at.tzinfo)
         )

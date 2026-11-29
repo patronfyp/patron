@@ -13,20 +13,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.companies.models import Company
 from app.modules.jobs.models import Job
 
-from .models import _FINISHED, Endorsement, EndorsementStatus
+from .models import _FINISHED, WAITING, Endorsement, EndorsementStatus
 
 Row = tuple[Endorsement, Job, Company]
 
 
 def status_filter(status: str, now: datetime) -> ColumnElement[bool]:
-    """The SQL for a displayed status: an unanswered request past its date is
-    "expired" whether or not that was stored, and isn't "requested"."""
-    lapsed = and_(Endorsement.status == EndorsementStatus.REQUESTED, Endorsement.expires_at <= now)
+    """The SQL for a displayed status: one left waiting past its date is
+    "expired" whether or not that was stored, and no longer "requested" or
+    "awaiting_consent"."""
     if status == EndorsementStatus.EXPIRED:
+        lapsed = and_(Endorsement.status.in_(WAITING), Endorsement.expires_at <= now)
         return or_(Endorsement.status == EndorsementStatus.EXPIRED, lapsed)
-    if status == EndorsementStatus.REQUESTED:
+    if status in WAITING:
         return and_(
-            Endorsement.status == EndorsementStatus.REQUESTED,
+            Endorsement.status == status,
             or_(Endorsement.expires_at.is_(None), Endorsement.expires_at > now),
         )
     return Endorsement.status == status
