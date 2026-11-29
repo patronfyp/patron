@@ -19,6 +19,7 @@ from app.core.exceptions import AppError
 from app.core.logging import add_request_logging, setup_logging
 from app.core.redis import close_redis
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.companies.router import router as companies_router
 from app.modules.connections.router import people_router
@@ -81,6 +82,7 @@ app.include_router(jobs_router, prefix=settings.api_v1_prefix)
 app.include_router(jobs_board_router, prefix=settings.api_v1_prefix)
 app.include_router(connections_router, prefix=settings.api_v1_prefix)
 app.include_router(people_router, prefix=settings.api_v1_prefix)
+app.include_router(ai_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/health", tags=["system"])
