@@ -10,7 +10,10 @@ from tests.fakes import FakeLLM, RecordingSender
 
 AI_URL = "/api/v1/companies/me/jobs/ai/description"
 
-DRAFT = {"description": "A detailed description of the role.", "requirements": "3+ years of Python."}
+DRAFT = {
+    "description": "A detailed description of the role.",
+    "requirements": "3+ years of Python.",
+}
 
 pytestmark = pytest.mark.usefixtures("clean_ai_cache")
 
