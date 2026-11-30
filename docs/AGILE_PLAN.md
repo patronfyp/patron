@@ -4,11 +4,13 @@ How we plan, split and track work between now and submission.
 
 **Timeline:** 8 September 2026 → **15 May 2027** (~36 weeks)
 **Method:** Scrum, trimmed for a three-person part-time team
-**Scope:** Phase 1 MVP — Modules 1–10 (the core loop) from the feature
-specification. Updated 15 Oct 2026, Sprint 3: Modules 9 (AI) and 10
-(Notifications) are in; Module 11 (Reputation) moved out, alongside Module 16
+**Scope:** Phase 1 MVP — Modules 1–11 (the core loop) from the feature
+specification. Updated 15 Oct 2026, Sprint 3: Module 10 (AI) and 11
+(Notifications) are in; Reputation moved out, alongside Module 16
 (LinkedIn research), fraud ML, a PWA, and a full admin console — none are
 part of Phase 1. See §9's MoSCoW table.
+*(Module numbers match `PATRON_Features.docx`; updated 29 Nov 2026, Sprint 7 —
+AI and Notifications had drifted to 9 and 10 in this file.)*
 
 ---
 
@@ -73,8 +75,8 @@ split it.
 | 2 | 28 Sep – 11 Oct | Profile & account lifecycle |
 | 3 | 12 Oct – 20 Nov | University/employer verification + notification core + recruiter onboarding *(ran long — see below)* |
 | 4 | 21 – 23 Nov | Connection system + type tagging + people search |
-| 5 + 6 | 24 Nov – 6 Dec | Job posting + job discovery *(merged — see below)* |
-| 7 | 7 – 20 Dec | ⭐ Recommendation Engine |
+| 5 + 6 | 24 Nov – 6 Dec | Job posting + job discovery ✅ **done** *(merged — see below)* |
+| 7 | 7 – 20 Dec | ⭐ AI + Recommendation Engine |
 | 8 | 21 Dec – 3 Jan | **Light** — buffer, mid-evaluation, docs catch-up |
 | 9 | 4 – 17 Jan | ⭐ Employee Referral Engine |
 | 10 | 18 – 31 Jan | ⭐ Alumni Network & directory |
@@ -331,51 +333,72 @@ Three days is short because Sprint 3 ran long; the backend (#119, #120) was
 built first so the frontend cards had a real API from day one. If #123 doesn't
 fit, it moves to Sprint 5 + 6.
 
-### Sprint 5 + 6 — Job posting + job discovery · 24 Nov – 6 Dec
+### Sprint 5 + 6 — Job posting + job discovery · 24 Nov – 6 Dec ✅ **done**
 
 **Goal:** a verified company can post a job, and a candidate can find a
 relevant job and see who could vouch for them.
 
 Two planned sprints merged into one so the endorsement engines keep their
-dates. That works because part of the job-posting half already exists from
+dates. That worked because part of the job-posting half already existed from
 recruiter onboarding (#69): the company model and its domain verification, and
-draft jobs. If job discovery doesn't all fit, the rest moves to Sprint 8,
-which is light on purpose.
+draft jobs. Job discovery fit too, so nothing overflowed into Sprint 8.
 
 **Job posting** (planned as Sprint 5)
 
 | Item | Spec | Status |
 |---|---|---|
 | Company model | 8.1 | done — #103 (ADR 0020) |
-| Company profile page | 8.1 | |
-| Post a job — full form (draft jobs exist, #109) | 4.1 | |
-| Company job dashboard — list, status | 4.10 | |
-| Job expiry | 4.7 | |
+| Company profile page | 8.1 | done — #133 |
+| Companies post, close and expire a job (backend) | 4.1, 4.7 | done — #129 |
+| Post a job — full form, company job dashboard (frontend) | 4.1, 4.10 | done — #131 |
 
 **Job discovery** (planned as Sprint 6)
 
-| Item | Spec |
+| Item | Spec | Status |
+|---|---|---|
+| Search, filter and save jobs (backend) | 4.2, 4.3, 4.4, 4.6 | done — #130 |
+| Job listing feed, detail page, save a job (frontend) | 4.2, 4.5, 4.6 | done — #132 |
+
+Full-text search and the multi-filter (location, salary, type, level, skills)
+landed as part of #130, not as their own cards.
+
+### Sprint 7 — ⭐ AI + Recommendation Engine · 7–20 Dec
+
+> **Renamed 29 Nov.** Module 10 (AI) landed in this sprint alongside the
+> Recommendation Engine, not its own sprint — the AI foundation (#140) exists
+> so the job-description and recommendation-draft features have something to
+> call, and both depend on this sprint's own features (a job, a
+> recommendation) existing first.
+
+**Goal:** anyone in a candidate's network can vouch for them, both
+directions, and an AI draft helps start a job posting or a recommendation.
+
+| Item | Spec | Issue |
+|---|---|---|
+| AI foundation — one LLM interface, cache, limits, prompt safety (backend) | Module 10 | done — #140 (ADR 0027) |
+| Candidates ask a connection for a recommendation (backend) | 5A, 5C.4, 5C.5 | done — #143 (ADR 0028) |
+| Anyone recommends a connection, with the candidate's consent (backend) | 5B | #144 |
+| Recommendation screens — ask, recommend, review, consent, track | 5A, 5B, 5C.2 | #145 |
+| Recommenders draft a recommendation with AI | 10.3 | #146 (depends on #140, #145) |
+| Companies see the recommendations submitted for their jobs | 5C.1 | #147 |
+| Recruiters write a job description with AI | 10.5 | #141 (depends on #140) |
+| Candidates see how well they match each job | 10.2 | #142 |
+| Candidates get AI feedback on their CV and suggested skills | 10.1, 10.6 | #149 — stretch; moves to Sprint 8 if it doesn't fit |
+| This plan kept current | — | #148 |
+
+The full status pipeline after "submitted" (5C.2's later states) and 5C.3 are
+out of scope here — see "Deferred past this sprint" below.
+
+**Deferred past this sprint**, to keep Sprint 7 to what the dependency chain
+above actually needs this sprint:
+
+| Spec | Moves to |
 |---|---|
-| Job listing feed, paginated | 4.2 |
-| Full-text search | 4.3 |
-| Multi-filter — location, salary, type, level, skills | 4.4 |
-| Job detail page with context-aware CTAs | 4.5 |
-| Save / bookmark a job | 4.6 |
-
-### Sprint 7 — ⭐ Recommendation Engine · 7–20 Dec
-
-**Goal:** anyone in a candidate's network can vouch for them, both directions.
-
-| Item | Spec |
-|---|---|
-| "Request a Recommendation" flow | 5A.1 – 5A.7 |
-| "Recommend Someone" flow | 5B.1 – 5B.5 |
-| Candidate consent | 5B.4 |
-| Recommendation card visible to the company | 5C.1 |
-| Status tracker — Pending → … → Hired/Rejected | 5C.2 |
-| One-per-pair-per-job restriction | 5C.4 |
-| Withdrawal | 5C.5 |
-| Request auto-expiry after 7 days | 5A.7 |
+| 5C.3 | Sprint 12 (recruiter dashboard — with #147's later statuses) |
+| 10.4 | Sprint 9 (its own engine — Employee Referral) |
+| 10.9 | Sprint 11 (its own engine — Alumni Referral) |
+| 10.7 | Sprint 13 (with CV Builder) |
+| 10.8 | Sprint 8, if time allows |
 
 ### Sprint 8 — Buffer & mid-evaluation · 21 Dec – 3 Jan
 
@@ -406,9 +429,11 @@ how a plan becomes a work of fiction.
 | Bonus-eligibility flag | 6.9 |
 | One-per-pair-per-job, withdrawal | 6.11, 6.12 |
 
-Referrals are **structurally separate** from Recommendations — separate table,
-separate status, separate history. Do not model them as a "type" column on one
-shared table; the whole product thesis is that these are different things.
+Referrals are **structurally separate** from Recommendations in their rules and
+lifecycle, but share the same `endorsements` table with a `type` column
+(ADR 0019, which supersedes ADR 0007's original three-table design) — the
+separation that matters to the product is in the status machine and
+permission checks, not the schema.
 
 ### Sprint 10 — ⭐ Alumni Network · 18–31 Jan
 
@@ -667,10 +692,10 @@ If we fall behind, this is the order things go:
 
 | Priority | Contents | Cuttable? |
 |---|---|---|
-| **Must** | Modules 1, 3, 4, **5, 6, 7**, 8, 9, 10 | no — 5/6/7 *are* the product |
+| **Must** | Modules 1, 3, 4, **5, 6, 7**, 8, 10, 11 | no — 5/6/7 *are* the product |
 | **Should** | Module 2 (CV Builder), most of 15 (polish) | reduce scope, don't cut |
 | **Could** | 4.8 similar jobs, 3.6 suggestions, 7.10 events | cut first |
-| **Won't (Phase 1)** | Module 11 (Reputation), 12, 13 (full admin console), 14, 16 (LinkedIn research); fraud ML; a PWA | already out of scope |
+| **Won't (Phase 1)** | Reputation, 12, 13 (full admin console), 14, 16 (LinkedIn research); fraud ML; a PWA | already out of scope |
 
 Modules 5, 6 and 7 are non-negotiable. A demo with two of the three trust tiers
 does not demonstrate the product.
