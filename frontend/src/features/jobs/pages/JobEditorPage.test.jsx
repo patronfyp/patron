@@ -33,14 +33,27 @@ const saved = (extra = {}) => ({
   ...extra,
 })
 
-/** A fake API: the company, one saved job, and every write recorded. */
-function setup({ role = 'owner', job = saved() } = {}) {
+/** A fake API: the company, one saved job, AI status, and every write recorded. */
+function setup({ role = 'owner', job = saved(), aiAvailable = true, aiDraft = null } = {}) {
   const writes = []
   fakeNetwork((config) => {
     if (config.url === '/api/v1/companies/me') {
       return ok(config, { id: 'c-1', name: 'Garner', my_role: role })
     }
     if (config.method === 'get' && config.url === `${JOBS_URL}/${job.id}`) return ok(config, job)
+    if (config.method === 'get' && config.url === '/api/v1/ai/status') {
+      return ok(config, { available: aiAvailable })
+    }
+    if (config.method === 'post' && config.url === `${JOBS_URL}/ai/description`) {
+      const body = JSON.parse(config.data)
+      writes.push({ method: config.method, url: config.url, body })
+      if (!aiDraft) {
+        const error = new Error('unavailable')
+        error.response = { status: 503, data: { detail: 'AI is unavailable right now.' } }
+        throw error
+      }
+      return ok(config, aiDraft)
+    }
     if (config.method !== 'get') {
       const body = config.data ? JSON.parse(config.data) : {}
       writes.push({ method: config.method, url: config.url, body })
@@ -179,5 +192,59 @@ describe('JobEditorPage', () => {
     renderAt('/company/jobs/new')
 
     expect(await screen.findByText(/Interviewers can’t post jobs/)).toBeInTheDocument()
+  })
+
+  describe('Write with AI', () => {
+    const DRAFT = { description: DESCRIPTION, requirements: '3+ years of Python.' }
+
+    it('is disabled until a title is typed', async () => {
+      setup({ aiDraft: DRAFT })
+      renderAt('/company/jobs/new')
+
+      expect(await screen.findByRole('button', { name: 'Write with AI' })).toBeDisabled()
+
+      await userEvent.type(screen.getByLabelText('Job title'), 'Backend Engineer')
+
+      expect(screen.getByRole('button', { name: 'Write with AI' })).toBeEnabled()
+    })
+
+    it('fills the description and requirements from the basics', async () => {
+      const writes = setup({ aiDraft: DRAFT })
+      renderAt('/company/jobs/new')
+      await fillBasics()
+      await pick('Job type', 'Full-time')
+      await pick('Level', 'Senior')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Write with AI' }))
+
+      expect(await screen.findByLabelText('Description')).toHaveValue(DESCRIPTION)
+      expect(screen.getByLabelText('Requirements')).toHaveValue('3+ years of Python.')
+      expect(writes.find((w) => w.url === `${JOBS_URL}/ai/description`).body).toEqual({
+        title: 'Backend Engineer',
+        job_type: 'full_time',
+        level: 'senior',
+        work_mode: 'on_site',
+        skills: [],
+      })
+    })
+
+    it('is disabled, with a tooltip, when AI is not configured', async () => {
+      setup({ aiAvailable: false })
+      renderAt('/company/jobs/new')
+      await userEvent.type(await screen.findByLabelText('Job title'), 'Backend Engineer')
+
+      expect(screen.getByRole('button', { name: 'Write with AI' })).toBeDisabled()
+    })
+
+    it('shows the server error when AI fails', async () => {
+      setup({ aiDraft: null })
+      renderAt('/company/jobs/new')
+      await fillBasics()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Write with AI' }))
+
+      expect(await screen.findByText('AI is unavailable right now.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Description')).toHaveValue('')
+    })
   })
 })

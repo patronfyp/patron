@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Query, status
 
-from app.api.deps import CurrentUser, LimiterDep, SessionDep
+from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
 from app.core.rate_limit import JOB_SEARCH_PER_USER
 from app.modules.profiles.models import WorkMode
 
@@ -18,6 +18,8 @@ from .schemas import (
     MAX_SALARY,
     JobCardPage,
     JobCreate,
+    JobDescriptionDraft,
+    JobDescriptionDraftRequest,
     JobDetail,
     JobPage,
     JobPublish,
@@ -74,6 +76,32 @@ async def list_jobs(
 async def create_job(payload: JobCreate, current_user: CurrentUser, session: SessionDep) -> JobRead:
     """Add a role your company is hiring for. It starts as a draft."""
     return await service.create_job(session, current_user, payload)
+
+
+@router.post(
+    "/ai/description",
+    response_model=JobDescriptionDraft,
+    summary="Draft a job description with AI",
+    responses={
+        **_UNAUTHORIZED,
+        **_NO_COMPANY,
+        **_NOT_WRITER,
+        422: {"description": "Invalid fields"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def draft_job_description(
+    payload: JobDescriptionDraftRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> JobDescriptionDraft:
+    """A description and requirements draft from the role's title, level, type,
+    work mode, skills and the recruiter's own notes. They edit it before
+    saving - nothing here is written to a job."""
+    return await service.draft_description(session, current_user, llm, limiter, payload)
 
 
 @router.get(

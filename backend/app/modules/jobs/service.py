@@ -15,6 +15,11 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
+from app.core.llm import LLMClient
+from app.core.rate_limit import RateLimiter
+from app.modules.ai.models import AiTaskKind
+from app.modules.ai.service import AiTask
+from app.modules.ai.service import ask as ai_ask
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
 from app.modules.companies.models import Company, MemberRole
@@ -26,6 +31,8 @@ from .schemas import (
     JobCard,
     JobCardPage,
     JobCreate,
+    JobDescriptionDraft,
+    JobDescriptionDraftRequest,
     JobDetail,
     JobPage,
     JobPublish,
@@ -235,3 +242,33 @@ async def save_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> None
 async def unsave_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> None:
     """Works whatever the job's status now; unsaving twice is fine."""
     await repository.unsave_job(session, user.id, job_id)
+
+
+# --- "Write with AI" (#141, Module 10.5) ------------------------------------
+
+_DESCRIPTION_TASK = AiTask(
+    kind=AiTaskKind.JOB_DESCRIPTION,
+    instructions=(
+        "You write job postings for a hiring platform. Given a role's title, "
+        "level, job type, work mode, skills and the recruiter's own notes, "
+        "write a complete, professional job description and a separate "
+        "requirements list. Do not invent a company name, salary, benefits "
+        "or location - describe only the role itself. "
+        'Reply as JSON: {"description": "...", "requirements": "..."}.'
+    ),
+    output=JobDescriptionDraft,
+)
+
+
+async def draft_description(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    payload: JobDescriptionDraftRequest,
+) -> JobDescriptionDraft:
+    """A description + requirements draft from the role's basic details. The
+    recruiter edits it before anything is saved (#141)."""
+    await _company_id(session, user, write=True)
+    data = payload.model_dump(mode="json", exclude_none=True)
+    return await ai_ask(session, llm, limiter, user.id, _DESCRIPTION_TASK, data)

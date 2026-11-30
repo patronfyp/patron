@@ -244,3 +244,47 @@ class JobSearch(BaseModel):
     salary_max: int | None = None
     # Lowercased; a job matches if it has any of them.
     skills: list[str] = []
+
+
+# --- "Write with AI" (#141, Module 10.5) ------------------------------------
+
+_MAX_AI_NOTES = 1000
+
+
+class JobDescriptionDraftRequest(BaseModel):
+    """What the recruiter has typed so far - the AI's only input."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    level: JobLevel | None = None
+    job_type: JobType | None = None
+    work_mode: WorkMode | None = None
+    skills: list[str] = Field(default_factory=list, max_length=_MAX_SKILLS * 2)
+    # Anything else the recruiter wants the draft to cover.
+    notes: str | None = Field(default=None, max_length=_MAX_AI_NOTES)
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Enter a job title")
+        return cleaned
+
+    @field_validator("notes")
+    @classmethod
+    def _notes(cls, value: str | None) -> str | None:
+        return _strip_text(value)
+
+    @field_validator("skills")
+    @classmethod
+    def _skills(cls, value: list[str]) -> list[str]:
+        return _clean_skills(value) or []
+
+
+class JobDescriptionDraft(BaseModel):
+    """The AI's draft - edited by the recruiter before anything is saved."""
+
+    description: str
+    requirements: str
