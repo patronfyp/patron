@@ -137,6 +137,7 @@ describe('Sidebar', () => {
       'Overview',
       'Jobs',
       'Connections',
+      'Recommendations',
       'Profile',
     ])
     expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute(

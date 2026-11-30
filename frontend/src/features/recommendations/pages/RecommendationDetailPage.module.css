@@ -1,0 +1,113 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 640px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font: var(--patron-type-h3);
+  color: var(--patron-text-primary);
+}
+
+.subline {
+  margin: 2px 0 0;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-tertiary);
+}
+
+.job {
+  margin: 0;
+  font: var(--patron-type-body-s-semibold);
+  color: var(--patron-text-secondary);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-lg);
+  background: var(--patron-bg-surface);
+}
+
+.cardTitle {
+  margin: 0;
+  font: var(--patron-type-body-semibold);
+  color: var(--patron-text-primary);
+}
+
+.hint {
+  margin: -6px 0 0;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-tertiary);
+}
+
+.note {
+  margin: 0;
+  white-space: pre-wrap;
+  font: var(--patron-type-body);
+  color: var(--patron-text-secondary);
+}
+
+.error {
+  margin: 0;
+  font: var(--patron-type-caption-medium);
+  color: var(--patron-status-danger-text);
+}
+
+.decline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-primary);
+}
+
+.actions {
+  justify-content: flex-end;
+  display: flex;
+}
+
+.cvButton {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.waiting {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-tertiary);
+}
+
+.gone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 48px 0;
+}
+
+.goneText {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-tertiary);
+}

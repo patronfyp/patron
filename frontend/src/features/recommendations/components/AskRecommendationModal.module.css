@@ -1,0 +1,38 @@
+.subtitle {
+  margin: -8px 0 16px;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-tertiary);
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-sm);
+}
+
+.pickedName {
+  flex: 1;
+  min-width: 0;
+  font: var(--patron-type-body-s-semibold);
+  color: var(--patron-text-primary);
+}
+
+.label {
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-primary);
+}
+
+.sent {
+  margin: 0;
+  font: var(--patron-type-body);
+  color: var(--patron-text-secondary);
+}
