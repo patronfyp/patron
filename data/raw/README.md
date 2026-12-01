@@ -1,0 +1,9 @@
+# data/raw: source downloads
+
+Files exactly as they came from a source, before cleaning. The cleaned master
+lives in the Google Sheet (see the Data Collection Guide).
+
+| File | Source | Licence | Downloaded | Notes |
+|---|---|---|---|---|
+| `hipo_pk_universities.csv` | [Hipo/university-domains-list](https://github.com/Hipo/university-domains-list), rows with `alpha_two_code = PK` | MIT | 2026-12-01 | 136 rows. Domains are unverified and may be outdated; confirm each on the university's own site. Some are not `.edu.pk`. |
+| `wikidata_pk_universities.csv` | [Wikidata Query Service](https://query.wikidata.org), universities (Q3918) in Pakistan (Q843) | CC0 | 2026-12-01 | 320 rows, 294 unique items, 202 with a website. One item can repeat when it has several cities. No email domains and no HEC status. |
