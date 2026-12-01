@@ -22,8 +22,13 @@ from app.core.config import get_settings
 from app.core.email import EmailDeliveryError, EmailSender
 from app.core.email_layout import compose
 from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
+from app.core.llm import LLMClient
+from app.core.rate_limit import RateLimiter
 from app.core.storage import FileStorage
 from app.core.uploads import FileKind
+from app.modules.ai.models import AiTaskKind
+from app.modules.ai.service import AiTask
+from app.modules.ai.service import ask as ai_ask
 from app.modules.auth.models import User
 from app.modules.companies.models import Company
 from app.modules.connections import service as connections
@@ -38,6 +43,7 @@ from .models import Endorsement, EndorsementStatus, EndorsementType, Initiator
 from .schemas import (
     JobBrief,
     RecommendationDecline,
+    RecommendationDraft,
     RecommendationListParams,
     RecommendationPage,
     RecommendationRead,
@@ -371,3 +377,47 @@ async def read_candidate_cv(
     endorsement, _, _ = await _as_endorser(session, user, endorsement_id)
     _live_request(endorsement)
     return await profiles.read_cv_for(session, endorsement.candidate_id, storage)
+
+
+# --- "Draft with AI" (#146, Module 10.3) ------------------------------------
+
+_DRAFT_TASK = AiTask(
+    kind=AiTaskKind.RECOMMENDATION_DRAFT,
+    instructions=(
+        "You help someone write a recommendation for a candidate applying to "
+        "a job. Given the candidate's headline, bio and skills, and the job's "
+        "title and requirements, write a short, specific, first-person draft "
+        "recommendation (as if the recommender wrote it) connecting the "
+        "candidate's background to what the role needs. Do not invent facts "
+        "not given, invent a working relationship, or mention anything about "
+        "contacting the candidate. "
+        'Reply as JSON: {"recommendation": "..."}.'
+    ),
+    output=RecommendationDraft,
+)
+
+
+async def draft_recommendation(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    endorsement_id: uuid.UUID,
+) -> RecommendationDraft:
+    """A draft from the candidate's profile and the job's requirements - no
+    contact details go in. The endorser edits it before submitting."""
+    endorsement, job, _ = await _as_endorser(session, user, endorsement_id)
+    _live_request(endorsement)
+    if not _job_open(job):
+        raise ConflictError(_JOB_CLOSED)
+    candidate = await profiles.get_public_profile(session, endorsement.candidate_id)
+    data = {
+        "candidate": {
+            "headline": candidate.headline,
+            "bio": candidate.bio,
+            "skills": candidate.skills,
+            "job_title": candidate.job_title,
+        },
+        "job": {"title": job.title, "requirements": job.requirements},
+    }
+    return await ai_ask(session, llm, limiter, user.id, _DRAFT_TASK, data)

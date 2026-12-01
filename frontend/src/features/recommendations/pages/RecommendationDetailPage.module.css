@@ -50,6 +50,25 @@
   color: var(--patron-text-primary);
 }
 
+.cardHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aiButton {
+  flex: none;
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+  border-color: transparent;
+}
+
+.aiButton:not(:disabled):hover {
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+}
+
 .hint {
   margin: -6px 0 0;
   font: var(--patron-type-caption);

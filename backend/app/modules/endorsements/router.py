@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import Response
 
-from app.api.deps import CurrentUser, LimiterDep, SessionDep
+from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
 from app.core.email import EmailSender, get_email_sender
 from app.core.rate_limit import RECOMMENDATION_REQUESTS_PER_USER
 from app.core.storage import FileStorage, get_file_storage
@@ -17,6 +17,7 @@ from app.core.uploads import CONTENT_TYPES
 from . import service
 from .schemas import (
     RecommendationDecline,
+    RecommendationDraft,
     RecommendationListParams,
     RecommendationPage,
     RecommendationRead,
@@ -118,6 +119,31 @@ async def download_candidate_cv(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.post(
+    "/{endorsement_id}/ai/draft",
+    response_model=RecommendationDraft,
+    summary="Draft a recommendation with AI",
+    responses={
+        **_UNAUTHORIZED,
+        **_NOT_YOURS,
+        409: {"description": "Already answered, expired, or the job has closed"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def draft_recommendation(
+    endorsement_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RecommendationDraft:
+    """From the candidate's profile (no contact details) and the job's
+    requirements. The endorser only, while it still waits for an answer
+    (5A.4). They edit it before submitting - nothing here is submitted."""
+    return await service.draft_recommendation(session, current_user, llm, limiter, endorsement_id)
 
 
 @router.post(

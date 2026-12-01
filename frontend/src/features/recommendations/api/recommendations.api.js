@@ -61,6 +61,17 @@ export async function getRecommendation(id) {
   return response.data
 }
 
+/**
+ * POST /api/v1/recommendations/{id}/ai/draft - a draft from the candidate's
+ * profile and the job's requirements (#146). Nothing is submitted.
+ *
+ * @returns {Promise<{ recommendation: string }>}
+ */
+export async function draftRecommendation(id) {
+  const response = await api.post(`/api/v1/recommendations/${id}/ai/draft`)
+  return response.data
+}
+
 /** POST /api/v1/recommendations/{id}/submit - the endorser writes and submits it. */
 export async function submitRecommendation(id, recommendation) {
   const response = await api.post(`/api/v1/recommendations/${id}/submit`, { recommendation })

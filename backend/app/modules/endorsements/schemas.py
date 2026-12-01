@@ -104,3 +104,9 @@ class RecommendationRead(BaseModel):
 class RecommendationPage(BaseModel):
     items: list[RecommendationRead]
     total: int
+
+
+class RecommendationDraft(BaseModel):
+    """An AI-drafted recommendation (#146) - the endorser edits before submitting."""
+
+    recommendation: str

@@ -45,7 +45,12 @@ const recommendation = (overrides = {}) => ({
   ...overrides,
 })
 
-function setup({ record = recommendation(), status = 200 } = {}) {
+function setup({
+  record = recommendation(),
+  status = 200,
+  aiAvailable = true,
+  aiDraft = null,
+} = {}) {
   const calls = []
   fakeNetwork((config) => {
     calls.push({ method: config.method, url: config.url, data: config.data })
@@ -56,6 +61,17 @@ function setup({ record = recommendation(), status = 200 } = {}) {
         throw error
       }
       return ok(config, record)
+    }
+    if (config.method === 'get' && config.url === '/api/v1/ai/status') {
+      return ok(config, { available: aiAvailable })
+    }
+    if (config.method === 'post' && config.url === '/api/v1/recommendations/r-1/ai/draft') {
+      if (!aiDraft) {
+        const error = new Error('unavailable')
+        error.response = { status: 503, data: { detail: 'AI is unavailable right now.' } }
+        throw error
+      }
+      return ok(config, aiDraft)
     }
     if (config.url === '/api/v1/recommendations/r-1/submit' && config.method === 'post') {
       return ok(config, {
@@ -191,6 +207,53 @@ describe('RecommendationDetailPage', () => {
 
     await screen.findByRole('heading', { name: 'Bob Khan' })
     expect(screen.queryByText('Never shown to the candidate')).not.toBeInTheDocument()
+  })
+
+  describe('Draft with AI', () => {
+    const DRAFT = { recommendation: 'Bob is a reliable engineer who ships on time.' }
+
+    it('fills the text box from the AI draft', async () => {
+      setup({ aiDraft: DRAFT })
+      renderPage()
+
+      await screen.findByRole('button', { name: 'Draft with AI' })
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Draft with AI' })).toBeEnabled(),
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Draft with AI' }))
+
+      expect(await screen.findByDisplayValue(DRAFT.recommendation)).toBeInTheDocument()
+    })
+
+    it('is disabled when AI is not configured', async () => {
+      setup({ aiAvailable: false })
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: 'Draft with AI' })).toBeDisabled()
+    })
+
+    it('shows the server error when AI fails', async () => {
+      setup({ aiDraft: null })
+      renderPage()
+
+      await screen.findByRole('button', { name: 'Draft with AI' })
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Draft with AI' })).toBeEnabled(),
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Draft with AI' }))
+
+      expect(await screen.findByText('AI is unavailable right now.')).toBeInTheDocument()
+    })
+
+    it('hides the button while declining', async () => {
+      const user = userEvent.setup()
+      setup({ aiDraft: DRAFT })
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Decline' }))
+
+      expect(screen.queryByRole('button', { name: 'Draft with AI' })).not.toBeInTheDocument()
+    })
   })
 
   it('offers a way back when the recommendation does not exist', async () => {
