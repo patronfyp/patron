@@ -21,6 +21,8 @@ class AiTaskKind(StrEnum):
     Each feature (#141, #142, #146, #149) adds its own value when it is built.
     """
 
+    JOB_DESCRIPTION = "job_description"
+
 
 class AiResult(Base):
     __tablename__ = "ai_results"

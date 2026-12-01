@@ -13,18 +13,21 @@ import {
   Row,
   Select,
   Spin,
+  Tooltip,
 } from 'antd'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
+import sparkleIcon from '@/assets/icons/sparkle-16.svg'
 import { wizardTheme } from '@/config/theme'
+import { useAiStatus } from '@/features/ai'
 import { useMyCompany } from '@/features/companies'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 
 import JobStatusChip from '../components/JobStatusChip'
 import OpenJobDialog from '../components/OpenJobDialog'
-import { useCompanyJob, useCreateJob, useUpdateJob } from '../hooks/useJobs'
+import { useCompanyJob, useCreateJob, useDraftJobDescription, useUpdateJob } from '../hooks/useJobs'
 import { JOB_LEVELS, JOB_TYPES, MIN_DESCRIPTION, WORK_MODES } from '../lib/jobOptions'
 
 import styles from './JobEditorPage.module.css'
@@ -82,6 +85,59 @@ function fieldErrorsFrom(error) {
   return detail
     .filter((item) => Array.isArray(item.loc) && item.loc.length > 1 && item.msg)
     .map((item) => ({ name: String(item.loc[item.loc.length - 1]), errors: [item.msg] }))
+}
+
+/**
+ * "Write with AI" (#141): fills description and requirements from the role's
+ * title, level, type, work mode and skills. The recruiter edits before
+ * saving - nothing here is written automatically.
+ *
+ * @param {object} props
+ * @param {import('antd').FormInstance} props.form
+ */
+function WriteWithAiButton({ form }) {
+  const { message } = App.useApp()
+  const { data: aiAvailable, isPending: isStatusPending } = useAiStatus()
+  const draft = useDraftJobDescription()
+  const title = Form.useWatch('title', form)
+
+  const write = () => {
+    const values = form.getFieldsValue(['title', 'level', 'job_type', 'work_mode', 'skills'])
+    draft.mutate(
+      { ...values, title: values.title.trim() },
+      {
+        onSuccess: ({ description, requirements }) => {
+          form.setFieldsValue({ description, requirements })
+          message.success('Draft added below. Edit it before you save.')
+        },
+        onError: (error) =>
+          message.error(getApiErrorMessage(error, 'AI is unavailable right now.')),
+      },
+    )
+  }
+
+  const disabled = isStatusPending || !aiAvailable || !title?.trim()
+  const button = (
+    <Button
+      className={styles.aiButton}
+      icon={<Icon src={sparkleIcon} size={16} />}
+      loading={draft.isPending}
+      disabled={disabled}
+      onClick={write}
+    >
+      Write with AI
+    </Button>
+  )
+
+  if (disabled && !draft.isPending) {
+    return (
+      <Tooltip title={!title?.trim() ? 'Add a job title first.' : 'AI is unavailable right now.'}>
+        {/* A disabled button swallows pointer events, so the tooltip needs a wrapper. */}
+        <span>{button}</span>
+      </Tooltip>
+    )
+  }
+  return button
 }
 
 /**
@@ -303,7 +359,10 @@ function JobForm({ job, readOnly }) {
         </section>
 
         <section className={styles.card}>
-          <h2 className={styles.cardTitle}>The posting</h2>
+          <div className={styles.postingHeading}>
+            <h2 className={styles.cardTitle}>The posting</h2>
+            {readOnly ? null : <WriteWithAiButton form={form} />}
+          </div>
           <Form.Item
             name="description"
             label="Description"

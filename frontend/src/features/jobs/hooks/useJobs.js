@@ -4,6 +4,7 @@ import {
   closeJob,
   createJob,
   deleteJob,
+  draftJobDescription,
   getCompanyJob,
   getJobs,
   listCompanyJobs,
@@ -73,3 +74,8 @@ export const useDeleteJob = () => useJobsWrite(deleteJob)
 export const usePublishJob = () => useJobsWrite(publishJob)
 export const useCloseJob = () => useJobsWrite(closeJob)
 export const useReopenJob = () => useJobsWrite(reopenJob)
+
+/** Drafts a description + requirements - nothing is saved (#141). */
+export function useDraftJobDescription() {
+  return useMutation({ mutationFn: draftJobDescription })
+}

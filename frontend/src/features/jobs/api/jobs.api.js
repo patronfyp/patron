@@ -37,6 +37,18 @@ export async function createJob(job) {
   return response.data
 }
 
+/**
+ * POST /api/v1/companies/me/jobs/ai/description - a draft from the role's
+ * basic details (#141). Nothing is saved; the recruiter edits it first.
+ *
+ * @param {{ title: string, level?: string, job_type?: string, work_mode?: string, skills?: string[], notes?: string }} details
+ * @returns {Promise<{ description: string, requirements: string }>}
+ */
+export async function draftJobDescription(details) {
+  const response = await api.post('/api/v1/companies/me/jobs/ai/description', details)
+  return response.data
+}
+
 /** PATCH /api/v1/companies/me/jobs/{id} - only the fields sent change. */
 export async function updateJob({ id, ...changes }) {
   const response = await api.patch(`/api/v1/companies/me/jobs/${id}`, changes)
