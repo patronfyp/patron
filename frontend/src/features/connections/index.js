@@ -7,4 +7,5 @@ export {
   useConnections,
   useRelationship,
 } from './hooks/useConnections'
+export { personSubline } from './lib/connectionTypes'
 export { default as ConnectionsPage } from './pages/ConnectionsPage'

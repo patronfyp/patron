@@ -1,3 +1,4 @@
+import awardIcon from '@/assets/icons/award-20.svg'
 import checkCircleIcon from '@/assets/icons/check-circle-15.svg'
 import shieldIcon from '@/assets/icons/shield-15.svg'
 import usersIcon from '@/assets/icons/users-16.svg'
@@ -22,6 +23,11 @@ const TYPE_META = {
   // Connections (#119): no tab of their own yet, so they show under All.
   connection_request: { icon: usersIcon, tone: 'neutral', category: 'connections' },
   connection_accepted: { icon: usersIcon, tone: 'success', category: 'connections' },
+  // Recommendations (#145): no tab of their own yet either.
+  recommendation_requested: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
+  recommendation_submitted: { icon: awardIcon, tone: 'success', category: 'recommendations' },
+  recommendation_declined: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
+  recommendation_withdrawn: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
 }
 
 const FALLBACK_META = { icon: null, tone: 'neutral', category: 'other' }

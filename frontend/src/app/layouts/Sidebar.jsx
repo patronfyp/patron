@@ -2,6 +2,7 @@ import { Dropdown } from 'antd'
 import { NavLink, useNavigate } from 'react-router-dom'
 
 import patronMark from '@/assets/brand/patron-mark.svg'
+import awardIcon from '@/assets/icons/award-20.svg'
 import briefcaseIcon from '@/assets/icons/briefcase.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import homeIcon from '@/assets/icons/home-16.svg'
@@ -12,6 +13,7 @@ import { useAuthStore, useLogout } from '@/features/auth'
 import { useMyCompany } from '@/features/companies'
 import { useConnectionRequests } from '@/features/connections'
 import { useProfile } from '@/features/onboarding'
+import { usePendingReviewCount } from '@/features/recommendations'
 import { fileUrl } from '@/shared/api/fileUrl'
 import Icon from '@/shared/components/Icon/Icon'
 
@@ -37,7 +39,8 @@ function navItems(userId, inCompany) {
     { to: '/', label: 'Overview', icon: homeIcon, end: true },
     { to: '/jobs', label: 'Jobs', icon: briefcaseIcon },
     ...(inCompany ? [{ to: '/company/jobs', label: 'Company jobs', icon: briefcaseIcon }] : []),
-    { to: '/connections', label: 'Connections', icon: usersIcon, badge: true },
+    { to: '/connections', label: 'Connections', icon: usersIcon, badge: 'requests' },
+    { to: '/recommendations', label: 'Recommendations', icon: awardIcon, badge: 'recommendations' },
     { to: `/profile/${userId}`, label: 'Profile', icon: userIcon },
   ]
 }
@@ -62,6 +65,9 @@ function Sidebar({ onSearch }) {
   const { data: profile } = useProfile()
   // The Connections link's chip: how many people are waiting for an answer.
   const { data: waiting } = useConnectionRequests('received')
+  // The Recommendations link's chip: how many I'm asked to write.
+  const { data: pendingReview } = usePendingReviewCount()
+  const badgeCounts = { requests: waiting?.length, recommendations: pendingReview }
   // Only recruiters can be in a company, so no one else asks.
   const isRecruiter = user?.roles?.includes('recruiter') ?? false
   const { data: company } = useMyCompany({ enabled: isRecruiter })
@@ -102,25 +108,28 @@ function Sidebar({ onSearch }) {
 
       <nav aria-label="Workspace">
         <ul className={styles.nav}>
-          {navItems(user?.id, Boolean(isRecruiter && company)).map((item) => (
-            <li key={item.to}>
-              <NavLink
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  isActive ? `${styles.link} ${styles.linkActive}` : styles.link
-                }
-              >
-                <Icon src={item.icon} className={styles.linkIcon} />
-                <span className={styles.linkLabel}>{item.label}</span>
-                {item.badge && waiting?.length ? (
-                  <span className={styles.badge} aria-label={`${waiting.length} waiting`}>
-                    {waiting.length}
-                  </span>
-                ) : null}
-              </NavLink>
-            </li>
-          ))}
+          {navItems(user?.id, Boolean(isRecruiter && company)).map((item) => {
+            const count = item.badge ? badgeCounts[item.badge] : undefined
+            return (
+              <li key={item.to}>
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    isActive ? `${styles.link} ${styles.linkActive}` : styles.link
+                  }
+                >
+                  <Icon src={item.icon} className={styles.linkIcon} />
+                  <span className={styles.linkLabel}>{item.label}</span>
+                  {count ? (
+                    <span className={styles.badge} aria-label={`${count} waiting`}>
+                      {count}
+                    </span>
+                  ) : null}
+                </NavLink>
+              </li>
+            )
+          })}
         </ul>
       </nav>
 

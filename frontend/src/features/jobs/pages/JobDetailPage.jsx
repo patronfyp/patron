@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import { Alert, App, Button, Flex, Spin } from 'antd'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
@@ -6,6 +8,8 @@ import cashIcon from '@/assets/icons/cash-14.svg'
 import clockIcon from '@/assets/icons/clock-14.svg'
 import dotIcon from '@/assets/icons/dot-6.svg'
 import shareIcon from '@/assets/icons/share-16.svg'
+import { useAuthStore } from '@/features/auth'
+import { AskRecommendationModal } from '@/features/recommendations'
 import Icon from '@/shared/components/Icon/Icon'
 
 import CompanyLogo from '../components/CompanyLogo'
@@ -52,6 +56,8 @@ function JobDetailPage() {
   const { jobId } = useParams()
   const navigate = useNavigate()
   const { data: job, isPending, isError, error, refetch } = useBoardJob(jobId)
+  const isCandidate = useAuthStore((state) => state.user?.roles?.includes('candidate') ?? false)
+  const [asking, setAsking] = useState(false)
 
   if (isPending) {
     return (
@@ -130,8 +136,17 @@ function JobDetailPage() {
         <div className={styles.actions}>
           <ShareButton />
           <SaveButton job={job} variant="button" />
+          {isCandidate && isOpen ? (
+            <Button type="primary" onClick={() => setAsking(true)}>
+              Ask for a recommendation
+            </Button>
+          ) : null}
         </div>
       </section>
+
+      {isCandidate ? (
+        <AskRecommendationModal open={asking} onClose={() => setAsking(false)} job={job} />
+      ) : null}
 
       {isOpen ? null : (
         <Alert

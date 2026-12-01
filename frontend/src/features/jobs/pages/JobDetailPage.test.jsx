@@ -5,6 +5,7 @@ import { App as AntApp } from 'antd'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { useAuthStore } from '@/features/auth'
 import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
 
 import JobDetailPage from './JobDetailPage'
@@ -32,10 +33,10 @@ const detail = (extra = {}) => ({
   ...extra,
 })
 
-function setup({ job = detail(), status = 200 } = {}) {
+function setup({ job = detail(), status = 200, connections = [] } = {}) {
   const calls = []
   fakeNetwork((config) => {
-    calls.push({ method: config.method, url: config.url })
+    calls.push({ method: config.method, url: config.url, data: config.data })
     if (config.url === '/api/v1/jobs/j-1' && config.method === 'get') {
       if (status !== 200) {
         const error = new Error('Not found')
@@ -43,6 +44,12 @@ function setup({ job = detail(), status = 200 } = {}) {
         throw error
       }
       return ok(config, job)
+    }
+    if (config.url === '/api/v1/connections' && config.method === 'get') {
+      return ok(config, { items: connections, total: connections.length })
+    }
+    if (config.url === '/api/v1/recommendations/requests' && config.method === 'post') {
+      return ok(config, { id: 'r-1' })
     }
     return { data: null, status: 204, statusText: 'No Content', headers: {}, config }
   })
@@ -58,6 +65,7 @@ function renderPage() {
           <Routes>
             <Route path="/jobs/:jobId" element={<JobDetailPage />} />
             <Route path="/jobs" element={<p>Jobs board</p>} />
+            <Route path="/recommendations" element={<p>My recommendations</p>} />
           </Routes>
         </MemoryRouter>
       </AntApp>
@@ -126,5 +134,80 @@ describe('JobDetailPage', () => {
     expect(await screen.findByText(/isn’t open any more/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Browse open jobs' }))
     expect(await screen.findByText('Jobs board')).toBeInTheDocument()
+  })
+
+  describe('Ask for a recommendation', () => {
+    const BOB = {
+      user_id: 'u-bob',
+      full_name: 'Bob Khan',
+      photo_url: null,
+      avatar_url: null,
+      headline: null,
+      job_title: 'Engineer',
+      employer_name: 'Garner',
+      university: null,
+    }
+
+    afterEach(() => useAuthStore.setState({ user: null }))
+
+    it('offers it to a candidate on an open job', async () => {
+      useAuthStore.setState({ user: { id: 'u-1', roles: ['candidate'] } })
+      setup()
+      renderPage()
+
+      expect(
+        await screen.findByRole('button', { name: 'Ask for a recommendation' }),
+      ).toBeInTheDocument()
+    })
+
+    it('hides it from a non-candidate', async () => {
+      useAuthStore.setState({ user: { id: 'u-1', roles: ['recruiter'] } })
+      setup()
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Software Engineer III' })
+      expect(
+        screen.queryByRole('button', { name: 'Ask for a recommendation' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('hides it once the job is closed', async () => {
+      useAuthStore.setState({ user: { id: 'u-1', roles: ['candidate'] } })
+      setup({ job: detail({ status: 'closed' }) })
+      renderPage()
+
+      await screen.findByText('This job is no longer taking candidates.')
+      expect(
+        screen.queryByRole('button', { name: 'Ask for a recommendation' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('picks a connection, writes a note, and sends the request', async () => {
+      const user = userEvent.setup()
+      useAuthStore.setState({ user: { id: 'u-1', roles: ['candidate'] } })
+      const calls = setup({ connections: [{ person: BOB, connection_type: 'professional' }] })
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Ask for a recommendation' }))
+      await user.click(await screen.findByText('Bob Khan'))
+      await user.type(screen.getByLabelText(/Add a note/), 'Please help!')
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      await waitFor(() =>
+        expect(
+          calls.some((c) => c.method === 'post' && c.url === '/api/v1/recommendations/requests'),
+        ).toBe(true),
+      )
+      const sent = calls.find((c) => c.url === '/api/v1/recommendations/requests')
+      expect(JSON.parse(sent.data)).toEqual({
+        job_id: 'j-1',
+        endorser_id: 'u-bob',
+        note: 'Please help!',
+      })
+      expect(await screen.findByText('Request sent')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'View your requests' }))
+      expect(await screen.findByText('My recommendations')).toBeInTheDocument()
+    })
   })
 })

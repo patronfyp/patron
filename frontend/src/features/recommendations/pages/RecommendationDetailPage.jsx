@@ -1,0 +1,272 @@
+import { useState } from 'react'
+
+import { Alert, App, Button, Flex, Input, Spin } from 'antd'
+import { useNavigate, useParams } from 'react-router-dom'
+
+import fileIcon from '@/assets/icons/file-18b.svg'
+import { personSubline } from '@/features/connections'
+import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
+import Icon from '@/shared/components/Icon/Icon'
+import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
+
+import { downloadCandidateCv } from '../api/recommendations.api'
+import RecommendationStatusChip from '../components/RecommendationStatusChip'
+import {
+  useDeclineRecommendation,
+  useRecommendation,
+  useSubmitRecommendation,
+  useWithdrawRecommendation,
+} from '../hooks/useRecommendations'
+import {
+  MAX_DECLINE_REASON,
+  MAX_RECOMMENDATION,
+  MIN_RECOMMENDATION,
+  forJob,
+} from '../lib/recommendationOptions'
+
+import styles from './RecommendationDetailPage.module.css'
+
+/** Saves the browser's downloaded CV under its real filename. */
+async function saveCv(id, message) {
+  try {
+    const { blob, filename } = await downloadCandidateCv(id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    message.error(getApiErrorMessage(error, 'Could not download the CV.'))
+  }
+}
+
+/** The endorser's form, while the request still waits for an answer (5A.4-5A.6). */
+function ReviewForm({ recommendation }) {
+  const { message } = App.useApp()
+  const submit = useSubmitRecommendation()
+  const decline = useDeclineRecommendation()
+  const [text, setText] = useState('')
+  const [declining, setDeclining] = useState(false)
+  const [reason, setReason] = useState('')
+
+  const tooShort = text.trim().length > 0 && text.trim().length < MIN_RECOMMENDATION
+
+  const onSubmit = () => {
+    submit.mutate(
+      { id: recommendation.id, recommendation: text.trim() },
+      {
+        onError: (error) =>
+          message.error(getApiErrorMessage(error, 'Could not submit that. Please try again.')),
+      },
+    )
+  }
+
+  const onDecline = () => {
+    decline.mutate(
+      { id: recommendation.id, reason: reason.trim() },
+      {
+        onError: (error) =>
+          message.error(getApiErrorMessage(error, 'Could not decline. Please try again.')),
+      },
+    )
+  }
+
+  return (
+    <div className={styles.card}>
+      <h2 className={styles.cardTitle}>Write your recommendation</h2>
+      <p className={styles.hint}>
+        At least {MIN_RECOMMENDATION} characters. The candidate will see exactly what you write.
+      </p>
+      <Input.TextArea
+        rows={6}
+        maxLength={MAX_RECOMMENDATION}
+        showCount
+        placeholder={`What makes ${recommendation.candidate.full_name.split(' ')[0]} a good fit for this role?`}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      {tooShort ? (
+        <p className={styles.error} role="alert">
+          Write at least {MIN_RECOMMENDATION} characters to submit.
+        </p>
+      ) : null}
+
+      {declining ? (
+        <div className={styles.decline}>
+          <label className={styles.label} htmlFor="decline-reason">
+            Reason (optional, private - never shown to the candidate)
+          </label>
+          <Input.TextArea
+            id="decline-reason"
+            rows={3}
+            maxLength={MAX_DECLINE_REASON}
+            showCount
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <Flex gap={8}>
+            <Button onClick={() => setDeclining(false)}>Back</Button>
+            <Button danger loading={decline.isPending} onClick={onDecline}>
+              Confirm decline
+            </Button>
+          </Flex>
+        </div>
+      ) : (
+        <Flex gap={8} className={styles.actions}>
+          <Button onClick={() => setDeclining(true)}>Decline</Button>
+          <Button
+            type="primary"
+            loading={submit.isPending}
+            disabled={text.trim().length < MIN_RECOMMENDATION}
+            onClick={onSubmit}
+          >
+            Submit recommendation
+          </Button>
+        </Flex>
+      )}
+    </div>
+  )
+}
+
+/** Either side, while it's still live: requested or submitted (5C.5). */
+function WithdrawButton({ id }) {
+  const { message, modal } = App.useApp()
+  const withdraw = useWithdrawRecommendation()
+
+  const confirm = () =>
+    modal.confirm({
+      title: 'Withdraw this?',
+      content: 'This cannot be undone.',
+      okText: 'Withdraw',
+      okButtonProps: { danger: true },
+      onOk: () =>
+        withdraw.mutateAsync(id).catch((error) => {
+          message.error(getApiErrorMessage(error, 'Could not withdraw. Please try again.'))
+        }),
+    })
+
+  return (
+    <Button danger loading={withdraw.isPending} onClick={confirm}>
+      Withdraw
+    </Button>
+  )
+}
+
+/**
+ * `/recommendations/:id` - one recommendation, as either side sees it: the
+ * endorser's review form while it's pending, or either side's read-only
+ * tracking view once it's answered. Also where a notification's link opens.
+ */
+function RecommendationDetailPage() {
+  const { message } = App.useApp()
+  const { recommendationId } = useParams()
+  const navigate = useNavigate()
+  const {
+    data: recommendation,
+    isPending,
+    isError,
+    error,
+    refetch,
+  } = useRecommendation(recommendationId)
+
+  if (isPending) {
+    return (
+      <Flex justify="center" style={{ padding: 80 }}>
+        <Spin size="large" />
+      </Flex>
+    )
+  }
+
+  if (isError) {
+    const missing = error?.response?.status === 404
+    return (
+      <div className={styles.page}>
+        {missing ? (
+          <div className={styles.gone}>
+            <p className={styles.goneText}>
+              That recommendation doesn’t exist, or isn’t one of yours.
+            </p>
+            <Button type="primary" onClick={() => navigate('/recommendations')}>
+              Back to your recommendations
+            </Button>
+          </div>
+        ) : (
+          <Alert
+            type="error"
+            showIcon
+            message="Could not load this recommendation."
+            action={<Button onClick={() => refetch()}>Retry</Button>}
+          />
+        )}
+      </div>
+    )
+  }
+
+  const isEndorser = recommendation.my_side === 'endorser'
+  const other = isEndorser ? recommendation.candidate : recommendation.endorser
+  const canWithdraw = ['requested', 'submitted'].includes(recommendation.status)
+
+  return (
+    <div className={styles.page}>
+      <section className={styles.header}>
+        <PersonAvatar person={other} />
+        <div className={styles.who}>
+          <h1 className={styles.name}>{other.full_name}</h1>
+          <p className={styles.subline}>{personSubline(other)}</p>
+        </div>
+        <RecommendationStatusChip status={recommendation.status} />
+      </section>
+
+      <p className={styles.job}>{forJob(recommendation.job)}</p>
+
+      {recommendation.request_note ? (
+        <div className={styles.card}>
+          <h2 className={styles.cardTitle}>
+            {isEndorser
+              ? `${recommendation.candidate.full_name.split(' ')[0]}'s note`
+              : 'Your note'}
+          </h2>
+          <p className={styles.note}>{recommendation.request_note}</p>
+        </div>
+      ) : null}
+
+      {isEndorser && recommendation.status === 'requested' ? (
+        <Button className={styles.cvButton} onClick={() => saveCv(recommendation.id, message)}>
+          <Icon src={fileIcon} size={16} />
+          Download their CV
+        </Button>
+      ) : null}
+
+      {isEndorser && recommendation.status === 'requested' ? (
+        <ReviewForm recommendation={recommendation} />
+      ) : null}
+
+      {recommendation.recommendation ? (
+        <div className={styles.card}>
+          <h2 className={styles.cardTitle}>The recommendation</h2>
+          <p className={styles.note}>{recommendation.recommendation}</p>
+        </div>
+      ) : null}
+
+      {isEndorser && recommendation.decline_reason ? (
+        <div className={styles.card}>
+          <h2 className={styles.cardTitle}>Your reason (private)</h2>
+          <p className={styles.note}>{recommendation.decline_reason}</p>
+        </div>
+      ) : null}
+
+      {recommendation.status === 'requested' && !isEndorser ? (
+        <p className={styles.waiting}>Waiting for {other.full_name} to reply.</p>
+      ) : null}
+
+      {canWithdraw ? (
+        <div className={styles.actions}>
+          <WithdrawButton id={recommendation.id} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export default RecommendationDetailPage
