@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   declineRecommendation,
+  draftRecommendation,
   getRecommendation,
   listRecommendations,
   requestRecommendation,
@@ -69,3 +70,8 @@ export const useDeclineRecommendation = () =>
   useRecommendationWrite(({ id, reason }) => declineRecommendation(id, reason))
 /** `mutate(id)` */
 export const useWithdrawRecommendation = () => useRecommendationWrite(withdrawRecommendation)
+
+/** `mutate(id)` - a draft only, nothing is saved (#146). */
+export function useDraftRecommendation() {
+  return useMutation({ mutationFn: draftRecommendation })
+}

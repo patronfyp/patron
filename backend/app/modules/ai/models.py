@@ -22,6 +22,7 @@ class AiTaskKind(StrEnum):
     """
 
     JOB_DESCRIPTION = "job_description"
+    RECOMMENDATION_DRAFT = "recommendation_draft"
 
 
 class AiResult(Base):

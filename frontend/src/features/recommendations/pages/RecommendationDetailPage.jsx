@@ -1,9 +1,11 @@
 import { useState } from 'react'
 
-import { Alert, App, Button, Flex, Input, Spin } from 'antd'
+import { Alert, App, Button, Flex, Input, Spin, Tooltip } from 'antd'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import fileIcon from '@/assets/icons/file-18b.svg'
+import sparkleIcon from '@/assets/icons/sparkle-16.svg'
+import { useAiStatus } from '@/features/ai'
 import { personSubline } from '@/features/connections'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
@@ -13,6 +15,7 @@ import { downloadCandidateCv } from '../api/recommendations.api'
 import RecommendationStatusChip from '../components/RecommendationStatusChip'
 import {
   useDeclineRecommendation,
+  useDraftRecommendation,
   useRecommendation,
   useSubmitRecommendation,
   useWithdrawRecommendation,
@@ -39,6 +42,46 @@ async function saveCv(id, message) {
   } catch (error) {
     message.error(getApiErrorMessage(error, 'Could not download the CV.'))
   }
+}
+
+/**
+ * "Draft with AI" (#146): fills the text box from the candidate's profile and
+ * the job's requirements. The endorser edits before submitting - nothing
+ * here is submitted.
+ */
+function DraftWithAiButton({ recommendationId, onDraft }) {
+  const { message } = App.useApp()
+  const { data: aiAvailable, isPending: isStatusPending } = useAiStatus()
+  const draft = useDraftRecommendation()
+
+  const write = () => {
+    draft.mutate(recommendationId, {
+      onSuccess: ({ recommendation }) => onDraft(recommendation),
+      onError: (error) => message.error(getApiErrorMessage(error, 'AI is unavailable right now.')),
+    })
+  }
+
+  const disabled = isStatusPending || !aiAvailable
+  const button = (
+    <Button
+      className={styles.aiButton}
+      icon={<Icon src={sparkleIcon} size={16} />}
+      loading={draft.isPending}
+      disabled={disabled}
+      onClick={write}
+    >
+      Draft with AI
+    </Button>
+  )
+  if (disabled && !draft.isPending) {
+    return (
+      <Tooltip title="AI is unavailable right now.">
+        {/* A disabled button swallows pointer events, so the tooltip needs a wrapper. */}
+        <span>{button}</span>
+      </Tooltip>
+    )
+  }
+  return button
 }
 
 /** The endorser's form, while the request still waits for an answer (5A.4-5A.6). */
@@ -74,7 +117,12 @@ function ReviewForm({ recommendation }) {
 
   return (
     <div className={styles.card}>
-      <h2 className={styles.cardTitle}>Write your recommendation</h2>
+      <div className={styles.cardHeading}>
+        <h2 className={styles.cardTitle}>Write your recommendation</h2>
+        {declining ? null : (
+          <DraftWithAiButton recommendationId={recommendation.id} onDraft={setText} />
+        )}
+      </div>
       <p className={styles.hint}>
         At least {MIN_RECOMMENDATION} characters. The candidate will see exactly what you write.
       </p>
