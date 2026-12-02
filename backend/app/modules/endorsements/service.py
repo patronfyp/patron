@@ -569,8 +569,8 @@ async def draft_recommendation(
 ) -> RecommendationDraft:
     """A draft from the candidate's profile and the job's requirements - no
     contact details go in. The endorser edits it before submitting."""
-    endorsement, job, _ = await _as_endorser(session, user, endorsement_id)
-    _live_request(endorsement)
+    endorsement, job, _ = await _as(session, user, endorsement_id, "endorser")
+    _waiting(endorsement, EndorsementStatus.REQUESTED)
     if not _job_open(job):
         raise ConflictError(_JOB_CLOSED)
     candidate = await profiles.get_public_profile(session, endorsement.candidate_id)
