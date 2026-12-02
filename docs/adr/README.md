@@ -36,4 +36,4 @@ Numbers are never reused — see the numbering note on ADR 0010 for why 0010,
 | [0025](0025-job-lifecycle-draft-open-closed.md) | Job lifecycle - draft, open, closed, with read-time expiry | Rafay |
 | [0026](0026-job-board-search-and-saved-jobs.md) | Job board search, filters and saved jobs | Rafay |
 | [0027](0027-ai-behind-one-interface-with-cache-and-limits.md) | AI behind one interface, with a cache, limits and prompt safety | Rafay |
-| [0028](0028-endorsement-states-and-rules.md) | Endorsement states and rules, starting with recommendation requests | Rafay |
+| [0028](0028-endorsement-states-and-rules.md) | Endorsement states and rules, starting with recommendations | Rafay |

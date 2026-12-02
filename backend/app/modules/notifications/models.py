@@ -23,6 +23,8 @@ class NotificationType(StrEnum):
     RECOMMENDATION_SUBMITTED = "recommendation_submitted"
     RECOMMENDATION_DECLINED = "recommendation_declined"
     RECOMMENDATION_WITHDRAWN = "recommendation_withdrawn"
+    RECOMMENDATION_OFFERED = "recommendation_offered"
+    RECOMMENDATION_ACCEPTED = "recommendation_accepted"
 
 
 class Notification(Base):

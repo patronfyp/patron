@@ -10,7 +10,10 @@ from fastapi.responses import Response
 
 from app.api.deps import CurrentUser, LimiterDep, SessionDep
 from app.core.email import EmailSender, get_email_sender
-from app.core.rate_limit import RECOMMENDATION_REQUESTS_PER_USER
+from app.core.rate_limit import (
+    RECOMMENDATION_REQUESTS_PER_USER,
+    RECOMMENDATIONS_OFFERED_PER_USER,
+)
 from app.core.storage import FileStorage, get_file_storage
 from app.core.uploads import CONTENT_TYPES
 
@@ -18,6 +21,7 @@ from . import service
 from .schemas import (
     RecommendationDecline,
     RecommendationListParams,
+    RecommendationOffer,
     RecommendationPage,
     RecommendationRead,
     RecommendationRequestCreate,
@@ -63,6 +67,33 @@ async def request_recommendation(
     answer. At most 20 requests a day."""
     await limiter.hit(RECOMMENDATION_REQUESTS_PER_USER, str(current_user.id))
     return await service.request_recommendation(session, current_user, payload, sender)
+
+
+@router.post(
+    "",
+    response_model=RecommendationRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Recommend a connection for a job",
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "No such user, or no such open job"},
+        409: {"description": "Already one between you for this job, or they declined before"},
+        422: {"description": "Yourself, not a connection, or under 50 / over 3000 characters"},
+        429: {"description": "Over 20 today"},
+    },
+)
+async def recommend_someone(
+    payload: RecommendationOffer,
+    current_user: CurrentUser,
+    session: SessionDep,
+    sender: SenderDep,
+    limiter: LimiterDep,
+) -> RecommendationRead:
+    """Unasked, for an open job (5B.1-5B.3). It waits for their consent and
+    reaches the company only if they accept (5B.4). They get a notification
+    and an email; it lapses after 7 days without an answer."""
+    await limiter.hit(RECOMMENDATIONS_OFFERED_PER_USER, str(current_user.id))
+    return await service.recommend_someone(session, current_user, payload, sender)
 
 
 @router.get(
@@ -137,6 +168,20 @@ async def submit_recommendation(
 
 
 @router.post(
+    "/{endorsement_id}/accept",
+    response_model=RecommendationRead,
+    summary="Agree to be put forward",
+    responses=_ANSWER,
+)
+async def accept_recommendation(
+    endorsement_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> RecommendationRead:
+    """The candidate only, while it waits for their consent (5B.4). It is
+    then sent to the company (5B.5)."""
+    return await service.accept_recommendation(session, current_user, endorsement_id)
+
+
+@router.post(
     "/{endorsement_id}/decline",
     response_model=RecommendationRead,
     summary="Decline the request",
@@ -148,8 +193,9 @@ async def decline_recommendation(
     current_user: CurrentUser,
     session: SessionDep,
 ) -> RecommendationRead:
-    """The endorser only (5A.6). The reason, if any, is never shown to the
-    candidate. They can't ask you again for this job."""
+    """Whoever it waits on: the endorser to a request (5A.6), or the
+    candidate to being put forward (5B.4). The reason, if any, is only ever
+    shown to you. Final for this pair and job."""
     return await service.decline_recommendation(session, current_user, endorsement_id, payload)
 
 
@@ -166,5 +212,5 @@ async def decline_recommendation(
 async def withdraw_recommendation(
     endorsement_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
 ) -> RecommendationRead:
-    """Either side, while it is asked or submitted (5C.5)."""
+    """Either side, while it waits for an answer or is submitted (5C.5)."""
     return await service.withdraw_recommendation(session, current_user, endorsement_id)

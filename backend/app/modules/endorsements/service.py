@@ -1,14 +1,17 @@
 """Business rules for recommendations (Module 5, ADR 0028).
 
-A candidate asks a connection to recommend them for an open job (5A). The
-endorser can read their CV, then submit a recommendation or decline. Either
-side can withdraw while it's live, and an unanswered request lapses after 7
-days. Other modules' data is read through their services.
+Two ways in. A candidate asks a connection to recommend them for an open
+job (5A); the endorser can read their CV, then submit or decline. Or someone
+recommends a connection unasked (5B); it reaches the company only if the
+candidate agrees. Either side can withdraw while it's live, and anything left
+waiting lapses after 7 days. Other modules' data is read through their
+services.
 
-    requested --submit--> submitted
-        |--decline--> declined        (final for this pair and job)
-        |--withdraw-> withdrawn       (either side; also from submitted)
-        '--7 days---> expired         (worked out when read)
+    5A: requested --submit (endorser)-------> submitted
+    5B: awaiting_consent --accept (candidate)--> submitted
+    while waiting: --decline (who it waits on)--> declined  (final for the job)
+                   --withdraw (either side)-----> withdrawn (also from submitted)
+                   --7 days---------------------> expired   (worked out when read)
 """
 
 import logging
@@ -34,11 +37,12 @@ from app.modules.notifications.service import notify
 from app.modules.profiles import service as profiles
 
 from . import repository
-from .models import Endorsement, EndorsementStatus, EndorsementType, Initiator
+from .models import WAITING, Endorsement, EndorsementStatus, EndorsementType, Initiator
 from .schemas import (
     JobBrief,
     RecommendationDecline,
     RecommendationListParams,
+    RecommendationOffer,
     RecommendationPage,
     RecommendationRead,
     RecommendationRequestCreate,
@@ -52,7 +56,7 @@ REQUEST_LIFETIME = timedelta(days=7)
 
 _TYPE = EndorsementType.RECOMMENDATION
 _NOT_FOUND = "Recommendation not found"
-_GONE = "This request has expired"
+_GONE = "This has expired"
 _JOB_CLOSED = "This job is no longer open"
 
 
@@ -71,6 +75,14 @@ def _job_open(job: Job) -> bool:
     return job.status == JobStatus.OPEN and not job.is_expired
 
 
+def _answerer(endorsement: Endorsement) -> uuid.UUID:
+    """Who a waiting endorsement waits on: the endorser for a request (5A),
+    the candidate for consent (5B). They alone can decline it."""
+    if endorsement.initiated_by == Initiator.CANDIDATE:
+        return endorsement.endorser_id
+    return endorsement.candidate_id
+
+
 def _read(
     endorsement: Endorsement,
     job: Job,
@@ -78,7 +90,7 @@ def _read(
     people: dict[uuid.UUID, connections.PersonSummary],
     me: uuid.UUID,
 ) -> RecommendationRead:
-    """As `me` sees it. The decline reason goes only to the endorser."""
+    """As `me` sees it. A decline's reason goes only to whoever declined."""
     is_endorser = endorsement.endorser_id == me
     return RecommendationRead(
         id=endorsement.id,
@@ -95,7 +107,7 @@ def _read(
         endorser=people[endorsement.endorser_id],
         request_note=endorsement.request_note,
         recommendation=endorsement.recommendation,
-        decline_reason=endorsement.decline_reason if is_endorser else None,
+        decline_reason=endorsement.decline_reason if _answerer(endorsement) == me else None,
         withdrawn_by_me=endorsement.withdrawn_by == me,
         expires_at=endorsement.expires_at,
         responded_at=endorsement.responded_at,
@@ -198,58 +210,136 @@ async def _email_request(
         logger.warning("Recommendation request email not sent", extra={"link": link})
 
 
-# --- asking -----------------------------------------------------------------
+async def _email_offer(
+    sender: EmailSender, candidate: User, endorser: User, job: Job, company: Company, link: str
+) -> None:
+    """Tell the candidate by email too: nothing moves without their OK (5B.3)."""
+    message = compose(
+        subject=f"{endorser.full_name} recommended you for {job.title}",
+        heading=f"{endorser.full_name} recommended you",
+        lines=[
+            f"They wrote a recommendation for you for {job.title} at {company.name}.",
+            "It reaches the company only if you agree. Read it, then accept or decline. "
+            f"It expires in {REQUEST_LIFETIME.days} days.",
+        ],
+        button=("See the recommendation", f"{get_settings().frontend_url}{link}"),
+        footer="You're getting this because you're connected on PATRON.",
+    )
+    try:
+        await sender.send(
+            to=candidate.email, subject=message.subject, body=message.text, html=message.html
+        )
+    except EmailDeliveryError:
+        logger.warning("Recommendation consent email not sent", extra={"link": link})
+
+
+# --- starting one -------------------------------------------------------------
+
+
+def _taken(holding: Endorsement, *, asking: bool) -> str:
+    """Why the pair's place is taken, pointing at what to do instead."""
+    if holding.status == EndorsementStatus.REQUESTED:
+        return (
+            "You've already asked them about this job"
+            if asking
+            else "They've already asked you about this job: answer their request instead"
+        )
+    if holding.status == EndorsementStatus.AWAITING_CONSENT:
+        return (
+            "They've already recommended you for this job: answer it instead"
+            if asking
+            else "You've already recommended them for this job"
+        )
+    return "There's already a recommendation between you for this job"
+
+
+async def _open_place(
+    session: AsyncSession,
+    me: User,
+    *,
+    job_id: uuid.UUID,
+    candidate_id: uuid.UUID,
+    endorser_id: uuid.UUID,
+) -> Job:
+    """The checks both ways in share: the other person is an active
+    connection, the job is open, and the pair's one place for this job is
+    free (5C.4). A lapsed holder is marked expired, which frees it."""
+    asking = me.id == candidate_id
+    other_id = endorser_id if asking else candidate_id
+    if other_id == me.id:
+        raise UnprocessableError(
+            "You can't ask yourself for a recommendation"
+            if asking
+            else "You can't recommend yourself"
+        )
+    if other_id not in await connections.people(session, {other_id}):
+        raise NotFoundError("User not found")
+    if not await connections.are_connected(session, me.id, other_id):
+        raise UnprocessableError(
+            "You can only ask your connections for a recommendation"
+            if asking
+            else "You can only recommend your connections"
+        )
+
+    job = await session.get(Job, job_id)
+    if job is None or not _job_open(job):
+        raise NotFoundError("No such open job")
+
+    holding = await repository.get_holding_place(
+        session, type=_TYPE, job_id=job.id, candidate_id=candidate_id, endorser_id=endorser_id
+    )
+    if holding is None:
+        return job
+    if holding.status == EndorsementStatus.DECLINED:
+        # Final for this pair and job (ADR 0028), whoever said no; worded so
+        # it doesn't invite a retry.
+        raise ConflictError(
+            "They can't recommend you for this job"
+            if asking
+            else "You can't recommend them for this job"
+        )
+    if not holding.is_expired:
+        raise ConflictError(_taken(holding, asking=asking))
+    # The old one lapsed: store that, so it frees the pair's place.
+    holding.status = EndorsementStatus.EXPIRED
+    await repository.save(session, holding)
+    return job
+
+
+async def _add(session: AsyncSession, endorsement: Endorsement, *, asking: bool) -> Endorsement:
+    try:
+        return await repository.add(session, endorsement)
+    except IntegrityError as exc:
+        # The same one sent twice at once: the first stands.
+        await session.rollback()
+        raise ConflictError(
+            "You've already asked them about this job"
+            if asking
+            else "You've already recommended them for this job"
+        ) from exc
 
 
 async def request_recommendation(
     session: AsyncSession, user: User, payload: RecommendationRequestCreate, sender: EmailSender
 ) -> RecommendationRead:
     """A candidate asks a connection to recommend them for an open job (5A.1-5A.2)."""
-    if payload.endorser_id == user.id:
-        raise UnprocessableError("You can't ask yourself for a recommendation")
-    if payload.endorser_id not in await connections.people(session, {payload.endorser_id}):
-        raise NotFoundError("User not found")
-    if not await connections.are_connected(session, user.id, payload.endorser_id):
-        raise UnprocessableError("You can only ask your connections for a recommendation")
-
-    job = await session.get(Job, payload.job_id)
-    if job is None or not _job_open(job):
-        raise NotFoundError("No such open job")
-
-    holding = await repository.get_holding_place(
+    job = await _open_place(
+        session, user, job_id=payload.job_id, candidate_id=user.id, endorser_id=payload.endorser_id
+    )
+    endorsement = await _add(
         session,
-        type=_TYPE,
-        job_id=job.id,
-        candidate_id=user.id,
-        endorser_id=payload.endorser_id,
+        Endorsement(
+            type=_TYPE,
+            initiated_by=Initiator.CANDIDATE,
+            status=EndorsementStatus.REQUESTED,
+            job_id=job.id,
+            candidate_id=user.id,
+            endorser_id=payload.endorser_id,
+            request_note=payload.note or None,
+            expires_at=datetime.now(UTC) + REQUEST_LIFETIME,
+        ),
+        asking=True,
     )
-    if holding is not None:
-        if holding.status == EndorsementStatus.DECLINED:
-            # Final for this job (ADR 0028); worded so it doesn't invite a retry.
-            raise ConflictError("They can't recommend you for this job")
-        if not holding.is_expired:
-            raise ConflictError("You've already asked them about this job")
-        # The old request lapsed: store that, so it frees the pair's place.
-        holding.status = EndorsementStatus.EXPIRED
-        await repository.save(session, holding)
-
-    now = datetime.now(UTC)
-    endorsement = Endorsement(
-        type=_TYPE,
-        initiated_by=Initiator.CANDIDATE,
-        status=EndorsementStatus.REQUESTED,
-        job_id=job.id,
-        candidate_id=user.id,
-        endorser_id=payload.endorser_id,
-        request_note=payload.note or None,
-        expires_at=now + REQUEST_LIFETIME,
-    )
-    try:
-        endorsement = await repository.add(session, endorsement)
-    except IntegrityError as exc:
-        # The same request sent twice at once: the first one stands.
-        await session.rollback()
-        raise ConflictError("You've already asked them about this job") from exc
 
     company = await session.get(Company, job.company_id)
     endorser = await session.get(User, endorsement.endorser_id)
@@ -266,23 +356,63 @@ async def request_recommendation(
     return await get_recommendation(session, user, endorsement.id)
 
 
+async def recommend_someone(
+    session: AsyncSession, user: User, payload: RecommendationOffer, sender: EmailSender
+) -> RecommendationRead:
+    """Recommend a connection for an open job, unasked (5B.1-5B.3). It waits
+    for their consent and reaches the company only if they agree (5B.4)."""
+    job = await _open_place(
+        session, user, job_id=payload.job_id, candidate_id=payload.candidate_id, endorser_id=user.id
+    )
+    endorsement = await _add(
+        session,
+        Endorsement(
+            type=_TYPE,
+            initiated_by=Initiator.ENDORSER,
+            status=EndorsementStatus.AWAITING_CONSENT,
+            job_id=job.id,
+            candidate_id=payload.candidate_id,
+            endorser_id=user.id,
+            recommendation=payload.recommendation,
+            expires_at=datetime.now(UTC) + REQUEST_LIFETIME,
+        ),
+        asking=False,
+    )
+
+    company = await session.get(Company, job.company_id)
+    candidate = await session.get(User, endorsement.candidate_id)
+    link = _link(endorsement)
+    await notify(
+        session,
+        endorsement.candidate_id,
+        NotificationType.RECOMMENDATION_OFFERED,
+        f"{user.full_name} recommended you",
+        body=f"{_for_job(job, company)}. It needs your OK before it's sent.",
+        link=link,
+    )
+    await _email_offer(sender, candidate, user, job, company, link)
+    return await get_recommendation(session, user, endorsement.id)
+
+
 # --- answering --------------------------------------------------------------
 
 
-def _live_request(endorsement: Endorsement) -> None:
-    """The endorser can only answer a request that is still waiting."""
-    if endorsement.status == EndorsementStatus.REQUESTED and endorsement.is_expired:
+def _waiting(endorsement: Endorsement, status: EndorsementStatus) -> None:
+    """It must still be waiting in `status` to be answered."""
+    if endorsement.status == status and endorsement.is_expired:
         raise ConflictError(_GONE)
-    if endorsement.status != EndorsementStatus.REQUESTED:
-        raise ConflictError("This request has already been answered")
+    if endorsement.status != status:
+        raise ConflictError("This has already been answered")
 
 
-async def _as_endorser(
-    session: AsyncSession, user: User, endorsement_id: uuid.UUID
+async def _as(
+    session: AsyncSession, user: User, endorsement_id: uuid.UUID, side: str
 ) -> repository.Row:
+    """One the user is on `side` of. The other side can see it, but gets a
+    404 for acting as this side, as an outsider would."""
     row = await _mine(session, user, endorsement_id)
-    if row[0].endorser_id != user.id:
-        # The candidate can see it, but only the endorser answers it.
+    mine = row[0].endorser_id if side == "endorser" else row[0].candidate_id
+    if mine != user.id:
         raise NotFoundError(_NOT_FOUND)
     return row
 
@@ -290,9 +420,9 @@ async def _as_endorser(
 async def submit_recommendation(
     session: AsyncSession, user: User, endorsement_id: uuid.UUID, payload: RecommendationSubmit
 ) -> RecommendationRead:
-    """The endorser writes and submits the recommendation (5A.5)."""
-    endorsement, job, company = await _as_endorser(session, user, endorsement_id)
-    _live_request(endorsement)
+    """The endorser writes and submits a requested recommendation (5A.5)."""
+    endorsement, job, company = await _as(session, user, endorsement_id, "endorser")
+    _waiting(endorsement, EndorsementStatus.REQUESTED)
     if not _job_open(job):
         raise ConflictError(_JOB_CLOSED)
 
@@ -311,23 +441,56 @@ async def submit_recommendation(
     return await get_recommendation(session, user, endorsement.id)
 
 
+async def accept_recommendation(
+    session: AsyncSession, user: User, endorsement_id: uuid.UUID
+) -> RecommendationRead:
+    """The candidate agrees to be put forward; it goes to the company (5B.4, 5B.5)."""
+    endorsement, job, company = await _as(session, user, endorsement_id, "candidate")
+    _waiting(endorsement, EndorsementStatus.AWAITING_CONSENT)
+    if not _job_open(job):
+        raise ConflictError(_JOB_CLOSED)
+
+    endorsement.status = EndorsementStatus.SUBMITTED
+    endorsement.responded_at = datetime.now(UTC)
+    await repository.save(session, endorsement)
+    await notify(
+        session,
+        endorsement.endorser_id,
+        NotificationType.RECOMMENDATION_ACCEPTED,
+        f"{user.full_name} agreed to your recommendation",
+        body=f"{_for_job(job, company)}. It's been sent to the company.",
+        link=_link(endorsement),
+    )
+    return await get_recommendation(session, user, endorsement.id)
+
+
 async def decline_recommendation(
     session: AsyncSession, user: User, endorsement_id: uuid.UUID, payload: RecommendationDecline
 ) -> RecommendationRead:
-    """The endorser says no, with an optional private reason (5A.6)."""
-    endorsement, job, company = await _as_endorser(session, user, endorsement_id)
-    _live_request(endorsement)
+    """Whoever it waits on says no, with an optional reason only they see:
+    the endorser to a request (5A.6), or the candidate to being put forward
+    (5B.4). Final for this pair and job."""
+    endorsement, job, company = await _mine(session, user, endorsement_id)
+    if _answerer(endorsement) != user.id:
+        raise NotFoundError(_NOT_FOUND)
+    asked = endorsement.initiated_by == Initiator.CANDIDATE
+    _waiting(
+        endorsement,
+        EndorsementStatus.REQUESTED if asked else EndorsementStatus.AWAITING_CONSENT,
+    )
 
     endorsement.decline_reason = payload.reason or None
     endorsement.status = EndorsementStatus.DECLINED
     endorsement.responded_at = datetime.now(UTC)
     await repository.save(session, endorsement)
-    # The status only: the reason stays with the endorser.
+    # The status only: the reason stays with whoever declined.
     await notify(
         session,
-        endorsement.candidate_id,
+        endorsement.candidate_id if asked else endorsement.endorser_id,
         NotificationType.RECOMMENDATION_DECLINED,
-        f"{user.full_name} can't recommend you",
+        f"{user.full_name} can't recommend you"
+        if asked
+        else f"{user.full_name} declined your recommendation",
         body=_for_job(job, company),
         link=_link(endorsement),
     )
@@ -337,11 +500,11 @@ async def decline_recommendation(
 async def withdraw_recommendation(
     session: AsyncSession, user: User, endorsement_id: uuid.UUID
 ) -> RecommendationRead:
-    """Either side takes it back while it's live: still asked, or submitted
-    and not yet acted on by the company (5C.5)."""
+    """Either side takes it back while it's live: still waiting (asked, or
+    for consent), or submitted and not yet acted on by the company (5C.5)."""
     endorsement, job, company = await _mine(session, user, endorsement_id)
     live = (
-        endorsement.status == EndorsementStatus.REQUESTED and not endorsement.is_expired
+        endorsement.status in WAITING and not endorsement.is_expired
     ) or endorsement.status == EndorsementStatus.SUBMITTED
     if not live:
         raise ConflictError("Only a live recommendation can be withdrawn")
@@ -368,6 +531,6 @@ async def read_candidate_cv(
 ) -> tuple[bytes, FileKind, str]:
     """The candidate's CV, for the endorser reviewing a waiting request (5A.4).
     Once answered, the CV is closed to them again."""
-    endorsement, _, _ = await _as_endorser(session, user, endorsement_id)
-    _live_request(endorsement)
+    endorsement, _, _ = await _as(session, user, endorsement_id, "endorser")
+    _waiting(endorsement, EndorsementStatus.REQUESTED)
     return await profiles.read_cv_for(session, endorsement.candidate_id, storage)
