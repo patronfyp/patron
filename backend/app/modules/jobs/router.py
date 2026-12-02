@@ -21,6 +21,7 @@ from .schemas import (
     JobDescriptionDraft,
     JobDescriptionDraftRequest,
     JobDetail,
+    JobMatch,
     JobPage,
     JobPublish,
     JobRead,
@@ -308,3 +309,26 @@ async def save_job(job_id: uuid.UUID, current_user: CurrentUser, session: Sessio
 async def unsave_job(job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep) -> None:
     """Unsaving a job you hadn't saved is fine."""
     await service.unsave_job(session, current_user, job_id)
+
+
+@board_router.get(
+    "/{job_id}/match",
+    response_model=JobMatch,
+    summary="How well a job fits me, and why",
+    responses={
+        **_UNAUTHORIZED,
+        **_NOT_VISIBLE,
+        429: {"description": "Over the AI limit; the score itself is on the job's card"},
+    },
+)
+async def get_job_match(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> JobMatch:
+    """The score (also on the card), the skills you have and lack, and a short AI
+    explanation. No score, and no AI call, if you have no skills or the job lists
+    none. If the AI is down the score still comes back, with no explanation."""
+    return await service.job_match(session, current_user, llm, limiter, job_id)

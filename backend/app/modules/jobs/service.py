@@ -14,7 +14,13 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
+from app.core.exceptions import (
+    AiUnavailableError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnprocessableError,
+)
 from app.core.llm import LLMClient
 from app.core.rate_limit import RateLimiter
 from app.modules.ai.models import AiTaskKind
@@ -23,8 +29,9 @@ from app.modules.ai.service import ask as ai_ask
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
 from app.modules.companies.models import Company, MemberRole
+from app.modules.profiles import service as profiles
 
-from . import repository
+from . import matching, repository
 from .models import Job, JobStatus
 from .schemas import (
     MIN_DESCRIPTION,
@@ -34,11 +41,13 @@ from .schemas import (
     JobDescriptionDraft,
     JobDescriptionDraftRequest,
     JobDetail,
+    JobMatch,
     JobPage,
     JobPublish,
     JobRead,
     JobSearch,
     JobUpdate,
+    MatchExplanation,
 )
 
 _WRITERS = {MemberRole.OWNER, MemberRole.RECRUITER, MemberRole.HIRING_MANAGER}
@@ -192,9 +201,29 @@ async def delete_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> No
 # --- The jobs board (#130, ADR 0026): any signed-in user. ---
 
 
-def _card[Card: JobCard](cls: type[Card], job: Job, company: Company, saved: bool) -> Card:
+def _card[Card: JobCard](
+    cls: type[Card],
+    job: Job,
+    company: Company,
+    saved: bool,
+    candidate: matching.Candidate | None = None,
+) -> Card:
     fields = {name: getattr(job, name) for name in cls.model_fields if hasattr(job, name)}
-    return cls.model_validate({**fields, "status": job.status, "company": company, "saved": saved})
+    found = matching.match(job, candidate)
+    return cls.model_validate(
+        {
+            **fields,
+            "status": job.status,
+            "company": company,
+            "saved": saved,
+            "match": found.score if found else None,
+        }
+    )
+
+
+async def _candidate(session: AsyncSession, user: User) -> matching.Candidate | None:
+    """The user as a match candidate: one lookup for a whole page of cards."""
+    return matching.candidate_from(await profiles.get_profile(session, user.id))
 
 
 def _visible(job: Job) -> bool:
@@ -204,31 +233,41 @@ def _visible(job: Job) -> bool:
 async def search_board(
     session: AsyncSession, user: User, search: JobSearch, *, limit: int, offset: int
 ) -> JobCardPage:
-    """Open jobs matching every filter, newest first. Two queries per page."""
+    """Open jobs matching every filter, newest first. Three queries per page:
+    the count, the rows, and the user's profile for the match score."""
     rows, total = await repository.search_board(
         session, user.id, search, now=datetime.now(UTC), limit=limit, offset=offset
     )
-    return JobCardPage(items=[_card(JobCard, *row) for row in rows], total=total)
+    candidate = await _candidate(session, user)
+    return JobCardPage(items=[_card(JobCard, *row, candidate) for row in rows], total=total)
 
 
-async def get_board_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> JobDetail:
+async def _board_row(
+    session: AsyncSession, user: User, job_id: uuid.UUID
+) -> tuple[Job, Company, bool]:
     """An open job, or any job of the user's own company. Anything else is a
     404, so drafts and closed jobs don't show that they exist."""
     row = await repository.get_board_job(session, user.id, job_id)
     if row is None:
         raise NotFoundError("No such job")
-    job, company, saved = row
+    job, company, _ = row
     if not _visible(job):
         membership = await companies_repository.get_membership(session, user.id)
         if membership is None or membership[0].id != company.id:
             raise NotFoundError("No such job")
-    return _card(JobDetail, job, company, saved)
+    return row
+
+
+async def get_board_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> JobDetail:
+    job, company, saved = await _board_row(session, user, job_id)
+    return _card(JobDetail, job, company, saved, await _candidate(session, user))
 
 
 async def list_saved(session: AsyncSession, user: User, *, limit: int, offset: int) -> JobCardPage:
     """My saved jobs, last saved first. Closed and expired ones stay, marked."""
     rows, total = await repository.list_saved(session, user.id, limit=limit, offset=offset)
-    return JobCardPage(items=[_card(JobCard, *row) for row in rows], total=total)
+    candidate = await _candidate(session, user)
+    return JobCardPage(items=[_card(JobCard, *row, candidate) for row in rows], total=total)
 
 
 async def save_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> None:
@@ -272,3 +311,74 @@ async def draft_description(
     await _company_id(session, user, write=True)
     data = payload.model_dump(mode="json", exclude_none=True)
     return await ai_ask(session, llm, limiter, user.id, _DESCRIPTION_TASK, data)
+
+
+# --- Match score and its explanation (#142, Module 10.2, ADR 0029) ----------
+
+_MATCH_TASK = AiTask(
+    kind=AiTaskKind.MATCH_EXPLANATION,
+    instructions=(
+        "You explain to a job seeker why a job does or does not fit them. You are "
+        "given a match percentage that was already worked out, the skills the job "
+        "wants that they have and lack, the job, and their headline, skills and "
+        "preferences. Speak to them as 'you'. Do not change the percentage or give "
+        "another one. Do not invent skills, experience, employers or facts that are "
+        "not given. Keep it short and specific. "
+        'Reply as JSON: {"summary": "one or two sentences", '
+        '"strengths": ["at most 3 short points"], "gaps": ["at most 3 short points"]}.'
+    ),
+    output=MatchExplanation,
+)
+
+# The posting's own text is capped, so one long job can't cost a long prompt.
+_MAX_POSTING_CHARS = 2000
+
+
+async def job_match(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    job_id: uuid.UUID,
+) -> JobMatch:
+    """The score for one job, the skills behind it, and an AI explanation.
+
+    The explanation is the only part that can be missing: with the AI down the
+    score still comes back, since it doesn't need it. Over the AI limit is a 429.
+    """
+    job, _, _ = await _board_row(session, user, job_id)
+    candidate = await _candidate(session, user)
+    found = matching.match(job, candidate)
+    if found is None or candidate is None:
+        return JobMatch(score=None, matched_skills=[], missing_skills=[], explanation=None)
+
+    # No name, email or phone: only what the explanation needs (ADR 0027).
+    data = {
+        "match_percent": found.score,
+        "skills_you_have_that_the_job_wants": found.matched_skills,
+        "skills_the_job_wants_that_you_lack": found.missing_skills,
+        "job": {
+            "title": job.title,
+            "level": job.level,
+            "work_mode": job.work_mode,
+            "location": job.location,
+            "description": (job.description or "")[:_MAX_POSTING_CHARS],
+            "requirements": (job.requirements or "")[:_MAX_POSTING_CHARS],
+        },
+        "you": {
+            "headline": candidate.headline,
+            "skills": sorted(candidate.skills),
+            "work_mode": candidate.work_mode,
+            "places": list(candidate.locations),
+        },
+    }
+    try:
+        explanation = await ai_ask(session, llm, limiter, user.id, _MATCH_TASK, data)
+    except AiUnavailableError:
+        explanation = None
+    return JobMatch(
+        score=found.score,
+        matched_skills=found.matched_skills,
+        missing_skills=found.missing_skills,
+        explanation=explanation,
+    )
