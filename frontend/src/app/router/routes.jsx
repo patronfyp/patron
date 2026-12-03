@@ -12,6 +12,7 @@ import {
 import { ConnectionsPage } from '@/features/connections'
 import { HomePage } from '@/features/home'
 import {
+  CompanyJobPage,
   CompanyJobsPage,
   CompanyPage,
   JobDetailPage,
@@ -81,6 +82,11 @@ export const router = createBrowserRouter([
             path: 'company/jobs/new',
             element: <JobEditorPage />,
             handle: { breadcrumb: ['Company', 'Jobs', 'New'], title: null },
+          },
+          {
+            path: 'company/jobs/:jobId',
+            element: <CompanyJobPage />,
+            handle: { breadcrumb: ['Company', 'Jobs', 'Job'], title: null },
           },
           {
             path: 'company/jobs/:jobId/edit',

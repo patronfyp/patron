@@ -1,0 +1,87 @@
+/* No Figma frame for the card; shaped like the Connection Card (14:513), with
+   the "rec" trust tier for the badge (Trust Badge, 7:184). --patron-*
+   variables from config/theme.js. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-surface);
+  box-shadow: var(--patron-elevation-button);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  font: var(--patron-type-title);
+  letter-spacing: var(--patron-type-title-tracking);
+  color: var(--patron-text-primary);
+}
+
+.subline {
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--patron-radius-sm);
+  background: var(--patron-trust-rec-subtle);
+  color: var(--patron-trust-rec-text);
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.for {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-secondary);
+}
+
+.candidate {
+  color: var(--patron-accent-text);
+  text-decoration: none;
+}
+
+.candidate:hover {
+  text-decoration: underline;
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  font: var(--patron-type-body);
+  color: var(--patron-text-primary);
+}
+
+.date {
+  margin: 0;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-tertiary);
+}

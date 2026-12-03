@@ -110,6 +110,7 @@ function JobsTable({ jobs, canEdit, onOpen }) {
           <th scope="col">Job</th>
           <th scope="col">Status</th>
           <th scope="col">Openings</th>
+          <th scope="col">Recommendations</th>
           <th scope="col">Published</th>
           <th scope="col">Closes</th>
           {canEdit ? (
@@ -123,13 +124,9 @@ function JobsTable({ jobs, canEdit, onOpen }) {
         {jobs.map((job) => (
           <tr key={job.id} className={styles.row}>
             <td>
-              {canEdit ? (
-                <Link to={`/company/jobs/${job.id}/edit`} className={styles.title}>
-                  {job.title}
-                </Link>
-              ) : (
-                <span className={styles.title}>{job.title}</span>
-              )}
+              <Link to={`/company/jobs/${job.id}`} className={styles.title}>
+                {job.title}
+              </Link>
               <span className={styles.summary}>
                 {[jobSummary(job), jobKind(job)].filter(Boolean).join(' · ')}
               </span>
@@ -138,6 +135,7 @@ function JobsTable({ jobs, canEdit, onOpen }) {
               <JobStatusChip status={job.status} />
             </td>
             <td className={styles.cell}>{job.openings}</td>
+            <td className={styles.cell}>{job.recommendation_count}</td>
             <td className={styles.cell}>{formatJobDate(job.published_at) ?? '—'}</td>
             <td className={styles.cell}>
               {job.status === 'closed'

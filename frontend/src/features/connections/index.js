@@ -1,4 +1,5 @@
 export { default as ConnectButton } from './components/ConnectButton'
+export { TypeChip } from './components/ConnectionCard'
 export { default as PeopleSearch } from './components/PeopleSearch'
 export {
   connectionKeys,
