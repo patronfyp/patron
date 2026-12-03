@@ -49,37 +49,42 @@ def _summary(person: Person) -> PersonSummary:
     )
 
 
+Domains = dict[uuid.UUID, dict[str, set[str]]]
+
+
+async def _domains(session: AsyncSession, user_ids: list[uuid.UUID]) -> Domains:
+    """Each user's verified email domains, by kind. One query."""
+    domains: Domains = {}
+    for user_id, kind, email in await repository.verified_emails(session, user_ids):
+        domains.setdefault(user_id, {}).setdefault(kind, set()).add(email.rsplit("@", 1)[-1])
+    return domains
+
+
+def _type_between(domains: Domains, one: uuid.UUID, other: uuid.UUID) -> ConnectionType:
+    """Alumni: a verified email at the same university. Both: that and the same
+    employer. Professional: everything else (ADR 0023)."""
+    mine, theirs = domains.get(one, {}), domains.get(other, {})
+    same_university = bool(
+        mine.get(VerificationKind.UNIVERSITY, set())
+        & theirs.get(VerificationKind.UNIVERSITY, set())
+    )
+    same_employer = bool(
+        mine.get(VerificationKind.EMPLOYER, set()) & theirs.get(VerificationKind.EMPLOYER, set())
+    )
+    if same_university and same_employer:
+        return ConnectionType.BOTH
+    if same_university:
+        return ConnectionType.ALUMNI
+    return ConnectionType.PROFESSIONAL
+
+
 async def _types(
     session: AsyncSession, me: uuid.UUID, others: list[uuid.UUID]
 ) -> dict[uuid.UUID, ConnectionType]:
     """The connection type with each of `others`, from verified email domains.
-
-    Alumni: a verified email at the same university. Both: that and the same
-    employer. Professional: everything else. One query for the whole list.
-    """
-    domains: dict[uuid.UUID, dict[str, set[str]]] = {}
-    for user_id, kind, email in await repository.verified_emails(session, [me, *others]):
-        domains.setdefault(user_id, {}).setdefault(kind, set()).add(email.rsplit("@", 1)[-1])
-
-    mine = domains.get(me, {})
-    types = {}
-    for other in others:
-        theirs = domains.get(other, {})
-        same_university = bool(
-            mine.get(VerificationKind.UNIVERSITY, set())
-            & theirs.get(VerificationKind.UNIVERSITY, set())
-        )
-        same_employer = bool(
-            mine.get(VerificationKind.EMPLOYER, set())
-            & theirs.get(VerificationKind.EMPLOYER, set())
-        )
-        if same_university and same_employer:
-            types[other] = ConnectionType.BOTH
-        elif same_university:
-            types[other] = ConnectionType.ALUMNI
-        else:
-            types[other] = ConnectionType.PROFESSIONAL
-    return types
+    One query for the whole list."""
+    domains = await _domains(session, [me, *others])
+    return {other: _type_between(domains, me, other) for other in others}
 
 
 async def _other_user(session: AsyncSession, user: User, other_id: uuid.UUID) -> Person:
@@ -324,3 +329,14 @@ async def people(session: AsyncSession, user_ids: set[uuid.UUID]) -> dict[uuid.U
 async def are_connected(session: AsyncSession, one: uuid.UUID, other: uuid.UUID) -> bool:
     """Whether the two users are connections (Module 3)."""
     return await repository.get_connection(session, one, other) is not None
+
+
+async def pair_types(
+    session: AsyncSession, pairs: list[tuple[uuid.UUID, uuid.UUID]]
+) -> dict[tuple[uuid.UUID, uuid.UUID], ConnectionType]:
+    """The connection type of each pair (as given), from verified email
+    domains. One query for all of them, however many pairs."""
+    if not pairs:
+        return {}
+    domains = await _domains(session, list({user_id for pair in pairs for user_id in pair}))
+    return {pair: _type_between(domains, *pair) for pair in pairs}

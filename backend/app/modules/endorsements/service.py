@@ -44,6 +44,8 @@ from app.modules.profiles import service as profiles
 from . import repository
 from .models import WAITING, Endorsement, EndorsementStatus, EndorsementType, Initiator
 from .schemas import (
+    CompanyRecommendation,
+    CompanyRecommendationPage,
     JobBrief,
     RecommendationDecline,
     RecommendationDraft,
@@ -584,3 +586,39 @@ async def draft_recommendation(
         "job": {"title": job.title, "requirements": job.requirements},
     }
     return await ai_ask(session, llm, limiter, user.id, _DRAFT_TASK, data)
+
+
+# --- what a company sees (#147, Module 5C.1) -----------------------------------
+
+
+async def submitted_counts(session: AsyncSession, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """How many recommendations each job has received: submitted ones only."""
+    return await repository.submitted_counts(session, job_ids, type=_TYPE)
+
+
+async def list_for_job(
+    session: AsyncSession, job_id: uuid.UUID, *, limit: int, offset: int
+) -> CompanyRecommendationPage:
+    """The submitted recommendations for one job, newest first. The caller has
+    already checked the user may see this company's job. Three queries a page:
+    the count, the rows, and the people with how each pair knows each other."""
+    rows, total = await repository.list_submitted_for_job(
+        session, job_id, type=_TYPE, limit=limit, offset=offset
+    )
+    ids = {e.candidate_id for e in rows} | {e.endorser_id for e in rows}
+    people = await connections.people(session, ids)
+    types = await connections.pair_types(session, [(e.endorser_id, e.candidate_id) for e in rows])
+    items = [
+        CompanyRecommendation(
+            id=e.id,
+            recommender=people[e.endorser_id],
+            candidate=people[e.candidate_id],
+            relationship=types[(e.endorser_id, e.candidate_id)],
+            recommendation=e.recommendation or "",
+            submitted_at=e.responded_at or e.created_at,
+        )
+        for e in rows
+        # A deactivated person's recommendations drop out, as in the other lists.
+        if e.candidate_id in people and e.endorser_id in people
+    ]
+    return CompanyRecommendationPage(items=items, total=total)

@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.modules.connections.models import ConnectionType
 from app.modules.connections.schemas import PersonSummary
 from app.modules.jobs.schemas import CompanyBrief
 
@@ -122,3 +123,27 @@ class RecommendationDraft(BaseModel):
     """An AI-drafted recommendation (#146) - the endorser edits before submitting."""
 
     recommendation: str
+
+
+# --- what a company sees (Module 5C.1) ----------------------------------------
+
+
+class CompanyRecommendation(BaseModel):
+    """One submitted recommendation, as the job's company sees it.
+
+    Never the candidate's note to the endorser, a decline reason, or anything
+    from a recommendation that isn't submitted.
+    """
+
+    id: uuid.UUID
+    recommender: PersonSummary
+    candidate: PersonSummary
+    # How the two know each other, from their verified emails (ADR 0023).
+    relationship: ConnectionType
+    recommendation: str
+    submitted_at: datetime
+
+
+class CompanyRecommendationPage(BaseModel):
+    items: list[CompanyRecommendation]
+    total: int
