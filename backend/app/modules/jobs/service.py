@@ -29,6 +29,8 @@ from app.modules.ai.service import ask as ai_ask
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
 from app.modules.companies.models import Company, MemberRole
+from app.modules.endorsements import service as endorsements
+from app.modules.endorsements.schemas import CompanyRecommendationPage
 from app.modules.profiles import service as profiles
 
 from . import matching, repository
@@ -114,12 +116,32 @@ async def list_jobs(
     jobs, total = await repository.list_for_company(
         session, company_id, status=status, now=datetime.now(UTC), limit=limit, offset=offset
     )
-    return JobPage(items=[JobRead.model_validate(job) for job in jobs], total=total)
+    counts = await endorsements.submitted_counts(session, [job.id for job in jobs])
+    items = [_read(job, counts) for job in jobs]
+    return JobPage(items=items, total=total)
+
+
+def _read(job: Job, counts: dict[uuid.UUID, int]) -> JobRead:
+    return JobRead.model_validate(job).model_copy(
+        update={"recommendation_count": counts.get(job.id, 0)}
+    )
 
 
 async def get_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> JobRead:
     company_id = await _company_id(session, user, write=False)
-    return JobRead.model_validate(await _get(session, company_id, job_id))
+    job = await _get(session, company_id, job_id)
+    return _read(job, await endorsements.submitted_counts(session, [job.id]))
+
+
+async def list_job_recommendations(
+    session: AsyncSession, user: User, job_id: uuid.UUID, *, limit: int, offset: int
+) -> CompanyRecommendationPage:
+    """The recommendations submitted for one of the company's jobs (5C.1). Any
+    member of the company can read them, interviewers too; anyone else gets a
+    404. Open, closed and expired jobs alike."""
+    company_id = await _company_id(session, user, write=False)
+    job = await _get(session, company_id, job_id)
+    return await endorsements.list_for_job(session, job.id, limit=limit, offset=offset)
 
 
 async def create_job(session: AsyncSession, user: User, payload: JobCreate) -> JobRead:

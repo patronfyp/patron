@@ -115,3 +115,43 @@ async def list_for(
         .offset(offset)
     )
     return [(row.Endorsement, row.Job, row.Company) for row in result], total or 0
+
+
+async def list_submitted_for_job(
+    session: AsyncSession, job_id: uuid.UUID, *, type: str, limit: int, offset: int
+) -> tuple[list[Endorsement], int]:
+    """The endorsements a company may see for one job: submitted ones only,
+    most recently submitted first, with a total. Served by
+    `ix_endorsements_job_id_status`."""
+    where = [
+        Endorsement.job_id == job_id,
+        Endorsement.type == type,
+        Endorsement.status == EndorsementStatus.SUBMITTED,
+    ]
+    total = await session.scalar(select(func.count()).select_from(Endorsement).where(*where))
+    rows = await session.scalars(
+        select(Endorsement)
+        .where(*where)
+        .order_by(Endorsement.responded_at.desc(), Endorsement.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(rows), total or 0
+
+
+async def submitted_counts(
+    session: AsyncSession, job_ids: list[uuid.UUID], *, type: str
+) -> dict[uuid.UUID, int]:
+    """How many submitted endorsements each job has. One grouped query."""
+    if not job_ids:
+        return {}
+    rows = await session.execute(
+        select(Endorsement.job_id, func.count())
+        .where(
+            Endorsement.job_id.in_(job_ids),
+            Endorsement.type == type,
+            Endorsement.status == EndorsementStatus.SUBMITTED,
+        )
+        .group_by(Endorsement.job_id)
+    )
+    return dict(rows.all())

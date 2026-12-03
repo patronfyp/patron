@@ -5,6 +5,7 @@
 - **Decision by:** Rafay
 - **Amended:** 2026-11-30, #144 - the second way in (recommend someone, with
   the candidate's consent)
+- **Amended:** 2026-12-03, #147 - what a company sees (5C.1)
 
 ## Context
 
@@ -133,6 +134,30 @@ Five questions had to be settled:
 
     The table is generic; the URL names what users see. Referrals will get
     their own routes on the same table.
+13. **What a company sees (5C.1, #147).**
+    `GET /companies/me/jobs/{id}/recommendations` lists the recommendations for
+    one of the company's jobs.
+    - **Submitted ones only.** Waiting, awaiting consent, declined, withdrawn
+      and expired never show, so a candidate is only ever shown to a company
+      after they agreed (5B.4) or asked (5A). A recommendation withdrawn
+      after it was submitted leaves the list.
+    - **Each one shows** the recommender, the candidate, how the two know
+      each other (professional, alumni or both, from their verified emails,
+      ADR 0023), what was written, and when it was submitted. It never shows
+      the candidate's note to the endorser, a decline reason, or a status.
+    - **Who can read:** any member of the company, interviewers included
+      (they read and never edit). Anyone else, another company's member
+      included, gets a 404.
+    - **Any job status:** open, closed and expired jobs alike, since a team
+      may look back after hiring.
+    - **Newest first, paged** (20, at most 50). A page is three queries
+      whatever its size: the count, the rows, and the people. How each pair
+      knows each other comes from one query for all of them
+      (`connections.pair_types`), not one per row.
+    - **A count on the company's job list** (`recommendation_count`): one
+      grouped query for the page, served by `ix_endorsements_job_id_status`.
+    - The route lives with the company's jobs, which already decide who may
+      see a job; the endorsements module only answers for a job it is given.
 
 ## Consequences
 
@@ -172,6 +197,11 @@ Five questions had to be settled:
   clearer for the frontend.
 - **A scheduled job to mark endorsements expired** - rejected: another
   moving part, and the read-time rule already works for jobs.
+- **Showing the company every status** - rejected: a waiting request or a
+  declined one is between the two people, and a company should only ever see
+  a candidate who agreed.
+- **Showing the candidate's note to the company** - rejected: it was written
+  for the endorser, not for the hiring team.
 - **Sharing the CV whenever the two are connected** - rejected: connecting
   isn't consent to share a CV. A request for a specific job is.
 - **Separate tables per mechanism (ADR 0007)** - superseded by ADR 0019.

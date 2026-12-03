@@ -145,6 +145,9 @@ class JobRead(BaseModel):
     expires_at: datetime | None
     closed_at: datetime | None
     created_at: datetime
+    # Submitted recommendations (#147). Filled by the list and by one job's
+    # own GET; 0 in the answer to a write, where it isn't looked up.
+    recommendation_count: int = 0
     # The stored status; the `status` the API returns also says "expired".
     status_stored: str = Field(validation_alias="status", exclude=True)
     is_expired: bool = Field(exclude=True)

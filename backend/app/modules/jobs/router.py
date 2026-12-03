@@ -7,6 +7,7 @@ from fastapi import APIRouter, Body, Query, status
 
 from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
 from app.core.rate_limit import JOB_SEARCH_PER_USER
+from app.modules.endorsements.schemas import CompanyRecommendationPage
 from app.modules.profiles.models import WorkMode
 
 from . import service
@@ -59,6 +60,28 @@ async def list_jobs(
     """Newest first, `limit` at a time, optionally one status. Interviewers can read."""
     return await service.list_jobs(
         session, current_user, status=job_status, limit=limit, offset=offset
+    )
+
+
+@router.get(
+    "/{job_id}/recommendations",
+    response_model=CompanyRecommendationPage,
+    summary="Recommendations submitted for one of my company's jobs",
+    responses={**_UNAUTHORIZED, **_NO_JOB, 422: {"description": "Bad limit or offset"}},
+)
+async def list_job_recommendations(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> CompanyRecommendationPage:
+    """Submitted ones only, newest first: who recommended whom, how they know
+    each other, and what was written (5C.1). Any member of the company can read
+    them, interviewers too. Never a request that is still waiting, or one that
+    was declined, withdrawn or has expired."""
+    return await service.list_job_recommendations(
+        session, current_user, job_id, limit=limit, offset=offset
     )
 
 
