@@ -1,6 +1,7 @@
 // RecommendationStatus in backend/app/modules/endorsements/schemas.py (ADR 0028).
 export const STATUS_META = {
   requested: { label: 'Waiting for a reply', tone: 'warning' },
+  awaiting_consent: { label: 'Awaiting consent', tone: 'warning' },
   submitted: { label: 'Submitted', tone: 'accent' },
   declined: { label: 'Declined', tone: 'danger' },
   withdrawn: { label: 'Withdrawn', tone: 'neutral' },

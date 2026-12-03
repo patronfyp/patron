@@ -28,6 +28,8 @@ const TYPE_META = {
   recommendation_submitted: { icon: awardIcon, tone: 'success', category: 'recommendations' },
   recommendation_declined: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
   recommendation_withdrawn: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
+  recommendation_offered: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
+  recommendation_accepted: { icon: awardIcon, tone: 'success', category: 'recommendations' },
 }
 
 const FALLBACK_META = { icon: null, tone: 'neutral', category: 'other' }

@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
+  acceptRecommendation,
   declineRecommendation,
   draftRecommendation,
   getRecommendation,
   listRecommendations,
+  recommendSomeone,
   requestRecommendation,
   submitRecommendation,
   withdrawRecommendation,
@@ -29,13 +31,25 @@ export function useRecommendationsList(params) {
   })
 }
 
-/** How many are waiting for my answer - the sidebar's badge. */
+/**
+ * How many need my answer right now - requests asking me to write one, and
+ * offers waiting on my consent - the sidebar's badge.
+ */
 export function usePendingReviewCount() {
-  return useQuery({
-    queryKey: recommendationKeys.list({ side: 'endorser', status: 'requested', limit: 1 }),
-    queryFn: () => listRecommendations({ side: 'endorser', status: 'requested', limit: 1 }),
-    select: (page) => page.total,
+  const params = [
+    { side: 'endorser', status: 'requested', limit: 1 },
+    { side: 'candidate', status: 'awaiting_consent', limit: 1 },
+  ]
+  const results = useQueries({
+    queries: params.map((p) => ({
+      queryKey: recommendationKeys.list(p),
+      queryFn: () => listRecommendations(p),
+      select: (page) => page.total,
+    })),
   })
+  const isPending = results.some((result) => result.isPending)
+  const total = results.reduce((sum, result) => sum + (result.data ?? 0), 0)
+  return { data: isPending ? undefined : total, isPending }
 }
 
 /** One recommendation, for the detail/review page. */
@@ -62,9 +76,13 @@ function useRecommendationWrite(mutationFn) {
 
 /** `mutate({ jobId, endorserId, note })` */
 export const useRequestRecommendation = () => useRecommendationWrite(requestRecommendation)
+/** `mutate({ jobId, candidateId, recommendation })` */
+export const useRecommendSomeone = () => useRecommendationWrite(recommendSomeone)
 /** `mutate({ id, recommendation })` */
 export const useSubmitRecommendation = () =>
   useRecommendationWrite(({ id, recommendation }) => submitRecommendation(id, recommendation))
+/** `mutate(id)` - the candidate agrees to be put forward (5B.4). */
+export const useAcceptRecommendation = () => useRecommendationWrite(acceptRecommendation)
 /** `mutate({ id, reason })` */
 export const useDeclineRecommendation = () =>
   useRecommendationWrite(({ id, reason }) => declineRecommendation(id, reason))

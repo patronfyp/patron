@@ -9,7 +9,7 @@ import { api } from '@/shared/api/client'
  */
 
 /**
- * @typedef {'requested' | 'submitted' | 'declined' | 'withdrawn' | 'expired'} RecommendationStatus
+ * @typedef {'requested' | 'awaiting_consent' | 'submitted' | 'declined' | 'withdrawn' | 'expired'} RecommendationStatus
  * @typedef {'candidate' | 'endorser'} RecommendationSide
  */
 
@@ -27,7 +27,7 @@ import { api } from '@/shared/api/client'
  * @property {import('@/features/connections/api/connections.api').PersonSummary} endorser
  * @property {string | null} request_note
  * @property {string | null} recommendation
- * @property {string | null} decline_reason - only ever filled for the endorser who declined
+ * @property {string | null} decline_reason - only ever filled for whoever declined
  * @property {boolean} withdrawn_by_me
  * @property {string | null} expires_at
  * @property {string | null} responded_at
@@ -40,6 +40,19 @@ export async function requestRecommendation({ jobId, endorserId, note }) {
     job_id: jobId,
     endorser_id: endorserId,
     note: note || null,
+  })
+  return response.data
+}
+
+/**
+ * POST /api/v1/recommendations - recommend a connection for an open job,
+ * unasked. Waits for their consent before it reaches the company (5B).
+ */
+export async function recommendSomeone({ jobId, candidateId, recommendation }) {
+  const response = await api.post('/api/v1/recommendations', {
+    job_id: jobId,
+    candidate_id: candidateId,
+    recommendation,
   })
   return response.data
 }
@@ -78,7 +91,13 @@ export async function submitRecommendation(id, recommendation) {
   return response.data
 }
 
-/** POST /api/v1/recommendations/{id}/decline - the endorser only. */
+/** POST /api/v1/recommendations/{id}/accept - the candidate agrees to be put forward (5B.4). */
+export async function acceptRecommendation(id) {
+  const response = await api.post(`/api/v1/recommendations/${id}/accept`)
+  return response.data
+}
+
+/** POST /api/v1/recommendations/{id}/decline - whoever it waits on. */
 export async function declineRecommendation(id, reason) {
   const response = await api.post(`/api/v1/recommendations/${id}/decline`, {
     reason: reason || null,

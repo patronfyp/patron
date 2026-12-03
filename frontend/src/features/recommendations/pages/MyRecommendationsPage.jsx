@@ -12,7 +12,7 @@ function Empty({ children }) {
   return <p className={styles.empty}>{children}</p>
 }
 
-/** One tab: my requests, or the ones I'm asked to write. */
+/** One tab: everything I'm the recommender for, or everything about me. */
 function RecommendationList({ side }) {
   const { data, isPending, isError } = useRecommendationsList({ side })
 
@@ -22,8 +22,8 @@ function RecommendationList({ side }) {
     return (
       <Empty>
         {side === 'endorser'
-          ? 'No one has asked you for a recommendation yet.'
-          : "You haven't asked anyone for a recommendation yet. Find an open job and ask a connection."}
+          ? "Nothing here yet - requests to write one, and anyone you've recommended, show up here."
+          : "Nothing here yet - requests you've sent, and recommendations waiting on your consent, show up here."}
       </Empty>
     )
   }
@@ -38,9 +38,11 @@ function RecommendationList({ side }) {
 }
 
 /**
- * "My recommendations" (5C.2): received (asked to write) and sent (asked
- * for). Figma 13:2's "withdraw" and status chip live on the detail page
- * instead of this list, which otherwise matches.
+ * "My recommendations" (5C.2): "Recommending" (I'm the endorser - asked to
+ * write, or offered on my own) and "About me" (I'm the candidate - asked
+ * for, or someone else's offer waiting on my consent). Figma 13:2's
+ * "withdraw" and status chip live on the detail page instead of this list,
+ * which otherwise matches.
  */
 function MyRecommendationsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -54,8 +56,8 @@ function MyRecommendationsPage() {
           setSearchParams(value === 'received' ? {} : { tab: value }, { replace: true })
         }
         options={[
-          { value: 'received', label: 'Received' },
-          { value: 'sent', label: 'Sent' },
+          { value: 'received', label: 'Recommending' },
+          { value: 'sent', label: 'About me' },
         ]}
       />
       <RecommendationList side={tab === 'received' ? 'endorser' : 'candidate'} />

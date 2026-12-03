@@ -14,6 +14,7 @@ import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 import { downloadCandidateCv } from '../api/recommendations.api'
 import RecommendationStatusChip from '../components/RecommendationStatusChip'
 import {
+  useAcceptRecommendation,
   useDeclineRecommendation,
   useDraftRecommendation,
   useRecommendation,
@@ -201,6 +202,65 @@ function WithdrawButton({ id }) {
   )
 }
 
+/** The candidate's consent screen: agree (it reaches the company) or decline (5B.4). */
+function ConsentActions({ recommendation }) {
+  const { message } = App.useApp()
+  const accept = useAcceptRecommendation()
+  const decline = useDeclineRecommendation()
+  const [declining, setDeclining] = useState(false)
+  const [reason, setReason] = useState('')
+
+  const onAccept = () => {
+    accept.mutate(recommendation.id, {
+      onError: (error) =>
+        message.error(getApiErrorMessage(error, 'Could not agree to this. Please try again.')),
+    })
+  }
+
+  const onDecline = () => {
+    decline.mutate(
+      { id: recommendation.id, reason: reason.trim() },
+      {
+        onError: (error) =>
+          message.error(getApiErrorMessage(error, 'Could not decline. Please try again.')),
+      },
+    )
+  }
+
+  if (declining) {
+    return (
+      <div className={styles.card}>
+        <label className={styles.label} htmlFor="consent-decline-reason">
+          Reason (optional, private)
+        </label>
+        <Input.TextArea
+          id="consent-decline-reason"
+          rows={3}
+          maxLength={MAX_DECLINE_REASON}
+          showCount
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
+        <Flex gap={8} className={styles.actions}>
+          <Button onClick={() => setDeclining(false)}>Back</Button>
+          <Button danger loading={decline.isPending} onClick={onDecline}>
+            Confirm decline
+          </Button>
+        </Flex>
+      </div>
+    )
+  }
+
+  return (
+    <Flex gap={8} className={styles.actions}>
+      <Button onClick={() => setDeclining(true)}>Decline</Button>
+      <Button type="primary" loading={accept.isPending} onClick={onAccept}>
+        Agree to be put forward
+      </Button>
+    </Flex>
+  )
+}
+
 /**
  * `/recommendations/:id` - one recommendation, as either side sees it: the
  * endorser's review form while it's pending, or either side's read-only
@@ -253,7 +313,7 @@ function RecommendationDetailPage() {
 
   const isEndorser = recommendation.my_side === 'endorser'
   const other = isEndorser ? recommendation.candidate : recommendation.endorser
-  const canWithdraw = ['requested', 'submitted'].includes(recommendation.status)
+  const canWithdraw = ['requested', 'awaiting_consent', 'submitted'].includes(recommendation.status)
 
   return (
     <div className={styles.page}>
@@ -297,7 +357,7 @@ function RecommendationDetailPage() {
         </div>
       ) : null}
 
-      {isEndorser && recommendation.decline_reason ? (
+      {recommendation.decline_reason ? (
         <div className={styles.card}>
           <h2 className={styles.cardTitle}>Your reason (private)</h2>
           <p className={styles.note}>{recommendation.decline_reason}</p>
@@ -306,6 +366,20 @@ function RecommendationDetailPage() {
 
       {recommendation.status === 'requested' && !isEndorser ? (
         <p className={styles.waiting}>Waiting for {other.full_name} to reply.</p>
+      ) : null}
+
+      {recommendation.status === 'awaiting_consent' && isEndorser ? (
+        <p className={styles.waiting}>Waiting for {other.full_name} to agree.</p>
+      ) : null}
+
+      {recommendation.status === 'awaiting_consent' && !isEndorser ? (
+        <>
+          <p className={styles.waiting}>
+            {other.full_name} recommended you for this job. Reaching the company needs your
+            agreement.
+          </p>
+          <ConsentActions recommendation={recommendation} />
+        </>
       ) : null}
 
       {canWithdraw ? (
