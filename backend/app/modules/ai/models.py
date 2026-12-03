@@ -22,6 +22,7 @@ class AiTaskKind(StrEnum):
     """
 
     JOB_DESCRIPTION = "job_description"
+    MATCH_EXPLANATION = "match_explanation"
     RECOMMENDATION_DRAFT = "recommendation_draft"
 
 

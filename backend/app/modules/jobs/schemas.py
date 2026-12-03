@@ -207,6 +207,9 @@ class JobCard(BaseModel):
     company: CompanyBrief
     # Whether the signed-in user saved it.
     saved: bool
+    # How well it fits the signed-in user, 0-100 (ADR 0029). None when there is
+    # nothing honest to say: they have no skills, or the job lists none.
+    match: int | None = None
     status_stored: str = Field(validation_alias="status", exclude=True)
     is_expired: bool = Field(exclude=True)
 
@@ -288,3 +291,32 @@ class JobDescriptionDraft(BaseModel):
 
     description: str
     requirements: str
+
+
+# --- Match score (#142, Module 10.2, ADR 0029) --------------------------------
+
+_MAX_EXPLAINED = 3
+
+
+class MatchExplanation(BaseModel):
+    """The AI's words about a score: also the shape the model must answer in."""
+
+    summary: str = Field(min_length=1)
+    strengths: list[str] = []
+    gaps: list[str] = []
+
+    @field_validator("strengths", "gaps")
+    @classmethod
+    def _few(cls, values: list[str]) -> list[str]:
+        """A short list: blanks dropped, and the first few kept."""
+        return [value.strip() for value in values if value.strip()][:_MAX_EXPLAINED]
+
+
+class JobMatch(BaseModel):
+    """GET /jobs/{id}/match: the score, the skills behind it, and why."""
+
+    score: int | None
+    matched_skills: list[str]
+    missing_skills: list[str]
+    # None when there is no score, or the AI is unavailable right now.
+    explanation: MatchExplanation | None

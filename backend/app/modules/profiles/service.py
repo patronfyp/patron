@@ -250,3 +250,9 @@ async def read_cv_for(
         raise NotFoundError("They haven't uploaded a CV")
     kind = FileKind(profile.cv_key.rsplit(".", 1)[-1])
     return data, kind, profile.cv_filename or f"cv.{kind.value}"
+
+
+async def get_profile(session: AsyncSession, user_id: uuid.UUID) -> Profile | None:
+    """A user's profile if they have one. Unlike `get_or_create_profile` this
+    never writes, so a read-only request (the jobs board's match score) can use it."""
+    return await repository.get_by_user_id(session, user_id)
