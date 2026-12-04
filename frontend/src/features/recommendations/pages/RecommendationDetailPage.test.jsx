@@ -83,6 +83,9 @@ function setup({
     if (config.url === '/api/v1/recommendations/r-1/decline' && config.method === 'post') {
       return ok(config, { ...record, status: 'declined' })
     }
+    if (config.url === '/api/v1/recommendations/r-1/accept' && config.method === 'post') {
+      return ok(config, { ...record, status: 'submitted' })
+    }
     if (config.url === '/api/v1/recommendations/r-1/withdraw' && config.method === 'post') {
       return ok(config, { ...record, status: 'withdrawn', withdrawn_by_me: true })
     }
@@ -195,18 +198,96 @@ describe('RecommendationDetailPage', () => {
     expect(await screen.findByText('Withdrawn')).toBeInTheDocument()
   })
 
-  it('shows the candidate the submitted recommendation text, never a decline reason', async () => {
+  it('shows the candidate a declined status with no reason - the backend never sends one not theirs', async () => {
+    // The endorser's own reason for declining an ask never reaches the
+    // candidate's payload at all (filtered server-side), not just hidden here.
     setup({
-      record: recommendation({
-        my_side: 'candidate',
-        status: 'declined',
-        decline_reason: 'Never shown to the candidate',
-      }),
+      record: recommendation({ my_side: 'candidate', status: 'declined', decline_reason: null }),
     })
     renderPage()
 
     await screen.findByRole('heading', { name: 'Bob Khan' })
-    expect(screen.queryByText('Never shown to the candidate')).not.toBeInTheDocument()
+    expect(screen.queryByText('Your reason (private)')).not.toBeInTheDocument()
+  })
+
+  it('shows a decline reason to whoever declined, whichever side they are', async () => {
+    setup({
+      record: recommendation({
+        my_side: 'candidate',
+        status: 'declined',
+        decline_reason: 'Changed my mind',
+      }),
+    })
+    renderPage()
+
+    expect(await screen.findByText('Changed my mind')).toBeInTheDocument()
+  })
+
+  describe('Consent (5B)', () => {
+    const offer = (overrides = {}) =>
+      recommendation({
+        my_side: 'candidate',
+        initiated_by: 'endorser',
+        status: 'awaiting_consent',
+        request_note: null,
+        recommendation: 'Sarah would be a great fit for this role.',
+        ...overrides,
+      })
+
+    it('shows the candidate the recommendation and lets them agree', async () => {
+      const calls = setup({ record: offer() })
+      renderPage()
+
+      expect(
+        await screen.findByText('Sarah would be a great fit for this role.'),
+      ).toBeInTheDocument()
+      expect(screen.getByText(/Bob Khan recommended you for this job/)).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Agree to be put forward' }))
+
+      await waitFor(() =>
+        expect(
+          calls.some((c) => c.method === 'post' && c.url === '/api/v1/recommendations/r-1/accept'),
+        ).toBe(true),
+      )
+      expect(await screen.findByText('Submitted')).toBeInTheDocument()
+    })
+
+    it('lets the candidate decline with a private reason', async () => {
+      const user = userEvent.setup()
+      const calls = setup({ record: offer() })
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Decline' }))
+      await user.type(screen.getByLabelText(/Reason/), 'Not interested right now')
+      await user.click(screen.getByRole('button', { name: 'Confirm decline' }))
+
+      await waitFor(() =>
+        expect(
+          calls.some((c) => c.method === 'post' && c.url === '/api/v1/recommendations/r-1/decline'),
+        ).toBe(true),
+      )
+      const sent = calls.find((c) => c.url === '/api/v1/recommendations/r-1/decline')
+      expect(JSON.parse(sent.data)).toEqual({ reason: 'Not interested right now' })
+    })
+
+    it('shows the endorser a waiting message, not a review form', async () => {
+      setup({ record: offer({ my_side: 'endorser' }) })
+      renderPage()
+
+      expect(await screen.findByText('Waiting for Sarah Chen to agree.')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Agree to be put forward' }),
+      ).not.toBeInTheDocument()
+      expect(screen.queryByPlaceholderText(/good fit for this role/)).not.toBeInTheDocument()
+    })
+
+    it('lets either side withdraw while it awaits consent', async () => {
+      setup({ record: offer() })
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: 'Withdraw' })).toBeInTheDocument()
+    })
   })
 
   describe('Draft with AI', () => {

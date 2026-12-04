@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuthStore } from '@/features/auth'
+import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
 
 import { getPublicProfile } from '../api/profile.api'
 
@@ -197,5 +198,70 @@ describe('ProfilePage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByRole('heading', { name: 'Sarah Chen' })).toBeInTheDocument()
+  })
+
+  describe('Recommend for a job', () => {
+    afterEach(() => restoreNetwork())
+
+    function setupRelationship(relationship) {
+      fakeNetwork((config) => {
+        if (config.url === '/api/v1/connections/with/u-2' && config.method === 'get') {
+          return ok(config, relationship)
+        }
+        if (config.method === 'get' && config.url === '/api/v1/jobs') {
+          return ok(config, {
+            items: [
+              {
+                id: 'j-1',
+                title: 'Backend Engineer',
+                status: 'open',
+                location: 'Lahore',
+                work_mode: 'hybrid',
+                company: { name: 'Garner' },
+              },
+            ],
+            total: 1,
+          })
+        }
+        if (config.method === 'post' && config.url === '/api/v1/recommendations') {
+          return ok(config, { id: 'r-1' })
+        }
+        return ok(config, {})
+      })
+    }
+
+    it('offers it for a connection', async () => {
+      useAuthStore.setState({ user: { id: 'someone-else' } })
+      setupRelationship({ user_id: 'u-2', status: 'connected', request_id: null, mutual_count: 0 })
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: 'Recommend for a job' })).toBeInTheDocument()
+    })
+
+    it('hides it for someone not yet connected', async () => {
+      useAuthStore.setState({ user: { id: 'someone-else' } })
+      setupRelationship({ user_id: 'u-2', status: 'none', request_id: null, mutual_count: 0 })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Sarah Chen' })
+      expect(screen.queryByRole('button', { name: 'Recommend for a job' })).not.toBeInTheDocument()
+    })
+
+    it('picks an open job, writes it up, and sends it for consent', async () => {
+      const user = userEvent.setup()
+      useAuthStore.setState({ user: { id: 'someone-else' } })
+      setupRelationship({ user_id: 'u-2', status: 'connected', request_id: null, mutual_count: 0 })
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Recommend for a job' }))
+      await user.click(await screen.findByText('Backend Engineer'))
+      await user.type(
+        screen.getByLabelText('Write your recommendation'),
+        'Sarah is a reliable engineer who ships on time and owns problems end to end.',
+      )
+      await user.click(screen.getByRole('button', { name: 'Send for consent' }))
+
+      expect(await screen.findByText('Sent for their consent')).toBeInTheDocument()
+    })
   })
 })

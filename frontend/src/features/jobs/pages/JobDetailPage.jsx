@@ -9,7 +9,7 @@ import clockIcon from '@/assets/icons/clock-14.svg'
 import dotIcon from '@/assets/icons/dot-6.svg'
 import shareIcon from '@/assets/icons/share-16.svg'
 import { useAuthStore } from '@/features/auth'
-import { AskRecommendationModal } from '@/features/recommendations'
+import { AskRecommendationModal, RecommendSomeoneModal } from '@/features/recommendations'
 import Icon from '@/shared/components/Icon/Icon'
 
 import CompanyLogo from '../components/CompanyLogo'
@@ -58,6 +58,7 @@ function JobDetailPage() {
   const { data: job, isPending, isError, error, refetch } = useBoardJob(jobId)
   const isCandidate = useAuthStore((state) => state.user?.roles?.includes('candidate') ?? false)
   const [asking, setAsking] = useState(false)
+  const [recommending, setRecommending] = useState(false)
 
   if (isPending) {
     return (
@@ -141,12 +142,14 @@ function JobDetailPage() {
               Ask for a recommendation
             </Button>
           ) : null}
+          {isOpen ? <Button onClick={() => setRecommending(true)}>Recommend someone</Button> : null}
         </div>
       </section>
 
       {isCandidate ? (
         <AskRecommendationModal open={asking} onClose={() => setAsking(false)} job={job} />
       ) : null}
+      <RecommendSomeoneModal open={recommending} onClose={() => setRecommending(false)} job={job} />
 
       {isOpen ? null : (
         <Alert
