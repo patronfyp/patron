@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     # every AI feature reports "unavailable" instead of failing.
     groq_api_key: str = ""
     # Any chat model Groq serves; check the Groq console if a call says it's gone.
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     # Seconds to wait for an answer before giving up.
     ai_timeout_seconds: float = 20.0
 
