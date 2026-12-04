@@ -1,0 +1,39 @@
+/* Same shape and colours as the profile-strength ring (onboarding's AllSetPage,
+   65:790): a 56px ring, 5px stroke. --patron-* variables from config/theme.js. */
+
+.ring {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+
+.ring svg {
+  transform: rotate(-90deg);
+}
+
+.track,
+.progress {
+  fill: none;
+  stroke-width: 5;
+}
+
+.track {
+  stroke: var(--patron-bg-muted);
+}
+
+.progress {
+  stroke: var(--patron-accent-primary);
+  transition: stroke-dashoffset 0.6s ease;
+}
+
+.label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: var(--patron-type-ring);
+  letter-spacing: var(--patron-type-ring-tracking);
+  color: var(--patron-text-primary);
+}

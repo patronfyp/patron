@@ -1,0 +1,16 @@
+/* AI Match pill (Figma 7:184) - the same ai/* tone as other AI surfaces
+   (JobStatusChip's draft tone, the "Write/Draft with AI" buttons).
+   --patron-* variables from config/theme.js. */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--patron-radius-sm);
+  background: var(--patron-ai-subtle);
+  color: var(--patron-ai-text);
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  white-space: nowrap;
+}

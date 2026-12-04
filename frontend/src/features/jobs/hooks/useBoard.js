@@ -1,6 +1,13 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { getBoardJob, listSavedJobs, saveJob, searchJobs, unsaveJob } from '../api/board.api'
+import {
+  getBoardJob,
+  getJobMatch,
+  listSavedJobs,
+  saveJob,
+  searchJobs,
+  unsaveJob,
+} from '../api/board.api'
 
 /** Every jobs-board query starts with this. */
 export const BOARD_KEY = ['jobs']
@@ -47,6 +54,16 @@ export function useSavedJobs() {
 /** One job with its full posting. */
 export function useBoardJob(id) {
   return useQuery({ queryKey: boardKeys.detail(id), queryFn: () => getBoardJob(id) })
+}
+
+/**
+ * The match explanation, fetched only when asked for (#158) - every call
+ * counts against the AI limit, so this is a mutation, not a query.
+ *
+ * `mutate(jobId)`
+ */
+export function useJobMatch() {
+  return useMutation({ mutationFn: getJobMatch })
 }
 
 /** `job` with `saved` set, wherever it appears in a cached page or detail. */

@@ -1,0 +1,111 @@
+/* AI Insight card (Figma 7:1039). --patron-* variables from config/theme.js. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--patron-ai-border);
+  border-radius: var(--patron-radius-lg);
+  background: var(--patron-ai-tint);
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-secondary);
+}
+
+.button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+  border-color: transparent;
+}
+
+.button:not(:disabled):hover {
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+}
+
+.summary {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-primary);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.strength,
+.gap {
+  position: relative;
+  padding-left: 16px;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-secondary);
+}
+
+.strength::before,
+.gap::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.strength::before {
+  background: var(--patron-status-success);
+}
+
+.gap::before {
+  background: var(--patron-status-warning);
+}
+
+.skills {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skillsLabel {
+  margin: 0;
+  font: var(--patron-type-caption-medium);
+  color: var(--patron-text-tertiary);
+}
+
+.skillList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--patron-radius-sm);
+  font: var(--patron-type-caption-medium);
+}
+
+.have {
+  background: var(--patron-status-success-subtle);
+  color: var(--patron-status-success-text);
+}
+
+.lack {
+  background: var(--patron-bg-subtle);
+  color: var(--patron-text-tertiary);
+  border: 1px solid var(--patron-border-default);
+}

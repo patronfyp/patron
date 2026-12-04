@@ -103,6 +103,21 @@ describe('JobsBoardPage', () => {
     expect(screen.queryByText(/Match/)).not.toBeInTheDocument()
   })
 
+  it('shows the Match pill only when the backend has a real score', async () => {
+    setup({
+      jobs: [
+        card('j-1', 'Software Engineer III', { match: 82 }),
+        card('j-2', 'Product Designer', { match: null }),
+      ],
+    })
+    renderPage()
+
+    const withScore = (await screen.findByText('Software Engineer III')).closest('article')
+    expect(within(withScore).getByText('82% match')).toBeInTheDocument()
+    const withoutScore = screen.getByText('Product Designer').closest('article')
+    expect(within(withoutScore).queryByText(/match/)).not.toBeInTheDocument()
+  })
+
   it('searches once typing pauses', async () => {
     const calls = setup({
       jobs: [card('j-1', 'Backend Engineer'), card('j-2', 'Product Designer')],
