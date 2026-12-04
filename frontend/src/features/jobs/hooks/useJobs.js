@@ -8,6 +8,7 @@ import {
   getCompanyJob,
   getJobs,
   listCompanyJobs,
+  listJobRecommendations,
   publishJob,
   reopenJob,
   updateJob,
@@ -51,12 +52,27 @@ export function useCompanyJobs(status) {
   })
 }
 
-/** One of the company's jobs, for the edit form. */
+/** One of the company's jobs, for the edit form or the overview page. */
 export function useCompanyJob(id, { enabled = true } = {}) {
   return useQuery({
     queryKey: jobKeys.detail(id),
     queryFn: () => getCompanyJob(id),
     enabled: enabled && Boolean(id),
+  })
+}
+
+/** The recommendations submitted for one job, a page at a time (#147). */
+export function useJobRecommendations(jobId, { enabled = true } = {}) {
+  return useInfiniteQuery({
+    queryKey: [...jobKeys.detail(jobId), 'recommendations'],
+    queryFn: ({ pageParam }) =>
+      listJobRecommendations(jobId, { limit: JOBS_PAGE_SIZE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+      return loaded < lastPage.total ? loaded : undefined
+    },
+    enabled: enabled && Boolean(jobId),
   })
 }
 

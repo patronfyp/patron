@@ -21,6 +21,19 @@ import { api } from '@/shared/api/client'
  * @property {string | null} expires_at
  * @property {string | null} closed_at
  * @property {string} created_at
+ * @property {number} recommendation_count - submitted recommendations only (#147)
+ */
+
+/**
+ * One submitted recommendation, as the job's company sees it (#147).
+ *
+ * @typedef {object} CompanyRecommendation
+ * @property {string} id
+ * @property {import('@/features/connections/api/connections.api').PersonSummary} recommender
+ * @property {import('@/features/connections/api/connections.api').PersonSummary} candidate
+ * @property {'professional' | 'alumni' | 'both'} relationship
+ * @property {string} recommendation
+ * @property {string} submitted_at
  */
 
 /** GET /api/v1/companies/me/jobs - the first 100, for onboarding's Hiring step. */
@@ -76,6 +89,19 @@ export async function listCompanyJobs({ status, limit, offset }) {
 /** GET /api/v1/companies/me/jobs/{id}. */
 export async function getCompanyJob(id) {
   const response = await api.get(`/api/v1/companies/me/jobs/${id}`)
+  return response.data
+}
+
+/**
+ * GET /api/v1/companies/me/jobs/{id}/recommendations - submitted only,
+ * newest first (#147). Any member of the company can read them.
+ *
+ * @returns {Promise<{ items: CompanyRecommendation[], total: number }>}
+ */
+export async function listJobRecommendations(jobId, { limit, offset }) {
+  const response = await api.get(`/api/v1/companies/me/jobs/${jobId}/recommendations`, {
+    params: { limit, offset },
+  })
   return response.data
 }
 

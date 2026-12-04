@@ -2,12 +2,28 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App as AntApp } from 'antd'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
 
 import CompanyJobsPage from './CompanyJobsPage'
+
+function renderWithRoutes(path = '/company/jobs') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AntApp>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/company/jobs" element={<CompanyJobsPage />} />
+            <Route path="/company/jobs/:jobId" element={<p>Job overview page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </AntApp>
+    </QueryClientProvider>,
+  )
+}
 
 const JOBS_URL = '/api/v1/companies/me/jobs'
 
@@ -29,6 +45,7 @@ const job = (id, title, status, extra = {}) => ({
   expires_at: status === 'draft' ? null : '2026-12-20T10:00:00Z',
   closed_at: status === 'closed' ? '2026-11-25T10:00:00Z' : null,
   created_at: '2026-11-19T10:00:00Z',
+  recommendation_count: 0,
   ...extra,
 })
 
@@ -165,6 +182,22 @@ describe('CompanyJobsPage', () => {
     expect(screen.getByText(/Interviewers can see the jobs/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Post a job/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the recommendation count, and opens the overview page for everyone', async () => {
+    const user = userEvent.setup()
+    setup({
+      jobs: [job('j-1', 'Backend Engineer', 'open', { recommendation_count: 3 })],
+      role: 'interviewer',
+    })
+    renderWithRoutes()
+
+    const row = (await screen.findByText('Backend Engineer')).closest('tr')
+    expect(within(row).getByText('3')).toBeInTheDocument()
+
+    await user.click(screen.getByText('Backend Engineer'))
+
+    expect(await screen.findByText('Job overview page')).toBeInTheDocument()
   })
 
   it('asks people outside a company to join one first', async () => {
