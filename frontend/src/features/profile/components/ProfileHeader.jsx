@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import { App, Button } from 'antd'
 import { useNavigate } from 'react-router-dom'
 
@@ -10,6 +12,7 @@ import clock12Icon from '@/assets/icons/clock-12.svg'
 import penIcon from '@/assets/icons/pen-16.svg'
 import shareIcon from '@/assets/icons/share-16.svg'
 import { ConnectButton, useRelationship } from '@/features/connections'
+import { RecommendSomeoneModal } from '@/features/recommendations'
 import Icon from '@/shared/components/Icon/Icon'
 
 import {
@@ -68,6 +71,7 @@ function ProfileHeader({ profile, isOwn = false }) {
   const isVerified = profile.university_verified || profile.employer_verified
   // Someone else's profile: where I stand with them, for the Connect button.
   const { data: relationship } = useRelationship(profile.user_id, { enabled: !isOwn })
+  const [recommending, setRecommending] = useState(false)
 
   const handleShare = async () => {
     try {
@@ -105,14 +109,27 @@ function ProfileHeader({ profile, isOwn = false }) {
                 Edit profile
               </Button>
             ) : relationship ? (
-              <ConnectButton
-                userId={profile.user_id}
-                status={relationship.status}
-                requestId={relationship.request_id}
-              />
+              <>
+                <ConnectButton
+                  userId={profile.user_id}
+                  status={relationship.status}
+                  requestId={relationship.request_id}
+                />
+                {relationship.status === 'connected' ? (
+                  <Button onClick={() => setRecommending(true)}>Recommend for a job</Button>
+                ) : null}
+              </>
             ) : null}
           </div>
         </div>
+
+        {!isOwn ? (
+          <RecommendSomeoneModal
+            open={recommending}
+            onClose={() => setRecommending(false)}
+            candidate={{ user_id: profile.user_id, full_name: profile.full_name }}
+          />
+        ) : null}
 
         <div className={styles.text}>
           <div className={styles.nameRow}>

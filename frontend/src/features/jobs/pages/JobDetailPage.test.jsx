@@ -51,6 +51,9 @@ function setup({ job = detail(), status = 200, connections = [] } = {}) {
     if (config.url === '/api/v1/recommendations/requests' && config.method === 'post') {
       return ok(config, { id: 'r-1' })
     }
+    if (config.url === '/api/v1/recommendations' && config.method === 'post') {
+      return ok(config, { id: 'r-2' })
+    }
     return { data: null, status: 204, statusText: 'No Content', headers: {}, config }
   })
   return calls
@@ -207,6 +210,70 @@ describe('JobDetailPage', () => {
       expect(await screen.findByText('Request sent')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'View your requests' }))
+      expect(await screen.findByText('My recommendations')).toBeInTheDocument()
+    })
+  })
+
+  describe('Recommend someone', () => {
+    const BOB = {
+      user_id: 'u-bob',
+      full_name: 'Bob Khan',
+      photo_url: null,
+      avatar_url: null,
+      headline: null,
+      job_title: 'Engineer',
+      employer_name: 'Garner',
+      university: null,
+    }
+
+    afterEach(() => useAuthStore.setState({ user: null }))
+
+    it('offers it to anyone signed in, on an open job', async () => {
+      useAuthStore.setState({ user: { id: 'u-1', roles: ['recruiter'] } })
+      setup()
+      renderPage()
+
+      expect(await screen.findByRole('button', { name: 'Recommend someone' })).toBeInTheDocument()
+    })
+
+    it('hides it once the job is closed', async () => {
+      useAuthStore.setState({ user: { id: 'u-1', roles: ['candidate'] } })
+      setup({ job: detail({ status: 'closed' }) })
+      renderPage()
+
+      await screen.findByText('This job is no longer taking candidates.')
+      expect(screen.queryByRole('button', { name: 'Recommend someone' })).not.toBeInTheDocument()
+    })
+
+    it('picks a connection, writes it up, and sends it for consent', async () => {
+      const user = userEvent.setup()
+      useAuthStore.setState({ user: { id: 'u-1', roles: ['candidate'] } })
+      const calls = setup({ connections: [{ person: BOB, connection_type: 'professional' }] })
+      renderPage()
+
+      await user.click(await screen.findByRole('button', { name: 'Recommend someone' }))
+      await user.click(await screen.findByText('Bob Khan'))
+      await user.type(
+        screen.getByLabelText('Write your recommendation'),
+        'Bob is a reliable engineer who ships on time and owns problems end to end.',
+      )
+      await user.click(screen.getByRole('button', { name: 'Send for consent' }))
+
+      await waitFor(() =>
+        expect(calls.some((c) => c.method === 'post' && c.url === '/api/v1/recommendations')).toBe(
+          true,
+        ),
+      )
+      const sent = calls.find((c) => c.method === 'post' && c.url === '/api/v1/recommendations')
+      expect(JSON.parse(sent.data)).toEqual({
+        job_id: 'j-1',
+        candidate_id: 'u-bob',
+        recommendation:
+          'Bob is a reliable engineer who ships on time and owns problems end to end.',
+      })
+      expect(await screen.findByText('Sent for their consent')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'View your recommendations' }))
       expect(await screen.findByText('My recommendations')).toBeInTheDocument()
     })
   })

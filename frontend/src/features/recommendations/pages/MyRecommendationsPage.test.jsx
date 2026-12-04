@@ -82,14 +82,14 @@ describe('MyRecommendationsPage', () => {
     expect(screen.getByText('Waiting for a reply')).toBeInTheDocument()
   })
 
-  it('switches to Sent and shows the endorser instead', async () => {
+  it('switches to About me and shows the endorser instead', async () => {
     const user = userEvent.setup()
     setup({
       sent: [recommendation('r-2', { my_side: 'candidate', status: 'submitted' })],
     })
     renderPage()
 
-    await user.click(screen.getByText('Sent'))
+    await user.click(screen.getByText('About me'))
 
     expect(await screen.findByText('Bob Khan')).toBeInTheDocument()
     expect(screen.getByText('Submitted')).toBeInTheDocument()
@@ -99,15 +99,27 @@ describe('MyRecommendationsPage', () => {
     setup()
     renderPage()
 
-    expect(
-      await screen.findByText('No one has asked you for a recommendation yet.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/Nothing here yet/)).toBeInTheDocument()
   })
 
-  it('opens Sent straight away from a link', async () => {
+  it('opens About me straight away from a link', async () => {
     setup({ sent: [recommendation('r-2', { my_side: 'candidate' })] })
     renderPage('/recommendations?tab=sent')
 
     expect(await screen.findByText('Bob Khan')).toBeInTheDocument()
+  })
+
+  it('shows an offer awaiting consent, in either tab', async () => {
+    setup({
+      received: [
+        recommendation('r-3', {
+          initiated_by: 'endorser',
+          status: 'awaiting_consent',
+        }),
+      ],
+    })
+    renderPage()
+
+    expect(await screen.findByText('Awaiting consent')).toBeInTheDocument()
   })
 })

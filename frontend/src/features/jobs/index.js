@@ -1,3 +1,4 @@
+export { useJobSearch } from './hooks/useBoard'
 export {
   JOBS_KEY,
   useCompanyJob,
@@ -14,6 +15,7 @@ export {
   JOB_STATUSES,
   JOB_TYPES,
   jobSummary,
+  workModeLabel,
   WORK_MODES,
 } from './lib/jobOptions'
 export { default as CompanyJobPage } from './pages/CompanyJobPage'
