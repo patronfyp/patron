@@ -92,6 +92,12 @@ class Endorsement(Base):
     candidate_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     endorser_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
 
+    # The CV the candidate chose from the CV Builder for this request (#170). The
+    # endorser reads it only while the request waits; with none (or once that CV
+    # is deleted) the uploaded CV is used, as before.
+    cv_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("cvs.id", ondelete="SET NULL"), default=None, index=True
+    )
     # The candidate's note with a request (5A.2).
     request_note: Mapped[str | None] = mapped_column(String(1000), default=None)
     # What the endorser wrote (5A.5).

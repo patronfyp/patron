@@ -26,7 +26,7 @@ from app.core.email import EmailDeliveryError, EmailSender
 from app.core.email_layout import compose
 from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
 from app.core.llm import LLMClient
-from app.core.rate_limit import RateLimiter
+from app.core.rate_limit import CV_PDFS_PER_USER, RateLimiter
 from app.core.storage import FileStorage
 from app.core.uploads import FileKind
 from app.modules.ai.models import AiTaskKind
@@ -35,6 +35,7 @@ from app.modules.ai.service import ask as ai_ask
 from app.modules.auth.models import User
 from app.modules.companies.models import Company
 from app.modules.connections import service as connections
+from app.modules.cvs import repository as cvs_repository
 from app.modules.jobs.models import Job, JobStatus
 from app.modules.jobs.schemas import CompanyBrief
 from app.modules.notifications.models import NotificationType
@@ -115,6 +116,7 @@ def _read(
         candidate=people[endorsement.candidate_id],
         endorser=people[endorsement.endorser_id],
         request_note=endorsement.request_note,
+        has_builder_cv=endorsement.cv_id is not None,
         recommendation=endorsement.recommendation,
         decline_reason=endorsement.decline_reason if _answerer(endorsement) == me else None,
         withdrawn_by_me=endorsement.withdrawn_by == me,
@@ -331,7 +333,12 @@ async def _add(session: AsyncSession, endorsement: Endorsement, *, asking: bool)
 async def request_recommendation(
     session: AsyncSession, user: User, payload: RecommendationRequestCreate, sender: EmailSender
 ) -> RecommendationRead:
-    """A candidate asks a connection to recommend them for an open job (5A.1-5A.2)."""
+    """A candidate asks a connection to recommend them for an open job (5A.1-5A.2),
+    optionally with one of their CV Builder CVs for the endorser to read (#170)."""
+    if payload.cv_id is not None and not await cvs_repository.get_for_user(
+        session, user.id, payload.cv_id
+    ):
+        raise UnprocessableError("Choose one of your own CVs.")
     job = await _open_place(
         session, user, job_id=payload.job_id, candidate_id=user.id, endorser_id=payload.endorser_id
     )
@@ -345,6 +352,7 @@ async def request_recommendation(
             candidate_id=user.id,
             endorser_id=payload.endorser_id,
             request_note=payload.note or None,
+            cv_id=payload.cv_id,
             expires_at=datetime.now(UTC) + REQUEST_LIFETIME,
         ),
         asking=True,
@@ -536,12 +544,24 @@ async def withdraw_recommendation(
 
 
 async def read_candidate_cv(
-    session: AsyncSession, user: User, endorsement_id: uuid.UUID, storage: FileStorage
+    session: AsyncSession,
+    user: User,
+    endorsement_id: uuid.UUID,
+    storage: FileStorage,
+    limiter: RateLimiter,
 ) -> tuple[bytes, FileKind, str]:
     """The candidate's CV, for the endorser reviewing a waiting request (5A.4).
-    Once answered, the CV is closed to them again."""
+    Once answered, the CV is closed to them again. The CV Builder CV the
+    candidate chose (#170), rendered now, else their uploaded CV."""
     endorsement, _, _ = await _as(session, user, endorsement_id, "endorser")
     _waiting(endorsement, EndorsementStatus.REQUESTED)
+    if endorsement.cv_id is not None:
+        # Imported here: the CV module shows recommendations, so it imports this one.
+        from app.modules.cvs import service as cvs
+
+        await limiter.hit(CV_PDFS_PER_USER, str(user.id))
+        file_name, pdf = await cvs.pdf_of(session, endorsement.candidate_id, endorsement.cv_id)
+        return pdf, FileKind.PDF, file_name
     return await profiles.read_cv_for(session, endorsement.candidate_id, storage)
 
 

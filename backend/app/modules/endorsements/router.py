@@ -133,14 +133,20 @@ async def get_recommendation(
         **_UNAUTHORIZED,
         404: {"description": "Not your request to answer, or no CV uploaded"},
         409: {"description": "Already answered or expired"},
+        429: {"description": "Over 20 CV PDFs this hour"},
     },
 )
 async def download_candidate_cv(
-    endorsement_id: uuid.UUID, current_user: CurrentUser, session: SessionDep, storage: StorageDep
+    endorsement_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    storage: StorageDep,
+    limiter: LimiterDep,
 ) -> Response:
-    """Only the endorser, and only while the request waits for an answer (5A.4)."""
+    """Only the endorser, and only while the request waits for an answer (5A.4).
+    The CV Builder CV the candidate attached, as a PDF, else their uploaded CV."""
     data, kind, filename = await service.read_candidate_cv(
-        session, current_user, endorsement_id, storage
+        session, current_user, endorsement_id, storage, limiter
     )
     return Response(
         content=data,
