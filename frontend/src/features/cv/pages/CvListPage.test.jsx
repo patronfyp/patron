@@ -169,10 +169,7 @@ describe('CvListPage', () => {
   })
 
   it('sets a CV as default', async () => {
-    const writes = setup([
-      summary(),
-      summary({ id: 'cv-2', name: 'Data CV', is_default: false }),
-    ])
+    const writes = setup([summary(), summary({ id: 'cv-2', name: 'Data CV', is_default: false })])
     renderList()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for Data CV' }))
