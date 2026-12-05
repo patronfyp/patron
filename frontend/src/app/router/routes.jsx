@@ -10,6 +10,7 @@ import {
   SettingsPage,
 } from '@/features/auth'
 import { ConnectionsPage } from '@/features/connections'
+import { CvEditorPage, CvListPage } from '@/features/cv'
 import { HomePage } from '@/features/home'
 import {
   CompanyJobPage,
@@ -67,6 +68,16 @@ export const router = createBrowserRouter([
             path: 'recommendations/:recommendationId',
             element: <RecommendationDetailPage />,
             handle: { breadcrumb: ['Home', 'Recommendations', 'Review'], title: null },
+          },
+          {
+            path: 'cvs',
+            element: <CvListPage />,
+            handle: { breadcrumb: ['Home', 'CV Builder'], title: null },
+          },
+          {
+            path: 'cvs/:cvId',
+            element: <CvEditorPage />,
+            handle: { breadcrumb: ['Home', 'CV Builder', 'Edit'], title: null },
           },
           {
             path: 'companies/:companyId',

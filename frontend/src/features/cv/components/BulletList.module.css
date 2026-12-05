@@ -1,0 +1,34 @@
+/* --patron-* variables from config/theme.js. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.label {
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.count {
+  color: var(--patron-text-tertiary);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.item {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.add {
+  align-self: flex-start;
+  padding-inline: 0;
+}
