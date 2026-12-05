@@ -187,11 +187,17 @@ def _file_name(name: str) -> str:
 async def cv_pdf(
     session: AsyncSession, limiter: RateLimiter, user_id: uuid.UUID, cv_id: uuid.UUID
 ) -> tuple[str, bytes]:
-    """The CV as a PDF, with its marks and recommendations as of now, and a
-    file name for it. Rendered on a worker thread so the server keeps
-    answering other requests meanwhile."""
+    """The owner downloads their CV as a PDF."""
     await limiter.hit(CV_PDFS_PER_USER, str(user_id))
-    cv = await get_cv(session, user_id, cv_id)
+    return await pdf_of(session, user_id, cv_id)
+
+
+async def pdf_of(session: AsyncSession, owner_id: uuid.UUID, cv_id: uuid.UUID) -> tuple[str, bytes]:
+    """`owner_id`'s CV as a PDF, with its marks and recommendations as of now,
+    and a file name for it. The caller has decided the reader may see it: the
+    owner, or an endorser answering their request (#170). Rendered on a worker
+    thread so the server keeps answering other requests meanwhile."""
+    cv = await get_cv(session, owner_id, cv_id)
     try:
         pdf = await run_in_threadpool(render_pdf, cv_html(cv))
     except PdfRenderError:

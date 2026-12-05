@@ -46,6 +46,9 @@ class RecommendationRequestCreate(BaseModel):
     job_id: uuid.UUID
     endorser_id: uuid.UUID
     note: Note | None = None
+    # One of the candidate's CVs from the CV Builder, for the endorser to read
+    # (#170). Without one, the endorser reads the uploaded CV.
+    cv_id: uuid.UUID | None = None
 
 
 class RecommendationOffer(BaseModel):
@@ -104,6 +107,8 @@ class RecommendationRead(BaseModel):
     candidate: PersonSummary
     endorser: PersonSummary
     request_note: str | None
+    # Whether the candidate attached a CV Builder CV to their request (#170).
+    has_builder_cv: bool
     recommendation: str | None
     # Only ever filled for the person who declined.
     decline_reason: str | None

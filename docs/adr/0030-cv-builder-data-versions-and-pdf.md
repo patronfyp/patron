@@ -106,7 +106,9 @@ What decides the design:
     a 404. The PDF is `Cache-Control: private, no-store`. A recommendation
     request can name one of the candidate's CVs; the endorser then reads its
     PDF only while the request waits (ADR 0028 decision 7), and an uploaded PDF
-    still works when none is named.
+    still works when none is named. The endorser reads the CV as it is when
+    they open it, not as it was when asked, and if the candidate deletes that
+    CV the request falls back to the uploaded one (#170).
 11. **Limits** (ADR 0021): 5 CVs per user, 120 saves a minute per user (the
     editor saves after a pause, so it stays far below that), and 20 PDFs an
     hour per user.
