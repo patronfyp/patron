@@ -1,0 +1,55 @@
+/* --patron-* variables from config/theme.js. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.empty {
+  margin: 0;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-tertiary);
+}
+
+.entry {
+  position: relative;
+  margin: 0;
+  padding: 12px 14px 0;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  min-width: 0;
+}
+
+.entry .legend {
+  /* antd's form styles make a legend a full-width underlined block; the
+     extra class outranks `.ant-form legend`. */
+  width: auto;
+  margin: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  font: var(--patron-type-body-s-semibold);
+  letter-spacing: var(--patron-type-body-s-semibold-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.mark {
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-accent-text);
+}
+
+.remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.add {
+  align-self: flex-start;
+}

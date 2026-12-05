@@ -1,0 +1,20 @@
+/* --patron-* variables from config/theme.js. */
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+.month {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.year {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.icon {
+  color: var(--patron-text-tertiary);
+}

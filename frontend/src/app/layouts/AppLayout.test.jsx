@@ -138,6 +138,7 @@ describe('Sidebar', () => {
       'Jobs',
       'Connections',
       'Recommendations',
+      'CV Builder',
       'Profile',
     ])
     expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
@@ -148,6 +149,7 @@ describe('Sidebar', () => {
       'href',
       '/profile/u-1',
     )
+    expect(within(nav).getByRole('link', { name: 'CV Builder' })).toHaveAttribute('href', '/cvs')
   })
 
   it('marks Profile current on the profile page', () => {

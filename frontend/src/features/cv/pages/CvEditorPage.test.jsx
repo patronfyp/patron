@@ -1,0 +1,218 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { App as AntApp } from 'antd'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
+
+import { savedCv } from '../test/cvData'
+
+import CvEditorPage from './CvEditorPage'
+
+const URL = '/api/v1/cvs/cv-1'
+
+function httpError(config, status, data) {
+  const error = new Error(`status ${status}`)
+  error.response = { status, data, config }
+  return error
+}
+
+/** A fake API holding one CV; `onPut` decides each save's answer. */
+function setup({ cv = savedCv(), onPut } = {}) {
+  const writes = []
+  fakeNetwork((config) => {
+    if (config.method === 'get' && config.url === URL) {
+      if (!cv) throw httpError(config, 404, { detail: 'CV not found', code: 'not_found' })
+      return ok(config, cv)
+    }
+    const body = config.data ? JSON.parse(config.data) : {}
+    writes.push({ method: config.method, url: config.url, body })
+    if (config.method === 'put') {
+      if (onPut) return onPut(config, body, writes.length)
+      return ok(config, { ...cv, version: body.version + 1, data: body.data })
+    }
+    if (config.method === 'patch') return ok(config, { ...cv, ...body })
+    return ok(config, {})
+  })
+  return writes
+}
+
+function renderEditor() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AntApp>
+        <MemoryRouter initialEntries={['/cvs/cv-1']}>
+          <Routes>
+            <Route path="/cvs" element={<p>My CVs list</p>} />
+            <Route path="/cvs/:cvId" element={<CvEditorPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AntApp>
+    </QueryClientProvider>,
+  )
+}
+
+afterEach(() => restoreNetwork())
+
+describe('CvEditorPage', () => {
+  it('shows the saved CV in the form, with its verified mark', async () => {
+    setup()
+    renderEditor()
+
+    expect(await screen.findByRole('heading', { name: 'Backend CV' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Full name')).toHaveValue('Ali Khan')
+    expect(screen.getByLabelText('A few lines about you')).toHaveValue('I build APIs.')
+    expect(screen.getByLabelText('Degree')).toHaveValue('BSc Computer Science')
+    expect(screen.getByText('Verified · lums.edu.pk')).toBeInTheDocument()
+    expect(screen.getByText('Python')).toBeInTheDocument()
+  })
+
+  it('saves the whole content with the version it started from', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.clear(summary)
+    await userEvent.type(summary, '  Builds payment APIs.  ')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    const { method, url, body } = writes[0]
+    expect(method).toBe('put')
+    expect(url).toBe(URL)
+    expect(body.version).toBe(1)
+    expect(body.data.summary).toBe('Builds payment APIs.')
+    expect(body.data.basics.full_name).toBe('Ali Khan')
+    // What the form doesn't edit goes back as it was.
+    expect(body.data.layout.order[0]).toBe('summary')
+    expect(body.data.recommendations).toEqual([])
+    expect(await screen.findByText('CV saved.')).toBeInTheDocument()
+  })
+
+  it('uses the returned version for the next save', async () => {
+    const writes = setup()
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes.map((write) => write.body.version)).toEqual([1, 2])
+  })
+
+  it('adds an experience entry with dates and points, and drops blank points', async () => {
+    const writes = setup()
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a role' }))
+    const role = screen.getByRole('group', { name: 'Role 1' })
+    await userEvent.type(within(role).getByLabelText('Job title'), 'Software Engineer')
+    await userEvent.type(within(role).getByLabelText('Company'), 'Garner')
+    await userEvent.click(within(role).getByRole('checkbox', { name: 'I’m still here' }))
+    await userEvent.click(within(role).getByRole('button', { name: 'Add a point' }))
+    await userEvent.type(within(role).getByLabelText('Points 1'), 'Built the payments API')
+    await userEvent.click(within(role).getByRole('button', { name: 'Add a point' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.data.experience).toEqual([
+      {
+        title: 'Software Engineer',
+        organisation: 'Garner',
+        location: '',
+        start: null,
+        end: null,
+        current: true,
+        bullets: ['Built the payments API'],
+      },
+    ])
+  })
+
+  it('offers both copies on a conflict, and keeps mine on the saved version', async () => {
+    const theirs = savedCv({
+      version: 3,
+      data: { ...savedCv().data, summary: 'From the other tab' },
+    })
+    const writes = setup({
+      onPut: (config, body, call) =>
+        call === 1
+          ? Promise.reject(
+              httpError(config, 409, {
+                detail: 'This CV was changed somewhere else.',
+                code: 'cv_version_conflict',
+                current: theirs,
+              }),
+            )
+          : ok(config, { ...theirs, version: body.version + 1, data: body.data }),
+    })
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('This CV was changed somewhere else')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep mine' }))
+
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes[1].body.version).toBe(3)
+    expect(writes[1].body.data.summary).toBe('I build APIs.')
+  })
+
+  it('loads the saved copy when asked', async () => {
+    const theirs = savedCv({
+      version: 3,
+      data: { ...savedCv().data, summary: 'From the other tab' },
+    })
+    setup({
+      onPut: (config) =>
+        Promise.reject(
+          httpError(config, 409, { code: 'cv_version_conflict', detail: 'x', current: theirs }),
+        ),
+    })
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Use the saved copy' }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('A few lines about you')).toHaveValue('From the other tab'),
+    )
+  })
+
+  it('shows a field error the server returns', async () => {
+    setup({
+      onPut: (config) =>
+        Promise.reject(
+          httpError(config, 422, {
+            detail: [{ loc: ['body', 'data', 'summary'], msg: 'Too long for a summary' }],
+          }),
+        ),
+    })
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+
+    expect(await screen.findAllByText('Too long for a summary')).not.toHaveLength(0)
+  })
+
+  it('changes the template without touching the content', async () => {
+    const writes = setup()
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Template' }))
+    await userEvent.click(await screen.findByTitle('Modern'))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({ method: 'patch', url: URL, body: { template: 'modern' } })
+  })
+
+  it('says so when the CV is not there', async () => {
+    setup({ cv: null })
+    renderEditor()
+
+    expect(await screen.findByText('Couldn’t find that CV.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to my CVs' })).toHaveAttribute('href', '/cvs')
+  })
+})

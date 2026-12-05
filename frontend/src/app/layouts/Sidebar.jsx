@@ -5,6 +5,7 @@ import patronMark from '@/assets/brand/patron-mark.svg'
 import awardIcon from '@/assets/icons/award-20.svg'
 import briefcaseIcon from '@/assets/icons/briefcase.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
+import fileIcon from '@/assets/icons/file-18.svg'
 import homeIcon from '@/assets/icons/home-16.svg'
 import searchIcon from '@/assets/icons/search-15.svg'
 import userIcon from '@/assets/icons/user-16.svg'
@@ -28,8 +29,8 @@ const ROLE_LABELS = {
 }
 
 /**
- * Only pages that exist. Figma's Applications, Referrals, Alumni, CV
- * Builder and AI Assistant join as they are built - never as dead links.
+ * Only pages that exist. Figma's Applications, Referrals, Alumni and AI
+ * Assistant join as they are built - never as dead links.
  *
  * @param {string | undefined} userId
  * @param {boolean} inCompany - company members also get their company's jobs
@@ -41,6 +42,7 @@ function navItems(userId, inCompany) {
     ...(inCompany ? [{ to: '/company/jobs', label: 'Company jobs', icon: briefcaseIcon }] : []),
     { to: '/connections', label: 'Connections', icon: usersIcon, badge: 'requests' },
     { to: '/recommendations', label: 'Recommendations', icon: awardIcon, badge: 'recommendations' },
+    { to: '/cvs', label: 'CV Builder', icon: fileIcon },
     { to: `/profile/${userId}`, label: 'Profile', icon: userIcon },
   ]
 }

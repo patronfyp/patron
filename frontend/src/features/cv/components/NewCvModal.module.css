@@ -1,0 +1,97 @@
+/* The template gallery. No Figma frame for the CV Builder: card patterns and
+   tokens from the rest of the app. --patron-* variables from config/theme.js. */
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+/* antd's Radio.Button, reshaped into a card. */
+.template {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: auto;
+  padding: 10px;
+  border-radius: var(--patron-radius-card) !important;
+  border-inline-start-width: 1px !important;
+  line-height: normal;
+  text-align: left;
+}
+
+.template::before {
+  display: none !important;
+}
+
+.template :global(.ant-radio-button-label) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.templateName {
+  font: var(--patron-type-body-s-semibold);
+  letter-spacing: var(--patron-type-body-s-semibold-tracking);
+  color: var(--patron-text-primary);
+}
+
+.templateText {
+  font: var(--patron-type-caption);
+  letter-spacing: var(--patron-type-caption-tracking);
+  color: var(--patron-text-tertiary);
+  white-space: normal;
+}
+
+.sketch {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 96px;
+  padding: 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-sm);
+  background: var(--patron-bg-surface);
+}
+
+.sketchName {
+  width: 55%;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--patron-text-primary);
+}
+
+.sketchHeading {
+  width: 35%;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--patron-text-secondary);
+}
+
+.sketchLine {
+  width: 85%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--patron-border-default);
+}
+
+.classic {
+  align-items: center;
+}
+
+.modern .sketchName,
+.modern .sketchHeading {
+  background: var(--patron-accent-primary);
+}
+
+.compact {
+  gap: 3px;
+}
+
+.compact .sketchName {
+  width: 45%;
+  height: 6px;
+}
