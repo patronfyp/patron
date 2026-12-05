@@ -64,8 +64,8 @@ class Basics(_Strict):
 class Entry(_Strict):
     """A job, a degree, a project or a certificate: `title` at `organisation`."""
 
-    title: Short = ""
-    organisation: Short = ""
+    title: _text(150) = ""
+    organisation: _text(200) = ""
     location: _text(100) = ""
     start: Month | None = None
     end: Month | None = None
@@ -121,6 +121,8 @@ class CvData(_Strict):
 class CvCreate(_Strict):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
     template: CvTemplate = CvTemplate.CLASSIC
+    # Start from the profile (name, contact, education, work, skills), or blank.
+    prefill: bool = True
 
 
 class CvSave(_Strict):
@@ -167,8 +169,25 @@ class CvSummary(BaseModel):
     updated_at: datetime
 
 
+class EntryMark(BaseModel):
+    """A verified mark on one entry, and what proves it: the domain of an email
+    the user confirmed, such as `lums.edu.pk`."""
+
+    domain: str
+
+
+class CvMarks(BaseModel):
+    """Worked out by the server on every read, never stored with the content
+    (ADR 0030, decision 6). One item per entry, in the same order; null for an
+    entry without a mark."""
+
+    education: list[EntryMark | None] = []
+    experience: list[EntryMark | None] = []
+
+
 class CvRead(CvSummary):
     data: CvData
+    marks: CvMarks = CvMarks()
     created_at: datetime
 
 

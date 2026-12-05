@@ -7,8 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
 from app.core.rate_limit import CV_SAVES_PER_USER, RateLimiter
+from app.modules.auth.models import User
+from app.modules.profiles import repository as profiles_repository
 
 from . import repository
+from .marks import prefilled, work_out_marks
 from .models import Cv
 from .schemas import (
     MAX_CVS_PER_USER,
@@ -32,6 +35,13 @@ async def _owned(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UUID) ->
     return cv
 
 
+async def _read(session: AsyncSession, user_id: uuid.UUID, cv: Cv) -> CvRead:
+    """The CV as the API returns it, with its verified marks worked out now."""
+    read = CvRead.model_validate(cv)
+    read.marks = await work_out_marks(session, user_id, read.data)
+    return read
+
+
 async def _make_room(session: AsyncSession, user_id: uuid.UUID) -> bool:
     """Check the user is under the cap, holding their row so it stays true.
     Returns whether this will be their first CV."""
@@ -50,24 +60,30 @@ async def list_cvs(session: AsyncSession, user_id: uuid.UUID) -> CvList:
 
 
 async def get_cv(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UUID) -> CvRead:
-    return CvRead.model_validate(await _owned(session, user_id, cv_id))
+    return await _read(session, user_id, await _owned(session, user_id, cv_id))
 
 
-async def create_cv(session: AsyncSession, user_id: uuid.UUID, payload: CvCreate) -> CvRead:
-    """A blank CV. The first one a user makes is their default."""
-    first = await _make_room(session, user_id)
+async def create_cv(session: AsyncSession, user: User, payload: CvCreate) -> CvRead:
+    """A new CV, started from the profile unless asked for a blank one. The
+    first one a user makes is their default."""
+    first = await _make_room(session, user.id)
+    if payload.prefill:
+        profile = await profiles_repository.get_by_user_id(session, user.id)
+        data = prefilled(user, profile)
+    else:
+        data = CvData()
     cv = await repository.create(
         session,
         Cv(
-            user_id=user_id,
+            user_id=user.id,
             name=payload.name,
             template=payload.template,
-            data=CvData().model_dump(mode="json"),
+            data=data.model_dump(mode="json"),
             is_default=first,
         ),
     )
     await session.commit()
-    return CvRead.model_validate(cv)
+    return await _read(session, user.id, cv)
 
 
 async def duplicate_cv(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UUID) -> CvRead:
@@ -84,7 +100,7 @@ async def duplicate_cv(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UU
         ),
     )
     await session.commit()
-    return CvRead.model_validate(cv)
+    return await _read(session, user_id, cv)
 
 
 async def save_cv(
@@ -106,13 +122,13 @@ async def save_cv(
     )
     if not saved:
         # Not the user's, or gone: 404. Otherwise the version is stale.
-        current = CvRead.model_validate(await _owned(session, user_id, cv_id))
+        current = await _read(session, user_id, await _owned(session, user_id, cv_id))
         error = ConflictError("This CV was changed somewhere else. Choose which copy to keep.")
         error.code = "cv_version_conflict"
         error.extra = {"current": current.model_dump(mode="json")}
         raise error
     await session.commit()
-    return CvRead.model_validate(await _owned(session, user_id, cv_id))
+    return await _read(session, user_id, await _owned(session, user_id, cv_id))
 
 
 async def update_cv(
@@ -130,7 +146,7 @@ async def update_cv(
         cv.is_default = True
     await session.commit()
     await session.refresh(cv)
-    return CvRead.model_validate(cv)
+    return await _read(session, user_id, cv)
 
 
 async def delete_cv(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UUID) -> None:
