@@ -25,6 +25,7 @@ MAX_DATA_BYTES = 100_000
 MAX_ENTRIES = 20
 MAX_BULLETS = 12
 MAX_RECOMMENDATIONS = 5
+MAX_PDF_PAGES = 3
 
 
 def _text(max_length: int) -> type[str]:
