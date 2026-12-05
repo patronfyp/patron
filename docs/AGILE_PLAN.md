@@ -77,12 +77,12 @@ split it.
 | 4 | 21 – 23 Nov | Connection system + type tagging + people search |
 | 5 + 6 | 24 Nov – 6 Dec | Job posting + job discovery ✅ **done** *(merged — see below)* |
 | 7 | 7 – 20 Dec | ⭐ AI + Recommendation Engine |
-| 8 | 21 Dec – 3 Jan | **Light** — buffer, mid-evaluation, docs catch-up |
+| 8 | 21 Dec – 3 Jan | CV Builder (moved up from Sprint 13), mid-evaluation, docs catch-up |
 | 9 | 4 – 17 Jan | ⭐ Employee Referral Engine |
 | 10 | 18 – 31 Jan | ⭐ Alumni Network & directory |
 | 11 | 1 – 14 Feb | ⭐ Alumni Referral + Double-Verified flag |
 | 12 | 15 – 28 Feb | Company / Recruiter dashboard |
-| 13 | 1 – 14 Mar | CV Builder |
+| 13 | 1 – 14 Mar | CV Builder polish + buffer *(the builder itself moved to Sprint 8)* |
 | 14 | 15 – 28 Mar | Notifications completion + integration hardening |
 | 15 | 29 Mar – 11 Apr | Testing, accessibility, bug fixing |
 | 16 | 12 – 25 Apr | UX polish + deployment + buffer |
@@ -400,19 +400,35 @@ above actually needs this sprint:
 | 10.7 | Sprint 13 (with CV Builder) |
 | 10.8 | Sprint 8, if time allows |
 
-### Sprint 8 — Buffer & mid-evaluation · 21 Dec – 3 Jan
+### Sprint 8 — CV Builder + mid-evaluation · 21 Dec – 3 Jan
 
-**Deliberately light.** University finals and holidays fall around here.
+**Goal:** a candidate builds a CV from a template, keeps up to five versions,
+downloads a PDF, and can show verified marks and recommendations on it.
 
-| Item |
-|---|
-| Fix everything that slipped from Sprints 1–7 |
-| Mid-year evaluation demo prep and dry run |
-| Documentation catch-up — SRS, ADRs, sprint reports |
-| No new features |
+The CV Builder moved here from Sprint 13 (decision by Rafay, 4 Dec): the AI and
+Recommendation work already depends on a real CV, and the match score and the
+recommendation review (5A.4) are better with one. University finals and
+holidays still fall in this sprint, so the order inside it is by MoSCoW.
 
-Every project of this length needs slack. Planning a sprint at zero capacity is
-how a plan becomes a work of fiction.
+| Item | Spec | Priority |
+|---|---|---|
+| ADR 0030, CV data model, PDF approach (#165) | 2 | must |
+| CV table, versions, auto-save and conflict check (#166) | 2.3, 2.6, 2.8 | must |
+| Templates, editor and live preview (#172) | 2.1-2.4 | must |
+| Auto-save, conflict, versions list, undo (#173) | 2.6, 2.8 | must |
+| PDF export (#169) | 2.7 | must |
+| Prefill from the profile, verified marks (#167) | 2.5, 2.11 | must |
+| Recommendations on the CV (#168) | 5 | should |
+| Builder CV when asking for a recommendation (#170) | 5A.4 | should |
+| AI improve and tailor (#171) | 10.1, 10.6 | should |
+| Skills autocomplete, verified marks, recommendations block (#174) | 2.10, 2.11 | should |
+| PDF download, CV picker, AI buttons (#175) | 2.7 | should |
+| Skills list and real universities and companies (#176) | — | should |
+| AI feedback on the CV (#149) | 10.1, 10.6 | could |
+| Mid-year evaluation demo prep, documentation catch-up | — | must |
+
+Anything not done moves to Sprint 13, which is kept for CV polish and buffer.
+Sprint 7 leftovers (#158) are fixed first.
 
 ### Sprint 9 — ⭐ Employee Referral Engine · 4–17 Jan
 
@@ -676,7 +692,7 @@ start branching off unmerged branches.
 
 | Risk | Likelihood | Impact | What we do |
 |---|---|---|---|
-| Exams and other courses eat sprint capacity | high | high | Sprint 8 is deliberately light; buffer in Sprint 16; scope by MoSCoW |
+| Exams and other courses eat sprint capacity | high | high | Sprint 8 carries the CV Builder by MoSCoW, with Sprint 13 as its overflow; buffer in Sprint 16; scope by MoSCoW |
 | **Schedule slip — Sprint 3 ran to 20 Nov (happened)** | — | high | Sprint 4 shortened to 21–23 Nov; Sprints 5 and 6 merged (24 Nov – 6 Dec) so Sprint 7 onwards keeps its dates; any job-discovery overflow goes to Sprint 8 |
 | Scope creep — more supervisor-requested modules | medium | high | Phase 2 list stays explicit; new asks go to the backlog, not the sprint |
 | A member falls behind or drops out | low | high | no single-person module knowledge; Rafay reviews everything; docs stay current |

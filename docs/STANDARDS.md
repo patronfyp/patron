@@ -1318,6 +1318,7 @@ version:
 | Every PR | 1 approval from another member |
 | Merge method | Squash and merge, always |
 | Commit format | Conventional Commits — `feat(jobs): ...` |
+| Commit and PR text | No AI tool name, no `Co-Authored-By` line for a tool, no "Generated with ..." footer. See [GIT_WORKFLOW.md §8](GIT_WORKFLOW.md#8-rules) rule 11 |
 
 ---
 
@@ -1382,6 +1383,7 @@ this is true:
 - [ ] No secrets, no `console.log`, no commented-out code, no `TODO` without an issue
 - [ ] Manually tested in the browser, including one failure case
 - [ ] PR description explains what, why and how
+- [ ] Commit messages and the PR description do not mention an AI tool (no co-author line, no footer)
 - [ ] Reviewed and approved by another team member
 
 ---

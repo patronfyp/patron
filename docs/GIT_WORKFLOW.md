@@ -302,6 +302,9 @@ That is the cheapest bug-catching habit in this whole document.
 Scope is the area touched: `auth`, `jobs`, `frontend`, `backend`, `referrals`.
 It is optional but helpful.
 
+The message describes the change and nothing else: no AI tool name, no
+`Co-Authored-By:` line for a tool (see [Rules](#8-rules), rule 11).
+
 Good:
 
 ```
@@ -400,6 +403,8 @@ Which module or issue this belongs to. e.g. "Module 1.2 - Email/Password Fallbac
 ## Notes
 Anything the reviewer should look at closely, or anything left unfinished.
 ```
+
+No "Generated with ..." footer and no AI tool name in the description (rule 11).
 
 A good description is not bureaucracy. It means the reviewer does not have to
 reverse-engineer 30 files, and it becomes part of the project's written record —
@@ -662,3 +667,12 @@ This is not undoable. Be sure.
 8. Never change the database schema by hand; write a migration.
 9. Merge with **Squash and merge**, always.
 10. Delete your feature branch after it merges.
+11. **No AI tool in commit messages or PR descriptions.** No tool name, no
+    `Co-Authored-By:` line for a tool, no "Generated with ..." footer. This is
+    a graded project: authorship in the history is the person who wrote,
+    understood and reviewed the change. Many tools add these lines on their
+    own, so read the message before you commit (`git log -1`) and the PR text
+    before you open it. Reviewers check this too, and the squash message at
+    merge. If a line slipped in, fix it before merging
+    (`git commit --amend` on your own unpushed commit, or edit the PR
+    description); never rewrite history on `develop` or `main`.
