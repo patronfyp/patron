@@ -47,6 +47,7 @@ from .schemas import (
     CompanyRecommendation,
     CompanyRecommendationPage,
     JobBrief,
+    ReceivedRecommendation,
     RecommendationDecline,
     RecommendationDraft,
     RecommendationListParams,
@@ -622,3 +623,37 @@ async def list_for_job(
         if e.candidate_id in people and e.endorser_id in people
     ]
     return CompanyRecommendationPage(items=items, total=total)
+
+
+async def submitted_about(
+    session: AsyncSession, candidate_id: uuid.UUID, ids: list[uuid.UUID]
+) -> list[ReceivedRecommendation]:
+    """The recommendations a candidate chose to show on their CV, in the order
+    they chose. Only submitted ones about this candidate are ever returned, so a
+    withdrawn one, or anyone else's, drops out without the CV being edited
+    (ADR 0030, decision 7). Three queries at most: the rows, the people, and
+    how each pair knows each other."""
+    rows = {
+        e.id: e
+        for e in await repository.list_submitted_about(session, candidate_id, ids, type=_TYPE)
+    }
+    if not rows:
+        return []
+    people = await connections.people(
+        session, {e.endorser_id for e in rows.values()} | {candidate_id}
+    )
+    types = await connections.pair_types(
+        session, [(e.endorser_id, candidate_id) for e in rows.values()]
+    )
+    return [
+        ReceivedRecommendation(
+            id=e.id,
+            recommender=people[e.endorser_id],
+            relationship=types[(e.endorser_id, candidate_id)],
+            recommendation=e.recommendation or "",
+            submitted_at=e.responded_at or e.created_at,
+        )
+        for e in (rows[i] for i in dict.fromkeys(ids) if i in rows)
+        # A deactivated recommender drops out, as in the other lists.
+        if e.endorser_id in people
+    ]

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
 from app.core.rate_limit import CV_SAVES_PER_USER, RateLimiter
 from app.modules.auth.models import User
+from app.modules.endorsements import service as endorsements
 from app.modules.profiles import repository as profiles_repository
 
 from . import repository
@@ -39,6 +40,9 @@ async def _read(session: AsyncSession, user_id: uuid.UUID, cv: Cv) -> CvRead:
     """The CV as the API returns it, with its verified marks worked out now."""
     read = CvRead.model_validate(cv)
     read.marks = await work_out_marks(session, user_id, read.data)
+    read.recommendations = await endorsements.submitted_about(
+        session, user_id, read.data.recommendations
+    )
     return read
 
 

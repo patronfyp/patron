@@ -16,12 +16,15 @@ from pydantic import (
     model_validator,
 )
 
+from app.modules.endorsements.schemas import ReceivedRecommendation
+
 from .models import CvTemplate
 
 MAX_CVS_PER_USER = 5
 MAX_DATA_BYTES = 100_000
 MAX_ENTRIES = 20
 MAX_BULLETS = 12
+MAX_RECOMMENDATIONS = 5
 
 
 def _text(max_length: int) -> type[str]:
@@ -45,6 +48,7 @@ class Section(StrEnum):
     CERTIFICATIONS = "certifications"
     LANGUAGES = "languages"
     CUSTOM = "custom"
+    RECOMMENDATIONS = "recommendations"
 
 
 class _Strict(BaseModel):
@@ -109,7 +113,18 @@ class CvData(_Strict):
     certifications: Entries = []
     languages: Annotated[list[Language], Field(max_length=10)] = []
     custom: Annotated[list[CustomSection], Field(max_length=5)] = []
+    # Recommendations the candidate chose to show, by id. Never their text: the
+    # server loads the text on every read, so a withdrawn one disappears
+    # (ADR 0030, decision 7).
+    recommendations: Annotated[list[uuid.UUID], Field(max_length=MAX_RECOMMENDATIONS)] = []
     layout: Layout = Layout()
+
+    @field_validator("recommendations")
+    @classmethod
+    def _each_recommendation_once(cls, value: list[uuid.UUID]) -> list[uuid.UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("A recommendation can appear only once")
+        return value
 
     @model_validator(mode="after")
     def _small_enough(self) -> Self:
@@ -188,6 +203,8 @@ class CvMarks(BaseModel):
 class CvRead(CvSummary):
     data: CvData
     marks: CvMarks = CvMarks()
+    # The chosen recommendations that are still submitted, in the chosen order.
+    recommendations: list[ReceivedRecommendation] = []
     created_at: datetime
 
 
