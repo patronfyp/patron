@@ -24,6 +24,8 @@ class AiTaskKind(StrEnum):
     JOB_DESCRIPTION = "job_description"
     MATCH_EXPLANATION = "match_explanation"
     RECOMMENDATION_DRAFT = "recommendation_draft"
+    CV_IMPROVE = "cv_improve"
+    CV_TAILOR = "cv_tailor"
 
 
 class AiResult(Base):

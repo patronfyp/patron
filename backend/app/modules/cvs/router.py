@@ -6,10 +6,21 @@ import uuid
 from fastapi import APIRouter, status
 from fastapi.responses import Response
 
-from app.api.deps import CurrentUser, LimiterDep, SessionDep
+from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
 
 from . import service
-from .schemas import CvCreate, CvList, CvRead, CvSave, CvUpdate
+from .schemas import (
+    BulletRewrite,
+    CvCreate,
+    CvList,
+    CvRead,
+    CvSave,
+    CvTailoring,
+    CvUpdate,
+    ImproveRequest,
+    SummaryRewrite,
+    TailorRequest,
+)
 
 router = APIRouter(prefix="/cvs", tags=["cvs"])
 
@@ -111,6 +122,50 @@ async def download_cv_pdf(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+_AI = {
+    **_UNAUTHORIZED,
+    **_NOT_YOURS,
+    429: {"description": "Over the AI limit (30 an hour)"},
+    503: {"description": "AI is unavailable right now (`ai_unavailable`)"},
+}
+
+
+@router.post(
+    "/{cv_id}/ai/improve",
+    response_model=SummaryRewrite | BulletRewrite,
+    summary="Rewrite the summary or a bullet with AI",
+    responses=_AI,
+)
+async def improve_text(
+    cv_id: uuid.UUID,
+    payload: ImproveRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> SummaryRewrite | BulletRewrite:
+    """Nothing is saved: the editor shows the rewrite and the user decides."""
+    return await service.improve_text(session, llm, limiter, current_user.id, cv_id, payload)
+
+
+@router.post(
+    "/{cv_id}/ai/tailor",
+    response_model=CvTailoring,
+    summary="Suggest changes to fit a job",
+    responses={**_AI, 404: {"description": "No such CV, or no such open job"}},
+)
+async def tailor_cv(
+    cv_id: uuid.UUID,
+    payload: TailorRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> CvTailoring:
+    """The match score for this CV and job, and the AI's suggestions."""
+    return await service.tailor_cv(session, llm, limiter, current_user, cv_id, payload)
 
 
 @router.delete(
