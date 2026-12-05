@@ -109,3 +109,13 @@
   color: var(--patron-text-tertiary);
   border: 1px solid var(--patron-border-default);
 }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
