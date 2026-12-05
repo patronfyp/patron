@@ -57,6 +57,9 @@ RECOMMENDATIONS_OFFERED_PER_USER = Limit("rec-offer-user", 20, timedelta(days=1)
 # Calls that reach the AI model (cached answers don't count): enough for real
 # use, keeps one account from spending the whole Groq quota (ADR 0027).
 AI_PER_USER = Limit("ai-user", 30, timedelta(hours=1))
+# Saves from the CV editor. It saves after a pause in typing, so this is far
+# above real use and only stops a script (ADR 0030).
+CV_SAVES_PER_USER = Limit("cv-save-user", 120, timedelta(minutes=1))
 
 
 def client_ip(request: Request) -> str:

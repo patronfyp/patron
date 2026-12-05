@@ -24,6 +24,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.companies.router import router as companies_router
 from app.modules.connections.router import people_router
 from app.modules.connections.router import router as connections_router
+from app.modules.cvs.router import router as cvs_router
 from app.modules.endorsements.router import router as recommendations_router
 from app.modules.jobs.router import board_router as jobs_board_router
 from app.modules.jobs.router import router as jobs_router
@@ -69,7 +70,7 @@ async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
     """Every AppError becomes `{detail, code}` with its status - STANDARDS.md §3.7."""
     return JSONResponse(
         status_code=exc.status_code,
-        content={"detail": exc.detail, "code": exc.code},
+        content={"detail": exc.detail, "code": exc.code, **exc.extra},
         headers=exc.headers or None,
     )
 
@@ -85,6 +86,7 @@ app.include_router(connections_router, prefix=settings.api_v1_prefix)
 app.include_router(people_router, prefix=settings.api_v1_prefix)
 app.include_router(ai_router, prefix=settings.api_v1_prefix)
 app.include_router(recommendations_router, prefix=settings.api_v1_prefix)
+app.include_router(cvs_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/health", tags=["system"])
