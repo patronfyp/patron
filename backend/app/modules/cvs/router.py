@@ -86,6 +86,33 @@ async def duplicate_cv(cv_id: uuid.UUID, current_user: CurrentUser, session: Ses
     return await service.duplicate_cv(session, current_user.id, cv_id)
 
 
+@router.get(
+    "/{cv_id}/pdf",
+    summary="Download a CV as a PDF",
+    response_class=Response,
+    responses={
+        **_UNAUTHORIZED,
+        **_NOT_YOURS,
+        200: {"content": {"application/pdf": {}}, "description": "The PDF"},
+        422: {"description": "Longer than 3 pages"},
+        429: {"description": "Over 20 PDFs this hour"},
+    },
+)
+async def download_cv_pdf(
+    cv_id: uuid.UUID, current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
+) -> Response:
+    file_name, pdf = await service.cv_pdf(session, limiter, current_user.id, cv_id)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{file_name}"',
+            # Personal data: never kept by a browser or proxy cache.
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @router.delete(
     "/{cv_id}",
     status_code=status.HTTP_204_NO_CONTENT,

@@ -1,12 +1,21 @@
 """Rules for CVs (Module 2, ADR 0030): up to 5 per user, one default, owner
 only, and saves that name the version they started from. STANDARDS.md §2.3."""
 
+import logging
+import re
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
-from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
-from app.core.rate_limit import CV_SAVES_PER_USER, RateLimiter
+from app.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    ServiceUnavailableError,
+    UnprocessableError,
+)
+from app.core.pdf import PdfRenderError, page_count, render_pdf
+from app.core.rate_limit import CV_PDFS_PER_USER, CV_SAVES_PER_USER, RateLimiter
 from app.modules.auth.models import User
 from app.modules.endorsements import service as endorsements
 from app.modules.profiles import repository as profiles_repository
@@ -14,8 +23,10 @@ from app.modules.profiles import repository as profiles_repository
 from . import repository
 from .marks import prefilled, work_out_marks
 from .models import Cv
+from .pdf import cv_html
 from .schemas import (
     MAX_CVS_PER_USER,
+    MAX_PDF_PAGES,
     CvCreate,
     CvData,
     CvList,
@@ -26,6 +37,8 @@ from .schemas import (
 )
 
 _NOT_FOUND = "CV not found"
+
+logger = logging.getLogger(__name__)
 
 
 async def _owned(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UUID) -> Cv:
@@ -164,3 +177,28 @@ async def delete_cv(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UUID)
         if heir is not None:
             heir.is_default = True
     await session.commit()
+
+
+def _file_name(name: str) -> str:
+    """A safe file name from the CV's name: letters, digits and dashes."""
+    return (re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-")[:60] or "cv") + ".pdf"
+
+
+async def cv_pdf(
+    session: AsyncSession, limiter: RateLimiter, user_id: uuid.UUID, cv_id: uuid.UUID
+) -> tuple[str, bytes]:
+    """The CV as a PDF, with its marks and recommendations as of now, and a
+    file name for it. Rendered on a worker thread so the server keeps
+    answering other requests meanwhile."""
+    await limiter.hit(CV_PDFS_PER_USER, str(user_id))
+    cv = await get_cv(session, user_id, cv_id)
+    try:
+        pdf = await run_in_threadpool(render_pdf, cv_html(cv))
+    except PdfRenderError:
+        logger.exception("CV PDF failed to render", extra={"cv_id": str(cv_id)})
+        raise ServiceUnavailableError("We couldn't make the PDF just now. Try again.") from None
+    if await run_in_threadpool(page_count, pdf) > MAX_PDF_PAGES:
+        raise UnprocessableError(
+            f"This CV runs past {MAX_PDF_PAGES} pages. Shorten it, or try the Compact template."
+        )
+    return _file_name(cv.name), pdf

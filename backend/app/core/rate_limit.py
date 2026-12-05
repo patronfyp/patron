@@ -60,6 +60,8 @@ AI_PER_USER = Limit("ai-user", 30, timedelta(hours=1))
 # Saves from the CV editor. It saves after a pause in typing, so this is far
 # above real use and only stops a script (ADR 0030).
 CV_SAVES_PER_USER = Limit("cv-save-user", 120, timedelta(minutes=1))
+# PDFs are rendered on the server, which costs CPU (ADR 0030).
+CV_PDFS_PER_USER = Limit("cv-pdf-user", 20, timedelta(hours=1))
 
 
 def client_ip(request: Request) -> str:
