@@ -20,6 +20,7 @@ const SEARCH_DELAY_MS = 300
 function JobPicker({ onPick }) {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text), SEARCH_DELAY_MS)
@@ -28,6 +29,28 @@ function JobPicker({ onPick }) {
 
   const { data, isPending, isError } = useJobSearch({ q: query || undefined })
   const items = data?.pages?.[0]?.items ?? []
+
+  // The highlight belongs to one list of results: a new search starts at
+  // the top, and it never points past the end of a shorter list.
+  const [highlightFor, setHighlightFor] = useState(items)
+  if (highlightFor !== items) {
+    setHighlightFor(items)
+    setActive(0)
+  }
+
+  const onKeyDown = (event) => {
+    if (items.length === 0) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActive((index) => (index + 1) % items.length)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActive((index) => (index - 1 + items.length) % items.length)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      onPick(items[active])
+    }
+  }
 
   let body = null
   if (isPending) {
@@ -43,9 +66,14 @@ function JobPicker({ onPick }) {
   } else {
     body = (
       <ul className={styles.list} role="listbox" aria-label="Open jobs">
-        {items.map((job) => (
-          <li key={job.id}>
-            <button type="button" className={styles.row} onClick={() => onPick(job)}>
+        {items.map((job, index) => (
+          <li key={job.id} role="option" aria-selected={index === active}>
+            <button
+              type="button"
+              className={index === active ? `${styles.row} ${styles.active}` : styles.row}
+              onMouseEnter={() => setActive(index)}
+              onClick={() => onPick(job)}
+            >
               <span className={styles.text}>
                 <span className={styles.name}>{job.title}</span>
                 <span className={styles.subline}>
@@ -69,6 +97,7 @@ function JobPicker({ onPick }) {
         aria-label="Search open jobs"
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
         allowClear
       />
       <div className={styles.results}>{body}</div>

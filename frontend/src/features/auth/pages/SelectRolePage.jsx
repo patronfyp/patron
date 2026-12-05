@@ -7,6 +7,8 @@ import RoleCards from '../components/RoleCards'
 import { useSetRole } from '../hooks/useAuth'
 import { forgetPickedRole, getRememberedRole } from '../lib/roleMemory'
 
+import styles from './SelectRolePage.module.css'
+
 const { Title, Paragraph } = Typography
 
 // A LinkedIn sign-up has no role yet; it picks one here before the app.
@@ -28,12 +30,12 @@ function SelectRolePage() {
   }
 
   return (
-    <Flex vertical align="center" justify="center" style={{ minHeight: '100%', padding: 24 }}>
-      <Card style={{ width: '100%', maxWidth: 440 }}>
-        <Title level={3} style={{ marginTop: 0, marginBottom: 4 }}>
+    <Flex vertical align="center" justify="center" className={styles.page}>
+      <Card className={styles.card}>
+        <Title level={3} className={styles.title}>
           One more thing
         </Title>
-        <Paragraph type="secondary" style={{ marginBottom: 22 }}>
+        <Paragraph type="secondary" className={styles.subtitle}>
           How will you be using Patron? You can add more roles later.
         </Paragraph>
 
@@ -43,7 +45,7 @@ function SelectRolePage() {
           type="primary"
           block
           size="large"
-          style={{ marginTop: 22 }}
+          className={styles.continue}
           disabled={!role}
           loading={isPending}
           onClick={handleContinue}

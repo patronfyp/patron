@@ -96,12 +96,12 @@ function fieldErrorsFrom(error) {
  * @param {import('antd').FormInstance} props.form
  */
 function WriteWithAiButton({ form }) {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const { data: aiAvailable, isPending: isStatusPending } = useAiStatus()
   const draft = useDraftJobDescription()
   const title = Form.useWatch('title', form)
 
-  const write = () => {
+  const run = () => {
     const values = form.getFieldsValue(['title', 'level', 'job_type', 'work_mode', 'skills'])
     draft.mutate(
       { ...values, title: values.title.trim() },
@@ -114,6 +114,20 @@ function WriteWithAiButton({ form }) {
           message.error(getApiErrorMessage(error, 'AI is unavailable right now.')),
       },
     )
+  }
+
+  const write = () => {
+    const { description, requirements } = form.getFieldsValue(['description', 'requirements'])
+    if (description?.trim() || requirements?.trim()) {
+      modal.confirm({
+        title: 'Replace what you’ve written?',
+        content: 'The AI draft replaces the description and requirements below.',
+        okText: 'Replace',
+        onOk: run,
+      })
+      return
+    }
+    run()
   }
 
   const disabled = isStatusPending || !aiAvailable || !title?.trim()

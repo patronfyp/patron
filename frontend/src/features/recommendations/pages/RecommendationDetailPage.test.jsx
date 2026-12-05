@@ -335,6 +335,28 @@ describe('RecommendationDetailPage', () => {
 
       expect(screen.queryByRole('button', { name: 'Draft with AI' })).not.toBeInTheDocument()
     })
+
+    it('asks before replacing text the endorser already typed', async () => {
+      const user = userEvent.setup()
+      setup({ aiDraft: DRAFT })
+      renderPage()
+
+      await screen.findByRole('button', { name: 'Draft with AI' })
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Draft with AI' })).toBeEnabled(),
+      )
+      await user.type(screen.getByRole('textbox'), 'My own draft so far.')
+      await user.click(screen.getByRole('button', { name: 'Draft with AI' }))
+
+      expect((await screen.findAllByText('Replace what you’ve written?')).length).toBeGreaterThan(
+        0,
+      )
+      expect(screen.getByDisplayValue('My own draft so far.')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Replace' }))
+
+      expect(await screen.findByDisplayValue(DRAFT.recommendation)).toBeInTheDocument()
+    })
   })
 
   it('offers a way back when the recommendation does not exist', async () => {

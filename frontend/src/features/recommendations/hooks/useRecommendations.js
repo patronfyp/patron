@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   acceptRecommendation,
@@ -12,9 +12,13 @@ import {
   withdrawRecommendation,
 } from '../api/recommendations.api'
 
+// Matches the backend's default page size (recommendations.api.js).
+const PAGE_SIZE = 20
+
 export const recommendationKeys = {
   all: ['recommendations'],
   list: (params) => ['recommendations', 'list', params],
+  infinite: (side) => ['recommendations', 'infinite', side],
   detail: (id) => ['recommendations', 'detail', id],
 }
 
@@ -28,6 +32,23 @@ export function useRecommendationsList(params) {
   return useQuery({
     queryKey: recommendationKeys.list(params),
     queryFn: () => listRecommendations(params),
+  })
+}
+
+/**
+ * My recommendations, a page at a time, for "Load more" past the first 20.
+ *
+ * @param {'candidate' | 'endorser'} side
+ */
+export function useRecommendationsInfinite(side) {
+  return useInfiniteQuery({
+    queryKey: recommendationKeys.infinite(side),
+    queryFn: ({ pageParam }) => listRecommendations({ side, limit: PAGE_SIZE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+      return loaded < lastPage.total ? loaded : undefined
+    },
   })
 }
 

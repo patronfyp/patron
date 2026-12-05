@@ -48,8 +48,10 @@ const recommendation = (id, overrides = {}) => ({
 function setup({ received = [], sent = [] } = {}) {
   fakeNetwork((config) => {
     if (config.url === '/api/v1/recommendations' && config.method === 'get') {
-      const items = config.params.as === 'endorser' ? received : sent
-      return ok(config, { items, total: items.length })
+      const all = config.params.as === 'endorser' ? received : sent
+      const offset = config.params.offset ?? 0
+      const limit = config.params.limit ?? all.length
+      return ok(config, { items: all.slice(offset, offset + limit), total: all.length })
     }
     return ok(config, {})
   })
@@ -121,5 +123,22 @@ describe('MyRecommendationsPage', () => {
     renderPage()
 
     expect(await screen.findByText('Awaiting consent')).toBeInTheDocument()
+  })
+
+  it('loads the next page past the first 20', async () => {
+    const user = userEvent.setup()
+    const all = Array.from({ length: 21 }, (_, index) =>
+      recommendation(`r-${index}`, { candidate: person(`u-${index}`, `Person ${index}`) }),
+    )
+    setup({ received: all })
+    renderPage()
+
+    expect(await screen.findByText('Person 0')).toBeInTheDocument()
+    expect(screen.queryByText('Person 20')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Load more' }))
+
+    expect(await screen.findByText('Person 20')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
   })
 })

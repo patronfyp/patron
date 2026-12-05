@@ -1,0 +1,22 @@
+.page {
+  min-height: 100%;
+  padding: 24px;
+}
+
+.card {
+  width: 100%;
+  max-width: 440px;
+}
+
+.title {
+  margin-top: 0;
+  margin-bottom: 4px;
+}
+
+.subtitle {
+  margin-bottom: 22px;
+}
+
+.continue {
+  margin-top: 22px;
+}

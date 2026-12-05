@@ -21,6 +21,7 @@ const SEARCH_DELAY_MS = 300
 function ConnectionPicker({ onPick }) {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text), SEARCH_DELAY_MS)
@@ -29,6 +30,28 @@ function ConnectionPicker({ onPick }) {
 
   const { data, isPending, isError } = useConnections({ q: query || undefined, limit: 50 })
   const items = data?.items ?? []
+
+  // The highlight belongs to one list of results: a new search starts at
+  // the top, and it never points past the end of a shorter list.
+  const [highlightFor, setHighlightFor] = useState(items)
+  if (highlightFor !== items) {
+    setHighlightFor(items)
+    setActive(0)
+  }
+
+  const onKeyDown = (event) => {
+    if (items.length === 0) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActive((index) => (index + 1) % items.length)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActive((index) => (index - 1 + items.length) % items.length)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      onPick(items[active].person)
+    }
+  }
 
   let body = null
   if (isPending) {
@@ -46,9 +69,14 @@ function ConnectionPicker({ onPick }) {
   } else {
     body = (
       <ul className={styles.list} role="listbox" aria-label="Your connections">
-        {items.map(({ person }) => (
-          <li key={person.user_id}>
-            <button type="button" className={styles.row} onClick={() => onPick(person)}>
+        {items.map(({ person }, index) => (
+          <li key={person.user_id} role="option" aria-selected={index === active}>
+            <button
+              type="button"
+              className={index === active ? `${styles.row} ${styles.active}` : styles.row}
+              onMouseEnter={() => setActive(index)}
+              onClick={() => onPick(person)}
+            >
               <PersonAvatar person={person} />
               <span className={styles.text}>
                 <span className={styles.name}>{person.full_name}</span>
@@ -69,6 +97,7 @@ function ConnectionPicker({ onPick }) {
         aria-label="Search your connections"
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
         allowClear
       />
       <div className={styles.results}>{body}</div>

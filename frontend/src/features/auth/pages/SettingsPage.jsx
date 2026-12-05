@@ -4,6 +4,8 @@ import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 
 import { useChangePassword } from '../hooks/useAuth'
 
+import styles from './SettingsPage.module.css'
+
 const { Title, Paragraph } = Typography
 
 function ChangePasswordForm() {
@@ -77,12 +79,12 @@ function ChangePasswordForm() {
 
 function SettingsPage() {
   return (
-    <Flex justify="center" style={{ padding: 24 }}>
-      <Card style={{ width: '100%', maxWidth: 480 }}>
-        <Title level={3} style={{ marginTop: 0, marginBottom: 4 }}>
+    <Flex justify="center" className={styles.page}>
+      <Card className={styles.card}>
+        <Title level={3} className={styles.title}>
           Account settings
         </Title>
-        <Paragraph type="secondary" style={{ marginBottom: 22 }}>
+        <Paragraph type="secondary" className={styles.subtitle}>
           Change the password you sign in with.
         </Paragraph>
 

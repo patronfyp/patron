@@ -36,7 +36,8 @@
   text-align: left;
 }
 
-.row:hover {
+.row:hover,
+.active {
   background: var(--patron-bg-subtle);
 }
 

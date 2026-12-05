@@ -1,0 +1,55 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
+
+import JobPicker from './JobPicker'
+
+const job = (id, title) => ({
+  id,
+  title,
+  company: { name: 'Garner' },
+  location: 'Remote',
+  work_mode: 'remote',
+})
+
+function setup(items) {
+  fakeNetwork((config) => {
+    if (config.url === '/api/v1/jobs') return ok(config, { items, total: items.length })
+    return ok(config, {})
+  })
+}
+
+function renderPicker(onPick = vi.fn()) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <JobPicker onPick={onPick} />
+    </QueryClientProvider>,
+  )
+  return onPick
+}
+
+describe('JobPicker', () => {
+  afterEach(() => restoreNetwork())
+
+  it('marks options for assistive tech and moves the highlight with the arrow keys', async () => {
+    const user = userEvent.setup()
+    setup([job('j-1', 'Software Engineer'), job('j-2', 'Product Manager')])
+    const onPick = renderPicker()
+
+    const options = await screen.findAllByRole('option')
+    expect(options).toHaveLength(2)
+    expect(options[0]).toHaveAttribute('aria-selected', 'true')
+    expect(options[1]).toHaveAttribute('aria-selected', 'false')
+
+    await user.click(screen.getByRole('textbox'))
+    await user.keyboard('{ArrowDown}')
+    expect(options[1]).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{Enter}')
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 'j-2' }))
+  })
+})
