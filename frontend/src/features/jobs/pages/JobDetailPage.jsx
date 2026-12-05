@@ -14,6 +14,8 @@ import Icon from '@/shared/components/Icon/Icon'
 
 import CompanyLogo from '../components/CompanyLogo'
 import JobStatusChip from '../components/JobStatusChip'
+import MatchInsightCard from '../components/MatchInsightCard'
+import MatchRing from '../components/MatchRing'
 import SaveButton from '../components/SaveButton'
 import { useBoardJob } from '../hooks/useBoard'
 import {
@@ -48,9 +50,10 @@ function ShareButton() {
 
 /**
  * `/jobs/:jobId` - one job (Figma Candidate · Job Detail, 10:1098; #132).
- * Real data only: the header, the posting and the company. Figma's match
- * ring, "Who can refer you" and "Ask for a referral" come with matching and
- * referrals; its Team tab has no data behind it yet.
+ * Real data only: the header, the posting and the company. The Match Ring
+ * and AI Insight card (#158) only show when the backend has a real score;
+ * "Who can refer you" comes with referrals; its Team tab has no data behind
+ * it yet.
  */
 function JobDetailPage() {
   const { jobId } = useParams()
@@ -110,6 +113,7 @@ function JobDetailPage() {
     <div className={styles.page}>
       <section className={styles.header}>
         <CompanyLogo company={job.company} size="lg" />
+        {typeof job.match === 'number' ? <MatchRing score={job.match} /> : null}
         <div className={styles.headline}>
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{job.title}</h1>
@@ -190,6 +194,7 @@ function JobDetailPage() {
         </article>
 
         <aside className={styles.side} aria-label="Company">
+          {typeof job.match === 'number' ? <MatchInsightCard jobId={job.id} /> : null}
           <div className={styles.card}>
             <div className={styles.company}>
               <CompanyLogo company={job.company} />

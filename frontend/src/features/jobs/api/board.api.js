@@ -20,6 +20,19 @@ import { api } from '@/shared/api/client'
  * @property {{ id: string, name: string, domain: string, logo_url: string | null }} company
  * @property {boolean} saved - by the signed-in user
  * @property {'open' | 'closed' | 'expired' | 'draft'} status
+ * @property {number | null} match - 0-100, how well the job fits the signed-in
+ *   candidate (ADR 0029); null when there's nothing honest to say (#158)
+ */
+
+/**
+ * GET /api/v1/jobs/{id}/match - the backend's JobMatch.
+ *
+ * @typedef {object} JobMatch
+ * @property {number | null} score
+ * @property {string[]} matched_skills
+ * @property {string[]} missing_skills
+ * @property {{ summary: string, strengths: string[], gaps: string[] } | null} explanation
+ *   - null when the AI is unavailable right now; the score still stands
  */
 
 /**
@@ -57,4 +70,16 @@ export async function saveJob(id) {
 /** DELETE /api/v1/jobs/{id}/save - unsaving twice is fine. */
 export async function unsaveJob(id) {
   await api.delete(`/api/v1/jobs/${id}/save`)
+}
+
+/**
+ * GET /api/v1/jobs/{id}/match - the score (also on the card), the skills
+ * behind it, and an AI explanation (#158). Called only on demand - it counts
+ * against the AI limit.
+ *
+ * @returns {Promise<JobMatch>}
+ */
+export async function getJobMatch(id) {
+  const response = await api.get(`/api/v1/jobs/${id}/match`)
+  return response.data
 }

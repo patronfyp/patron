@@ -17,15 +17,17 @@ import {
 import CompanyLogo from './CompanyLogo'
 import styles from './JobCard.module.css'
 import JobStatusChip from './JobStatusChip'
+import MatchPill from './MatchPill'
 import SaveButton from './SaveButton'
 
 // More than this and the card grows a row; the rest show as "+N".
 const SKILLS_SHOWN = 4
 
 /**
- * Card / Job (Figma 7:1034) with real data only. Left out until their engines
- * exist: the referrer lines under the divider and the "94% Match" chip
- * (#132); the footer shows when it was posted instead.
+ * Card / Job (Figma 7:1034) with real data only. Left out until its engine
+ * exists: the referrer lines under the divider (#132); the footer shows when
+ * it was posted instead. The Match pill (#158) only shows when the backend
+ * has something honest to say - never for a recruiter or a skill-less profile.
  *
  * @param {{ job: import('../api/board.api').BoardJob }} props
  */
@@ -54,6 +56,7 @@ function JobCard({ job }) {
             {` · ${job.location} · ${workModeLabel(job.work_mode)}`}
           </p>
         </div>
+        {typeof job.match === 'number' ? <MatchPill score={job.match} /> : null}
         <SaveButton job={job} />
       </div>
 

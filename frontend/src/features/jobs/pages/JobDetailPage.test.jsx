@@ -33,7 +33,13 @@ const detail = (extra = {}) => ({
   ...extra,
 })
 
-function setup({ job = detail(), status = 200, connections = [] } = {}) {
+function setup({
+  job = detail(),
+  status = 200,
+  connections = [],
+  matchStatus = 200,
+  match = null,
+} = {}) {
   const calls = []
   fakeNetwork((config) => {
     calls.push({ method: config.method, url: config.url, data: config.data })
@@ -44,6 +50,14 @@ function setup({ job = detail(), status = 200, connections = [] } = {}) {
         throw error
       }
       return ok(config, job)
+    }
+    if (config.url === '/api/v1/jobs/j-1/match' && config.method === 'get') {
+      if (matchStatus !== 200) {
+        const error = new Error('over the limit')
+        error.response = { status: matchStatus, data: { detail: 'Over the AI limit' } }
+        throw error
+      }
+      return ok(config, match)
     }
     if (config.url === '/api/v1/connections' && config.method === 'get') {
       return ok(config, { items: connections, total: connections.length })
@@ -275,6 +289,71 @@ describe('JobDetailPage', () => {
 
       await user.click(screen.getByRole('button', { name: 'View your recommendations' }))
       expect(await screen.findByText('My recommendations')).toBeInTheDocument()
+    })
+  })
+
+  describe('Match', () => {
+    const MATCH = {
+      score: 82,
+      matched_skills: ['TypeScript'],
+      missing_skills: ['GraphQL'],
+      explanation: {
+        summary: 'A strong fit for the role.',
+        strengths: ['Years of React experience'],
+        gaps: ['No GraphQL yet'],
+      },
+    }
+
+    it('hides the ring and the insight card when there is no score', async () => {
+      setup({ job: detail({ match: null }) })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'Software Engineer III' })
+      expect(screen.queryByRole('img', { name: /match/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Explain this match' })).not.toBeInTheDocument()
+    })
+
+    it('shows the ring, and explains the match on click', async () => {
+      const user = userEvent.setup()
+      setup({ job: detail({ match: 82 }), match: MATCH })
+      renderPage()
+
+      expect(await screen.findByRole('img', { name: '82% match' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Explain this match' }))
+
+      expect(await screen.findByText('A strong fit for the role.')).toBeInTheDocument()
+      expect(screen.getByText('Years of React experience')).toBeInTheDocument()
+      expect(screen.getByText('No GraphQL yet')).toBeInTheDocument()
+      expect(screen.getByText('TypeScript')).toBeInTheDocument()
+      expect(screen.getByText('GraphQL')).toBeInTheDocument()
+    })
+
+    it('keeps the score and gives a friendly message when the AI has none', async () => {
+      const user = userEvent.setup()
+      setup({ job: detail({ match: 60 }), match: { ...MATCH, score: 60, explanation: null } })
+      renderPage()
+
+      await screen.findByText('60%')
+      await user.click(screen.getByRole('button', { name: 'Explain this match' }))
+
+      expect(
+        await screen.findByText('AI is unavailable right now. The score above is still real.'),
+      ).toBeInTheDocument()
+    })
+
+    it('keeps the score and gives a friendly message when over the AI limit', async () => {
+      const user = userEvent.setup()
+      setup({ job: detail({ match: 60 }), matchStatus: 429 })
+      renderPage()
+
+      await screen.findByText('60%')
+      await user.click(screen.getByRole('button', { name: 'Explain this match' }))
+
+      expect(
+        await screen.findByText(
+          "You've used today's AI explanations. The score above is still real.",
+        ),
+      ).toBeInTheDocument()
     })
   })
 })
