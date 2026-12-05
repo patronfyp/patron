@@ -358,12 +358,7 @@ function CvForm({ cv }) {
               },
             ]}
           >
-            <Select
-              mode="tags"
-              aria-label="Skills"
-              placeholder="e.g. Python, React"
-              open={false}
-            />
+            <Select mode="tags" aria-label="Skills" placeholder="e.g. Python, React" open={false} />
           </Form.Item>
         </Section>
 
