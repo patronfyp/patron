@@ -55,14 +55,21 @@ What decides the design:
    copy**, and the editor offers "keep mine" (resend on the new version) or
    "use the saved copy". There is no field-level merge: two tabs on one CV is
    rare and a whole-document rule is easy to explain and test.
-6. **Verified marks are worked out on read, never stored.** An education entry
-   shows verified when its institution matches (ignoring case and spaces) the
-   university on the user's profile **and** the user has a verified university
-   email (ADR 0023); an employer entry the same way with a verified work
-   email. The `data` has no `verified` field, so typing one does nothing.
-   - Limit, accepted: verification proves a domain, not a name. A user who
-     edits their profile university to something else loses the mark; one who
-     writes a different school on the CV gets none.
+6. **Verified marks are worked out on read, never stored.** The `data` has no
+   field for a mark, so typing one is a 422. Each mark names the domain that
+   proves it, such as `lums.edu.pk`, so a reader sees exactly what was proven.
+   - **Education:** the institution is one we know the email domain of
+     (the same list verification uses), and the user confirmed an email on
+     that domain. Writing another school's name gives no mark, even with a
+     confirmed email from somewhere else.
+   - **Experience:** the organisation is the employer on the user's profile,
+     and the user confirmed a work email. Work emails are only checked not to
+     be a free mailbox (there is no company list yet), so the mark proves the
+     domain, not the name; showing the domain makes that plain.
+   - Names are compared ignoring case and repeated spaces. A university
+     written differently from the list ("LUMS") gets no mark; the prefill
+     copies the profile's exact name, so a CV started from the profile has it.
+   - A link from education to the alumni area waits for that area (Sprint 10).
 7. **Recommendations on a CV are references, not copies.** The CV stores up to
    5 recommendation ids, chosen by the candidate. On read and in the PDF the
    server loads only those that are still `submitted` and about this candidate
@@ -132,8 +139,8 @@ What decides the design:
   to Chromium.
 - The preview and the PDF are two renderers, so a template change is made
   twice.
-- The verified mark matches by name, so it is as strict as the profile's own
-  university field.
+- A work mark proves a domain, not a company name, until companies have a
+  verified list; the mark shows the domain for that reason.
 
 ## Alternatives considered
 - **A table per section** - rejected: a CV is read and written as a whole, and
