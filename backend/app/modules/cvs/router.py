@@ -27,11 +27,11 @@ async def list_cvs(current_user: CurrentUser, session: SessionDep) -> CvList:
     "",
     response_model=CvRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Start a blank CV",
+    summary="Start a CV, from the profile or blank",
     responses={**_UNAUTHORIZED, 422: {"description": "Invalid input, or already 5 CVs"}},
 )
 async def create_cv(payload: CvCreate, current_user: CurrentUser, session: SessionDep) -> CvRead:
-    return await service.create_cv(session, current_user.id, payload)
+    return await service.create_cv(session, current_user, payload)
 
 
 @router.get(
