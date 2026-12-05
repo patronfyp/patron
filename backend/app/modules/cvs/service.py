@@ -9,15 +9,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.exceptions import (
+    AiUnavailableError,
     ConflictError,
     NotFoundError,
     ServiceUnavailableError,
     UnprocessableError,
 )
+from app.core.llm import LLMClient
 from app.core.pdf import PdfRenderError, page_count, render_pdf
 from app.core.rate_limit import CV_PDFS_PER_USER, CV_SAVES_PER_USER, RateLimiter
+from app.modules.ai.models import AiTaskKind
+from app.modules.ai.service import AiTask
+from app.modules.ai.service import ask as ai_ask
 from app.modules.auth.models import User
 from app.modules.endorsements import service as endorsements
+from app.modules.jobs import matching
+from app.modules.jobs import service as jobs
 from app.modules.profiles import repository as profiles_repository
 
 from . import repository
@@ -27,13 +34,19 @@ from .pdf import cv_html
 from .schemas import (
     MAX_CVS_PER_USER,
     MAX_PDF_PAGES,
+    BulletRewrite,
     CvCreate,
     CvData,
     CvList,
     CvRead,
     CvSave,
     CvSummary,
+    CvTailoring,
     CvUpdate,
+    ImproveRequest,
+    SummaryRewrite,
+    TailorAdvice,
+    TailorRequest,
 )
 
 _NOT_FOUND = "CV not found"
@@ -208,3 +221,158 @@ async def pdf_of(session: AsyncSession, owner_id: uuid.UUID, cv_id: uuid.UUID) -
             f"This CV runs past {MAX_PDF_PAGES} pages. Shorten it, or try the Compact template."
         )
     return _file_name(cv.name), pdf
+
+
+# --- AI: improve a passage, tailor for a job (#171, ADR 0027, ADR 0030) -----
+# The prompts live here, never in the browser. The model is sent the CV's
+# content only: never the name, email, phone or links in its basics.
+
+_REWRITE_RULES = (
+    "Keep every fact as given: do not add employers, numbers, dates, tools or "
+    "results that are not in the text. Use plain words and active verbs, no "
+    "buzzwords, no first person pronouns at the start."
+)
+
+_SUMMARY_TASK = AiTask(
+    kind=AiTaskKind.CV_IMPROVE,
+    instructions=(
+        "You improve the professional summary at the top of a CV. Rewrite the "
+        "given summary in two to four sentences, under 600 characters, so it is "
+        "clear and specific. Use the headline for context only. "
+        f"{_REWRITE_RULES} "
+        'Reply as JSON: {"text": "..."}.'
+    ),
+    output=SummaryRewrite,
+)
+
+_BULLET_TASK = AiTask(
+    kind=AiTaskKind.CV_IMPROVE,
+    instructions=(
+        "You improve one bullet point from the experience section of a CV. "
+        "Rewrite it as one line under 200 characters that starts with a verb "
+        "and says what was done and, if the text gives it, the result. "
+        f"{_REWRITE_RULES} "
+        'Reply as JSON: {"text": "..."}.'
+    ),
+    output=BulletRewrite,
+)
+
+_TAILOR_TASK = AiTask(
+    kind=AiTaskKind.CV_TAILOR,
+    instructions=(
+        "You help a job seeker adapt their CV to one job. Given the job and the "
+        "CV's headline, summary, skills, experience and education, write: a "
+        "summary for this job to put on the CV itself (two to four sentences, "
+        "under 600 characters, using only facts from the CV, written as a CV "
+        "summary: no 'you' and no 'I'); the skills the job lists that the CV "
+        "does not, if the CV's experience shows them; and up to five short, "
+        "specific suggestions for what to bring forward or reword. Never invent "
+        "experience, employers, numbers or skills. Only the suggestions speak "
+        "to them, as 'you'. "
+        'Reply as JSON: {"summary": "...", "skills_to_add": ["..."], '
+        '"suggestions": ["..."]}.'
+    ),
+    output=TailorAdvice,
+)
+
+# A CV can be 100 KB; a prompt needs far less. Enough to describe a career.
+_PROMPT_ENTRIES = 6
+_PROMPT_BULLETS = 6
+_MAX_POSTING_CHARS = 2000
+
+
+def _cv_for_prompt(data: CvData) -> dict:
+    """The CV's content for a prompt: no name, email, phone or links."""
+
+    def entries(items: list) -> list[dict]:
+        return [
+            {
+                "title": entry.title,
+                "organisation": entry.organisation,
+                "bullets": entry.bullets[:_PROMPT_BULLETS],
+            }
+            for entry in items[:_PROMPT_ENTRIES]
+        ]
+
+    return {
+        "headline": data.basics.headline,
+        "summary": data.summary,
+        "skills": data.skills,
+        "experience": entries(data.experience),
+        "projects": entries(data.projects),
+        "education": [entry.title for entry in data.education[:_PROMPT_ENTRIES]],
+    }
+
+
+async def improve_text(
+    session: AsyncSession,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    user_id: uuid.UUID,
+    cv_id: uuid.UUID,
+    payload: ImproveRequest,
+) -> SummaryRewrite | BulletRewrite:
+    """A rewrite of the summary or one bullet. Nothing is saved: the editor
+    shows it, and the user decides."""
+    cv = await _owned(session, user_id, cv_id)
+    headline = CvData.model_validate(cv.data).basics.headline
+    task = _SUMMARY_TASK if payload.part == "summary" else _BULLET_TASK
+    return await ai_ask(
+        session, llm, limiter, user_id, task, {"headline": headline, "text": payload.text}
+    )
+
+
+async def tailor_cv(
+    session: AsyncSession,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    user: User,
+    cv_id: uuid.UUID,
+    payload: TailorRequest,
+) -> CvTailoring:
+    """How this CV fits a job, and what to change. The score and the skills
+    come from plain arithmetic and work without the AI; the AI's suggestions
+    are checked against the job, so it can only suggest skills the job lists.
+    With the AI down the score still comes back; over the AI limit is a 429."""
+    cv = await _owned(session, user.id, cv_id)
+    data = CvData.model_validate(cv.data)
+    job = await jobs.job_for_user(session, user, payload.job_id)
+    profile = await profiles_repository.get_by_user_id(session, user.id)
+    found = matching.match(job, matching.candidate_with_skills(profile, data.skills))
+
+    try:
+        advice = await ai_ask(
+            session,
+            llm,
+            limiter,
+            user.id,
+            _TAILOR_TASK,
+            {
+                "job": {
+                    "title": job.title,
+                    "level": job.level,
+                    "skills": job.skills,
+                    "description": (job.description or "")[:_MAX_POSTING_CHARS],
+                    "requirements": (job.requirements or "")[:_MAX_POSTING_CHARS],
+                },
+                "cv": _cv_for_prompt(data),
+            },
+        )
+    except AiUnavailableError:
+        advice = None
+    if advice is not None:
+        have = {skill.lower() for skill in data.skills}
+        job_skills = {skill.lower(): skill for skill in job.skills}
+        advice.skills_to_add = list(
+            dict.fromkeys(
+                job_skills[skill.lower()]
+                for skill in advice.skills_to_add
+                if skill.lower() in job_skills and skill.lower() not in have
+            )
+        )
+    return CvTailoring(
+        match=found.score if found else None,
+        matched_skills=found.matched_skills if found else [],
+        missing_skills=found.missing_skills if found else [],
+        advice=advice,
+    )

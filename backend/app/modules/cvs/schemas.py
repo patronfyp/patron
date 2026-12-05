@@ -5,7 +5,7 @@ refused, so nothing the user types can claim to be verified."""
 import uuid
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -207,6 +207,54 @@ class CvRead(CvSummary):
     # The chosen recommendations that are still submitted, in the chosen order.
     recommendations: list[ReceivedRecommendation] = []
     created_at: datetime
+
+
+class ImproveRequest(_Strict):
+    """Text from the editor to rewrite: the summary, or one bullet."""
+
+    part: Literal["summary", "bullet"]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=1000)]
+
+    @model_validator(mode="after")
+    def _fits_the_part(self) -> Self:
+        if self.part == "bullet" and len(self.text) > 300:
+            raise ValueError("A bullet is at most 300 characters")
+        return self
+
+
+class SummaryRewrite(BaseModel):
+    """The AI's rewrite of a summary. Its caps are the CV's own, so an answer
+    always fits the field it is for."""
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class BulletRewrite(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class TailorRequest(_Strict):
+    job_id: uuid.UUID
+
+
+class TailorAdvice(BaseModel):
+    """What the AI suggests changing for one job."""
+
+    summary: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+    skills_to_add: Annotated[list[_text(40)], Field(max_length=10)] = []
+    suggestions: Annotated[list[Bullet], Field(max_length=5)] = []
+
+
+class CvTailoring(BaseModel):
+    """How well this CV fits the job, and what to change (#171). The score is
+    worked out without AI (ADR 0029), from the CV's skills."""
+
+    match: int | None
+    matched_skills: list[str]
+    missing_skills: list[str]
+    # The AI's part. Null when the AI is unavailable: the score still stands.
+    # Its skills_to_add are only skills the job lists that the CV lacks.
+    advice: TailorAdvice | None
 
 
 class CvList(BaseModel):

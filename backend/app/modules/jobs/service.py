@@ -280,6 +280,13 @@ async def _board_row(
     return row
 
 
+async def job_for_user(session: AsyncSession, user: User, job_id: uuid.UUID) -> Job:
+    """A job the user may see on the board (open, or their own company's), for
+    another module to work with, such as tailoring a CV (#171). 404 otherwise."""
+    job, _, _ = await _board_row(session, user, job_id)
+    return job
+
+
 async def get_board_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> JobDetail:
     job, company, saved = await _board_row(session, user, job_id)
     return _card(JobDetail, job, company, saved, await _candidate(session, user))

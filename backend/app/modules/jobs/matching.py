@@ -59,6 +59,24 @@ def candidate_from(profile: Profile | None) -> Candidate | None:
     )
 
 
+def candidate_with_skills(profile: Profile | None, skills: list[str]) -> Candidate | None:
+    """The candidate as a CV describes them: the CV's skills, with the profile's
+    preferences (#171). None if the CV lists no skills."""
+    if not skills:
+        return None
+    places = []
+    if profile is not None:
+        places = profile.preferred_locations or ([profile.city] if profile.city else [])
+    return Candidate(
+        skills=frozenset(skill.lower() for skill in skills),
+        work_mode=profile.work_mode if profile else None,
+        locations=tuple(place.strip().lower() for place in places if place.strip()),
+        salary_min=profile.salary_min if profile else None,
+        salary_max=profile.salary_max if profile else None,
+        headline=profile.headline if profile else None,
+    )
+
+
 def _location_fit(job: Job, candidate: Candidate) -> float | None:
     if job.work_mode == WorkMode.REMOTE:
         return 1.0  # a remote job is anywhere
