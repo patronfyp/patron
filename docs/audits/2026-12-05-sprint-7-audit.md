@@ -30,7 +30,7 @@ the design.
 | Speed | the jobs board with scores is 21.7 ms against 24.5 ms before, on 50,000 jobs (ADR 0029) |
 | Duplicates under a race | a partial unique index; two identical starts give one 409 |
 | Raw SQL, secrets in logs | none new; the Groq key is read from settings and never logged |
-| Backend | `ruff` clean; `pip-audit` reports no known vulnerabilities; BACKEND_TESTS |
+| Backend | `ruff` clean; `pip-audit` reports no known vulnerabilities; 392 tests, all passing in CI on develop (`94194ea`) |
 | Frontend | 352 tests, 348 pass (4 `authStore.test.js` failures only where jsdom has no `localStorage`; they pass in CI); `npm run build` passes |
 
 ## Findings, most important first
