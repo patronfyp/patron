@@ -11,6 +11,8 @@ class AppError(Exception):
         self.detail = detail
         # Extra response headers, e.g. Retry-After on a 429.
         self.headers: dict[str, str] = {}
+        # Extra fields for the response body, e.g. the saved copy on a 409.
+        self.extra: dict[str, object] = {}
         super().__init__(detail)
 
 
