@@ -62,6 +62,13 @@
   min-width: 140px;
 }
 
+.saveStatus {
+  align-self: center;
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-text-tertiary);
+}
+
 .fieldIcon {
   color: var(--patron-text-tertiary);
 }

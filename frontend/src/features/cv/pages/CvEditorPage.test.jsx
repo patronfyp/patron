@@ -215,4 +215,55 @@ describe('CvEditorPage', () => {
     expect(await screen.findByText('Couldn’t find that CV.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to my CVs' })).toHaveAttribute('href', '/cvs')
   })
+
+  it(
+    'auto-saves after a pause in typing, with no toast',
+    async () => {
+      const writes = setup()
+      renderEditor()
+
+      const summary = await screen.findByLabelText('A few lines about you')
+      await userEvent.type(summary, 'x')
+      expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes')
+
+      await waitFor(() => expect(writes).toHaveLength(1), { timeout: 3000 })
+      expect(writes[0].body.data.summary).toBe('I build APIs.x')
+      expect(screen.queryByText('CV saved.')).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+    },
+    10000,
+  )
+
+  it('flushes a pending edit when the page is left before the pause', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.type(summary, 'x')
+    await userEvent.click(screen.getByRole('link', { name: 'My CVs' }))
+
+    expect(await screen.findByText('My CVs list')).toBeInTheDocument()
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.data.summary).toBe('I build APIs.x')
+  })
+
+  it('undoes the last change', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.type(summary, 'x')
+    expect(summary).toHaveValue('I build APIs.x')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    expect(summary).toHaveValue('I build APIs.')
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
+
+    // Settle the pending save so this test doesn't leave a dirty editor
+    // behind for the auto-save effect to flush during teardown.
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.data.summary).toBe('I build APIs.')
+  })
 })
