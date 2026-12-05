@@ -144,6 +144,17 @@ class CompanyRecommendation(BaseModel):
     submitted_at: datetime
 
 
+class ReceivedRecommendation(BaseModel):
+    """A submitted recommendation about the candidate, as their CV shows it
+    (#168): who wrote it, how they know each other, and what they wrote."""
+
+    id: uuid.UUID
+    recommender: PersonSummary
+    relationship: ConnectionType
+    recommendation: str
+    submitted_at: datetime
+
+
 class CompanyRecommendationPage(BaseModel):
     items: list[CompanyRecommendation]
     total: int

@@ -139,6 +139,24 @@ async def list_submitted_for_job(
     return list(rows), total or 0
 
 
+async def list_submitted_about(
+    session: AsyncSession, candidate_id: uuid.UUID, ids: list[uuid.UUID], *, type: str
+) -> list[Endorsement]:
+    """Those of `ids` that are submitted and about this candidate. Any other
+    id (someone else's, withdrawn, unknown) is simply not returned. One query."""
+    if not ids:
+        return []
+    rows = await session.scalars(
+        select(Endorsement).where(
+            Endorsement.id.in_(ids),
+            Endorsement.candidate_id == candidate_id,
+            Endorsement.type == type,
+            Endorsement.status == EndorsementStatus.SUBMITTED,
+        )
+    )
+    return list(rows)
+
+
 async def submitted_counts(
     session: AsyncSession, job_ids: list[uuid.UUID], *, type: str
 ) -> dict[uuid.UUID, int]:
