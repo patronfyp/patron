@@ -348,9 +348,7 @@ describe('RecommendationDetailPage', () => {
       await user.type(screen.getByRole('textbox'), 'My own draft so far.')
       await user.click(screen.getByRole('button', { name: 'Draft with AI' }))
 
-      expect((await screen.findAllByText('Replace what you’ve written?')).length).toBeGreaterThan(
-        0,
-      )
+      expect((await screen.findAllByText('Replace what you’ve written?')).length).toBeGreaterThan(0)
       expect(screen.getByDisplayValue('My own draft so far.')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Replace' }))

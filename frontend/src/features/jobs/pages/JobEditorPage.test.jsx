@@ -255,9 +255,7 @@ describe('JobEditorPage', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Write with AI' }))
 
-      expect((await screen.findAllByText('Replace what you’ve written?')).length).toBeGreaterThan(
-        0,
-      )
+      expect((await screen.findAllByText('Replace what you’ve written?')).length).toBeGreaterThan(0)
       expect(writes.find((w) => w.url === `${JOBS_URL}/ai/description`)).toBeUndefined()
 
       await userEvent.click(screen.getByRole('button', { name: 'Replace' }))
