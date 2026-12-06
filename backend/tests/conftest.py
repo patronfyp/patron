@@ -1,5 +1,6 @@
 """Fixtures for every test. pytest loads this file by name; tests never import it."""
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 
 import pytest
@@ -13,7 +14,16 @@ from app.core.llm import get_llm_client
 from app.core.rate_limit import RateLimiter, get_rate_limiter
 from app.core.storage import get_file_storage
 from app.main import app
+from tests.database_guard import TEST_DATABASE_URL, check_schema
 from tests.fakes import FakeLLM, MemoryStorage, RecordingSender
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Stop at once, with the command to run, if the test database is missing
+    or behind the code, instead of failing test by test."""
+    problem = asyncio.run(check_schema(TEST_DATABASE_URL))
+    if problem:
+        pytest.exit(problem, returncode=3)
 
 
 @pytest.fixture(autouse=True)

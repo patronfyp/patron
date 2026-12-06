@@ -34,6 +34,7 @@ async def test_health_returns_ok(client):
 
 ```powershell
 cd backend
+uv run python scripts/setup_test_db.py   # once, and after pulling a new migration
 uv run pytest                 # all backend tests
 uv run pytest -v              # with each test name printed
 uv run pytest -k health       # only tests with "health" in the name
@@ -101,6 +102,22 @@ backend/tests/
 
 Each folder has an empty `__init__.py`, so two folders can hold files with the
 same name, and tests can `from tests.fakes import MemoryStorage`.
+
+### 1.1b Tests have their own database
+
+Many tests start with `TRUNCATE TABLE users CASCADE`: they empty their
+database, every account included. They must never do that to the database you
+develop on (it once deleted a real LinkedIn account on every run, so the
+onboarding came back each day).
+
+- Tests run on `patron_test`: your configured database with `_test` added to
+  its name. CI already uses that name.
+- `tests/__init__.py` switches `DATABASE_URL` to it before anything else
+  loads, through `tests/database_guard.py`.
+- A database whose name does not end in `_test` is refused. To choose another,
+  set `TEST_DATABASE_URL` to a `*_test` database.
+- Create or update it with `uv run python scripts/setup_test_db.py`. If it is
+  missing, or behind the code's migrations, `pytest` stops at once and says so.
 
 ### 1.2 Fixtures — `conftest.py`
 
