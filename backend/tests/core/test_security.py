@@ -88,3 +88,15 @@ def test_the_placeholder_secret_key_is_refused() -> None:
 
 def test_a_generated_secret_key_is_accepted() -> None:
     assert _settings("x" * 32).secret_key == "x" * 32
+
+
+async def test_a_page_on_another_port_can_read_the_headers_it_needs(client: AsyncClient) -> None:
+    # A 429's wait, and the name a downloaded file should be saved under: the
+    # browser hides every other response header from the page.
+    response = await client.get("/health", headers={"Origin": "http://localhost:5173"})
+
+    exposed = {
+        name.strip().lower()
+        for name in response.headers["access-control-expose-headers"].split(",")
+    }
+    assert {"retry-after", "content-disposition"} <= exposed

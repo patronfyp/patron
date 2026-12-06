@@ -3,13 +3,20 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App as AntApp } from 'antd'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { saveBlob } from '@/shared/lib/saveBlob'
 import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
 
 import { savedCv } from '../test/cvData'
 
 import CvEditorPage from './CvEditorPage'
+
+// The PDF's download itself is the browser's: only what is handed over is checked.
+vi.mock('@/shared/lib/saveBlob', async (original) => ({
+  ...(await original()),
+  saveBlob: vi.fn(),
+}))
 
 const URL = '/api/v1/cvs/cv-1'
 
@@ -23,7 +30,7 @@ function httpError(config, status, data) {
  * A fake API holding one CV; `onPut` decides each save's answer. `received` is
  * the recommendations I can choose from, `skills` what the autocomplete offers.
  */
-function setup({ cv = savedCv(), onPut, received = [], skills = [] } = {}) {
+function setup({ cv = savedCv(), onPut, received = [], skills = [], pdf } = {}) {
   const writes = []
   fakeNetwork((config) => {
     if (config.method === 'get' && config.url === URL) {
@@ -36,6 +43,15 @@ function setup({ cv = savedCv(), onPut, received = [], skills = [] } = {}) {
     }
     if (config.method === 'get' && config.url === '/api/v1/skills') {
       return ok(config, { items: skills })
+    }
+    if (config.method === 'get' && config.url === `${URL}/pdf`) {
+      // Recorded with the writes: whether it came before or after a save matters.
+      writes.push({ method: 'get', url: config.url })
+      if (pdf) return pdf(config)
+      return {
+        ...ok(config, new Blob(['%PDF-'])),
+        headers: { 'content-disposition': 'attachment; filename="Backend-CV.pdf"' },
+      }
     }
     const body = config.data ? JSON.parse(config.data) : {}
     writes.push({ method: config.method, url: config.url, body })
@@ -65,7 +81,10 @@ function renderEditor() {
   )
 }
 
-afterEach(() => restoreNetwork())
+afterEach(() => {
+  restoreNetwork()
+  vi.mocked(saveBlob).mockClear()
+})
 
 describe('CvEditorPage', () => {
   it('shows the saved CV in the form, with its verified mark', async () => {
@@ -484,6 +503,96 @@ describe('CvEditorPage', () => {
 
       await waitFor(() => expect(writes.length).toBeGreaterThan(0))
       expect(writes.at(-1).body.data.skills).toEqual(['Python', 'PostgreSQL'])
+    })
+  })
+
+  describe('the PDF', () => {
+    it('downloads the saved CV under the name the server gave it', async () => {
+      const writes = setup()
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Download PDF' }))
+
+      await waitFor(() => expect(saveBlob).toHaveBeenCalledOnce())
+      expect(saveBlob.mock.calls[0][1]).toBe('Backend-CV.pdf')
+      // Nothing was unsaved, so nothing was saved first.
+      expect(writes.map((write) => write.method)).toEqual(['get'])
+    })
+
+    it('saves what is on screen first, because the PDF is made from the saved CV', async () => {
+      const writes = setup()
+      renderEditor()
+
+      await userEvent.type(await screen.findByLabelText('A few lines about you'), '!')
+      await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
+
+      await waitFor(() => expect(saveBlob).toHaveBeenCalledOnce())
+      expect(writes.map((write) => write.method)).toEqual(['put', 'get'])
+      expect(writes[0].body.data.summary).toBe('I build APIs.!')
+    })
+
+    it('does not make a PDF when the CV was changed somewhere else', async () => {
+      const theirs = savedCv({ version: 3 })
+      const writes = setup({
+        onPut: (config) =>
+          Promise.reject(
+            httpError(config, 409, { code: 'cv_version_conflict', detail: 'x', current: theirs }),
+          ),
+      })
+      renderEditor()
+
+      await userEvent.type(await screen.findByLabelText('A few lines about you'), '!')
+      await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
+
+      expect(await screen.findByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+      expect(writes.map((write) => write.method)).toEqual(['put'])
+      expect(saveBlob).not.toHaveBeenCalled()
+    })
+
+    it('shows why a PDF was refused', async () => {
+      setup({
+        pdf: (config) => {
+          const error = new Error('refused')
+          error.response = {
+            status: 422,
+            config,
+            data: new Blob([
+              JSON.stringify({ detail: 'This CV runs past 3 pages. Try the Compact template.' }),
+            ]),
+          }
+          throw error
+        },
+      })
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Download PDF' }))
+
+      expect(
+        await screen.findByText('This CV runs past 3 pages. Try the Compact template.'),
+      ).toBeInTheDocument()
+      expect(saveBlob).not.toHaveBeenCalled()
+    })
+
+    it('waits for a save already under way instead of starting a second one', async () => {
+      let finishSave
+      const writes = setup({
+        onPut: (config, body) =>
+          new Promise((resolve) => {
+            finishSave = () =>
+              resolve(ok(config, { ...savedCv(), version: body.version + 1, data: body.data }))
+          }),
+      })
+      renderEditor()
+
+      await userEvent.type(await screen.findByLabelText('A few lines about you'), '!')
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
+      expect(writes).toHaveLength(1)
+      finishSave()
+
+      await waitFor(() => expect(saveBlob).toHaveBeenCalledOnce())
+      expect(writes.map((write) => write.method)).toEqual(['put', 'get'])
     })
   })
 })

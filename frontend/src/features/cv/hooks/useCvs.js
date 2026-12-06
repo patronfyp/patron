@@ -1,6 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { createCv, deleteCv, duplicateCv, getCv, listCvs, saveCv, updateCv } from '../api/cv.api'
+import { saveBlob } from '@/shared/lib/saveBlob'
+
+import {
+  createCv,
+  deleteCv,
+  downloadCvPdf,
+  duplicateCv,
+  getCv,
+  listCvs,
+  saveCv,
+  updateCv,
+} from '../api/cv.api'
 
 /** Every CV query starts with this, so one invalidation refreshes them all. */
 export const CVS_KEY = ['cvs']
@@ -10,9 +21,14 @@ const cvKeys = {
   detail: (id) => [...CVS_KEY, 'detail', id],
 }
 
-/** My CVs, without their content. */
-export function useCvs() {
-  return useQuery({ queryKey: cvKeys.list(), queryFn: listCvs })
+/**
+ * My CVs, without their content.
+ *
+ * @param {{ enabled?: boolean }} [options] - leave a list that is only needed
+ *   in a dialog until the dialog is open
+ */
+export function useCvs({ enabled = true } = {}) {
+  return useQuery({ queryKey: cvKeys.list(), queryFn: listCvs, enabled })
 }
 
 /** One CV with its content, marks and recommendations. */
@@ -48,6 +64,16 @@ export function useUpdateCv() {
 
 export function useDuplicateCv() {
   return useCvWrite(duplicateCv)
+}
+
+/** `mutate(id)` - makes the saved CV's PDF and hands it to the browser to save. */
+export function useDownloadCvPdf() {
+  return useMutation({
+    mutationFn: async (id) => {
+      const { blob, filename } = await downloadCvPdf(id)
+      saveBlob(blob, filename)
+    },
+  })
 }
 
 export function useDeleteCv() {
