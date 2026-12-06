@@ -1,0 +1,74 @@
+/* --patron-* variables from config/theme.js. */
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+}
+
+.message {
+  margin: 0 0 16px;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-tertiary);
+}
+
+.retry {
+  padding-inline: 0;
+}
+
+.count {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-surface);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font: var(--patron-type-body-s-semibold);
+  letter-spacing: var(--patron-type-body-s-semibold-tracking);
+  color: var(--patron-text-primary);
+}
+
+.job {
+  font: var(--patron-type-caption);
+  letter-spacing: var(--patron-type-caption-tracking);
+  color: var(--patron-text-tertiary);
+}
+
+.quote {
+  margin-top: 4px !important;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-secondary);
+}

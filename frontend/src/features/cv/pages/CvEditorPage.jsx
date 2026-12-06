@@ -22,14 +22,17 @@ import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import plusIcon from '@/assets/icons/plus-12.svg'
 import trashIcon from '@/assets/icons/trash.svg'
 import { wizardTheme } from '@/config/theme'
+import { SkillsSelect } from '@/features/skills'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 
 import BulletList from '../components/BulletList'
 import CvPreview from '../components/CvPreview'
 import EntryList from '../components/EntryList'
+import RecommendationPicker from '../components/RecommendationPicker'
 import SectionsPanel from '../components/SectionsPanel'
 import { useCv, useSaveCv, useUpdateCv } from '../hooks/useCvs'
+import { useReceivedRecommendations } from '../hooks/useReceivedRecommendations'
 import { fieldErrorsFrom, toCvData, toFormValues } from '../lib/cvForm'
 import { CV_LIMITS, CV_TEMPLATES, ENTRY_SECTIONS } from '../lib/cvLimits'
 
@@ -205,13 +208,34 @@ function LivePreview({ form, initial, saved }) {
     () => toCvData(liveValues ?? toFormValues(initial), saved.data),
     [liveValues, initial, saved.data],
   )
+  // The chosen ones, as the preview prints them. The server resolved those
+  // already saved (with how the two know each other); one chosen a moment ago
+  // has no such line until it is saved, so it is shown from the list I pick from.
+  const { data: received } = useReceivedRecommendations()
+  const recommendations = useMemo(() => {
+    const saved_ = new Map(saved.recommendations.map((item) => [item.id, item]))
+    const picked = new Map((received ?? []).map((item) => [item.id, item]))
+    return data.recommendations.flatMap((id) => {
+      if (saved_.has(id)) return [saved_.get(id)]
+      const item = picked.get(id)
+      if (!item) return []
+      return [
+        {
+          id,
+          recommender: item.endorser,
+          relationship: null,
+          recommendation: item.recommendation ?? '',
+        },
+      ]
+    })
+  }, [data.recommendations, saved.recommendations, received])
   return (
     <CvPreview
       data={data}
       template={saved.template}
       marks={saved.marks}
       saved={saved.data}
-      recommendations={saved.recommendations}
+      recommendations={recommendations}
     />
   )
 }
@@ -491,7 +515,7 @@ function CvForm({ cv }) {
             <Section title="Skills">
               <Form.Item
                 name="skills"
-                extra={`Up to ${CV_LIMITS.skills}. Press Enter after each.`}
+                extra={`Up to ${CV_LIMITS.skills}. Pick a suggestion, or press Enter to add what you typed.`}
                 rules={[
                   {
                     validator: (_rule, skills = []) =>
@@ -505,12 +529,7 @@ function CvForm({ cv }) {
                   },
                 ]}
               >
-                <Select
-                  mode="tags"
-                  aria-label="Skills"
-                  placeholder="e.g. Python, React"
-                  open={false}
-                />
+                <SkillsSelect aria-label="Skills" placeholder="e.g. Python, React" />
               </Form.Item>
             </Section>
 
@@ -540,6 +559,16 @@ function CvForm({ cv }) {
             >
               <CustomSections />
             </Section>
+            <Section title="Recommendations">
+              <p className={styles.hint}>
+                Show up to 5 of the recommendations you received. Only ones that stay submitted are
+                printed.
+              </p>
+              <Form.Item name="recommendations" noStyle>
+                <RecommendationPicker />
+              </Form.Item>
+            </Section>
+
             <Section title="Sections">
               <p className={styles.hint}>
                 Move a section up or down, or hide it. This also sets the order of the PDF.

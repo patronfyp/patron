@@ -19,13 +19,23 @@ function httpError(config, status, data) {
   return error
 }
 
-/** A fake API holding one CV; `onPut` decides each save's answer. */
-function setup({ cv = savedCv(), onPut } = {}) {
+/**
+ * A fake API holding one CV; `onPut` decides each save's answer. `received` is
+ * the recommendations I can choose from, `skills` what the autocomplete offers.
+ */
+function setup({ cv = savedCv(), onPut, received = [], skills = [] } = {}) {
   const writes = []
   fakeNetwork((config) => {
     if (config.method === 'get' && config.url === URL) {
       if (!cv) throw httpError(config, 404, { detail: 'CV not found', code: 'not_found' })
       return ok(config, cv)
+    }
+    // Reads for the pickers: never counted as writes.
+    if (config.method === 'get' && config.url === '/api/v1/recommendations') {
+      return ok(config, { items: received, total: received.length })
+    }
+    if (config.method === 'get' && config.url === '/api/v1/skills') {
+      return ok(config, { items: skills })
     }
     const body = config.data ? JSON.parse(config.data) : {}
     writes.push({ method: config.method, url: config.url, body })
@@ -397,6 +407,83 @@ describe('CvEditorPage', () => {
       await userEvent.click(screen.getByText('Preview'))
 
       expect(previewPane).toHaveAttribute('data-active', 'true')
+    })
+  })
+
+  describe('recommendations and skills', () => {
+    const sara = {
+      id: 'r-1',
+      endorser: {
+        user_id: 'u-sara',
+        full_name: 'Sara',
+        photo_url: null,
+        avatar_url: null,
+        headline: null,
+        job_title: null,
+        employer_name: null,
+        university: null,
+      },
+      recommendation: 'Ali shipped our payments API on time.',
+      job: { title: 'Backend Engineer', company: { name: 'Garner' } },
+      responded_at: '2026-12-01T10:00:00Z',
+    }
+    const paper = () => within(screen.getByRole('document', { name: 'CV preview' }))
+
+    it('shows a recommendation in the preview as soon as it is chosen, and saves its id', async () => {
+      const writes = setup({ received: [sara] })
+      renderEditor()
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Add the recommendation from Sara' }),
+      )
+
+      expect(
+        await paper().findByText('“Ali shipped our payments API on time.”'),
+      ).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(writes.length).toBeGreaterThan(0))
+      expect(writes.at(-1).body.data.recommendations).toEqual(['r-1'])
+    })
+
+    it('shows a saved one with how the two know each other, and removing it takes it off', async () => {
+      const cv = savedCv()
+      cv.data = { ...cv.data, recommendations: ['r-1'] }
+      cv.recommendations = [
+        {
+          id: 'r-1',
+          recommender: sara.endorser,
+          relationship: 'alumni',
+          recommendation: sara.recommendation,
+          submitted_at: '2026-12-01T10:00:00Z',
+        },
+      ]
+      const writes = setup({ cv, received: [sara] })
+      renderEditor()
+      await screen.findByRole('document', { name: 'CV preview' })
+
+      expect(await paper().findByText('— Sara, Fellow alumni, on Patron')).toBeInTheDocument()
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Remove the recommendation from Sara' }),
+      )
+
+      await waitFor(() =>
+        expect(paper().queryByText('— Sara, Fellow alumni, on Patron')).not.toBeInTheDocument(),
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(writes.length).toBeGreaterThan(0))
+      expect(writes.at(-1).body.data.recommendations).toEqual([])
+    })
+
+    it('suggests skills in the Skills box and saves the one picked', async () => {
+      const writes = setup({ skills: ['PostgreSQL'] })
+      renderEditor()
+
+      await userEvent.type(await screen.findByRole('combobox', { name: 'Skills' }), 'pos')
+      await userEvent.click(await screen.findByTitle('PostgreSQL'))
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() => expect(writes.length).toBeGreaterThan(0))
+      expect(writes.at(-1).body.data.skills).toEqual(['Python', 'PostgreSQL'])
     })
   })
 })
