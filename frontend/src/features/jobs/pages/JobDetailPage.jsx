@@ -194,7 +194,7 @@ function JobDetailPage() {
         </article>
 
         <aside className={styles.side} aria-label="Company">
-          {typeof job.match === 'number' ? <MatchInsightCard jobId={job.id} /> : null}
+          {typeof job.match === 'number' ? <MatchInsightCard key={job.id} jobId={job.id} /> : null}
           <div className={styles.card}>
             <div className={styles.company}>
               <CompanyLogo company={job.company} />

@@ -10,7 +10,7 @@ import { useJobMatch } from '../hooks/useBoard'
 import styles from './MatchInsightCard.module.css'
 
 const UNAVAILABLE = 'AI is unavailable right now. The score above is still real.'
-const LIMITED = "You've used today's AI explanations. The score above is still real."
+const LIMITED = "You've reached the AI limit for now. Try again in a while."
 
 /**
  * The AI Insight card (Figma 7:1039): why the score is what it is, fetched
@@ -53,22 +53,28 @@ function MatchInsightCard({ jobId }) {
         <>
           <p className={styles.summary}>{data.explanation.summary}</p>
           {data.explanation.strengths.length ? (
-            <ul className={styles.list}>
-              {data.explanation.strengths.map((item) => (
-                <li key={item} className={styles.strength}>
-                  {item}
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className={styles.srOnly}>Strengths</p>
+              <ul className={styles.list}>
+                {data.explanation.strengths.map((item) => (
+                  <li key={item} className={styles.strength}>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : null}
           {data.explanation.gaps.length ? (
-            <ul className={styles.list}>
-              {data.explanation.gaps.map((item) => (
-                <li key={item} className={styles.gap}>
-                  {item}
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className={styles.srOnly}>Gaps</p>
+              <ul className={styles.list}>
+                {data.explanation.gaps.map((item) => (
+                  <li key={item} className={styles.gap}>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : null}
         </>
       ) : (

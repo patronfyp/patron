@@ -350,9 +350,7 @@ describe('JobDetailPage', () => {
       await user.click(screen.getByRole('button', { name: 'Explain this match' }))
 
       expect(
-        await screen.findByText(
-          "You've used today's AI explanations. The score above is still real.",
-        ),
+        await screen.findByText("You've reached the AI limit for now. Try again in a while."),
       ).toBeInTheDocument()
     })
   })
