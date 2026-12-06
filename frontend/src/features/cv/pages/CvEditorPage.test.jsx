@@ -215,4 +215,100 @@ describe('CvEditorPage', () => {
     expect(await screen.findByText('Couldn’t find that CV.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to my CVs' })).toHaveAttribute('href', '/cvs')
   })
+
+  it('auto-saves after a pause in typing, with no toast', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.type(summary, 'x')
+    expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes')
+
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 3000 })
+    expect(writes[0].body.data.summary).toBe('I build APIs.x')
+    expect(screen.queryByText('CV saved.')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+  }, 10000)
+
+  it('flushes a pending edit when the page is left before the pause', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.type(summary, 'x')
+    await userEvent.click(screen.getByRole('link', { name: 'My CVs' }))
+
+    expect(await screen.findByText('My CVs list')).toBeInTheDocument()
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.data.summary).toBe('I build APIs.x')
+  })
+
+  it('undoes the last change', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.type(summary, 'x')
+    expect(summary).toHaveValue('I build APIs.x')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    expect(summary).toHaveValue('I build APIs.')
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
+
+    // Settle the pending save so this test doesn't leave a dirty editor
+    // behind for the auto-save effect to flush during teardown.
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body.data.summary).toBe('I build APIs.')
+  })
+
+  it('still saves an edit made after Undo, once the undo’s own save is done', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.type(summary, 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 4000 })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+
+    await userEvent.type(summary, 'y')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes')
+    await waitFor(() => expect(writes).toHaveLength(2), { timeout: 4000 })
+    expect(writes[1].body.data.summary).toBe('I build APIs.y')
+  }, 15000)
+
+  it('saves an edit made after loading the saved copy', async () => {
+    const theirs = savedCv({
+      version: 3,
+      data: { ...savedCv().data, summary: 'From the other tab' },
+    })
+    const writes = setup({
+      onPut: (config, body, call) =>
+        call === 1
+          ? Promise.reject(
+              httpError(config, 409, {
+                detail: 'This CV was changed somewhere else.',
+                code: 'cv_version_conflict',
+                current: theirs,
+              }),
+            )
+          : ok(config, { ...theirs, version: body.version + 1, data: body.data }),
+    })
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Use the saved copy' }))
+    const summary = screen.getByLabelText('A few lines about you')
+    await waitFor(() => expect(summary).toHaveValue('From the other tab'))
+
+    await userEvent.type(summary, '!')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes')
+    await waitFor(() => expect(writes).toHaveLength(2), { timeout: 4000 })
+    expect(writes[1].body.version).toBe(3)
+    expect(writes[1].body.data.summary).toBe('From the other tab!')
+  }, 15000)
 })

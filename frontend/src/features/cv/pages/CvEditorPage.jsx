@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   Alert,
@@ -31,6 +31,14 @@ import { fieldErrorsFrom, toCvData, toFormValues } from '../lib/cvForm'
 import { CV_LIMITS, CV_TEMPLATES, ENTRY_SECTIONS } from '../lib/cvLimits'
 
 import styles from './CvEditorPage.module.css'
+
+// The editor saves after a pause in typing, not on every keystroke (ADR
+// 0030: "the editor saves after a pause, so it stays far below" the rate
+// limit).
+const AUTOSAVE_DELAY_MS = 1500
+// Session-only, as ADR 0030 decided: "the editor has undo for the session",
+// not an edit history on the server.
+const UNDO_LIMIT = 50
 
 /** A titled card on the page, with an optional count against its limit. */
 function Section({ title, count, children }) {
@@ -183,7 +191,8 @@ function CustomSections() {
 /**
  * The CV's form. Saving sends the whole content with the version it started
  * from; if the CV was saved somewhere else meanwhile (a 409), the user picks
- * which copy to keep (ADR 0030 decision 5).
+ * which copy to keep (ADR 0030 decision 5). Edits auto-save after a pause,
+ * flushed at once if the user leaves first; Undo is session-only (ADR 0030).
  *
  * @param {{ cv: import('../api/cv.api').Cv }} props
  */
@@ -196,21 +205,43 @@ function CvForm({ cv }) {
   // and its layout and recommendations are kept as they are.
   const [saved, setSaved] = useState(cv)
   const [conflict, setConflict] = useState(null)
+  const [dirty, setDirty] = useState(false)
+  // The undo history lives in a ref, so `undo` reads and changes it directly
+  // instead of doing side effects inside a state updater; the count is state
+  // only so the Undo button knows when to enable.
+  const undoStackRef = useRef([])
+  const [undoCount, setUndoCount] = useState(0)
 
-  const send = (base, version) =>
+  // Refs so the debounce timer and the flush-on-leave effect always act on
+  // the latest values, not the ones from the render that scheduled them.
+  const savedRef = useRef(saved)
+  const conflictRef = useRef(conflict)
+  const dirtyRef = useRef(dirty)
+  const previousValuesRef = useRef(toFormValues(cv.data))
+  const autosaveTimerRef = useRef(null)
+
+  useEffect(() => {
+    savedRef.current = saved
+    conflictRef.current = conflict
+    dirtyRef.current = dirty
+  }, [saved, conflict, dirty])
+
+  const send = (base, version, { silent = false } = {}) =>
     saveCv.mutate(
       { id: cv.id, version, data: toCvData(form.getFieldsValue(true), base.data) },
       {
         onSuccess: (next) => {
           setSaved(next)
           setConflict(null)
-          message.success('CV saved.')
+          setDirty(false)
+          if (!silent) message.success('CV saved.')
         },
         onError: (error) => {
           if (error?.response?.data?.code === 'cv_version_conflict') {
             setConflict(error.response.data.current)
             return
           }
+          if (silent) return
           form.setFields(fieldErrorsFrom(error))
           message.error(getApiErrorMessage(error, 'Could not save this CV. Please try again.'))
         },
@@ -223,14 +254,80 @@ function CvForm({ cv }) {
     } catch {
       return
     }
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
     send(saved, saved.version)
   }
 
+  const autosave = async () => {
+    if (conflictRef.current || saveCv.isPending) return
+    try {
+      await form.validateFields()
+    } catch {
+      return
+    }
+    send(savedRef.current, savedRef.current.version, { silent: true })
+  }
+
+  const scheduleAutosave = () => {
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
+    autosaveTimerRef.current = setTimeout(autosave, AUTOSAVE_DELAY_MS)
+  }
+
+  // antd calls this only for edits made in the form. Setting values from code
+  // (`undo`, `loadSavedCopy`) does not call it, so those keep the history in
+  // step themselves - there is nothing to skip.
+  const onValuesChange = (_changed, allValues) => {
+    undoStackRef.current = [
+      ...undoStackRef.current.slice(-(UNDO_LIMIT - 1)),
+      previousValuesRef.current,
+    ]
+    setUndoCount(undoStackRef.current.length)
+    previousValuesRef.current = allValues
+    setDirty(true)
+    scheduleAutosave()
+  }
+
+  const undo = () => {
+    const stack = undoStackRef.current
+    if (stack.length === 0) return
+    const previous = stack[stack.length - 1]
+    undoStackRef.current = stack.slice(0, -1)
+    setUndoCount(undoStackRef.current.length)
+    previousValuesRef.current = previous
+    form.setFieldsValue(previous)
+    setDirty(true)
+    scheduleAutosave()
+  }
+
+  // Leaving the page (route change or unmount) flushes any edit still
+  // waiting on the debounce, so nothing typed is lost.
+  useEffect(
+    () => () => {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
+      if (dirtyRef.current && !conflictRef.current) {
+        saveCv.mutate({
+          id: cv.id,
+          version: savedRef.current.version,
+          data: toCvData(form.getFieldsValue(true), savedRef.current.data),
+        })
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on unmount; refs carry the latest values.
+    [],
+  )
+
   /** The other copy wins: load it into the form. */
   const loadSavedCopy = () => {
-    form.setFieldsValue(toFormValues(conflict.data))
+    const values = toFormValues(conflict.data)
+    form.setFieldsValue(values)
+    previousValuesRef.current = values
     setSaved(conflict)
     setConflict(null)
+    setDirty(false)
+    // The undo stack is for this edit's history; a different saved copy
+    // starts a fresh one.
+    undoStackRef.current = []
+    setUndoCount(0)
     message.info('Loaded the saved copy.')
   }
 
@@ -252,6 +349,7 @@ function CvForm({ cv }) {
         layout="vertical"
         requiredMark={false}
         initialValues={toFormValues(cv.data)}
+        onValuesChange={onValuesChange}
         className={styles.form}
       >
         <div className={styles.heading}>
@@ -271,6 +369,12 @@ function CvForm({ cv }) {
               loading={updateCv.isPending}
               suffixIcon={<Icon src={chevronDownIcon} className={styles.fieldIcon} />}
             />
+            <Button onClick={undo} disabled={undoCount === 0}>
+              Undo
+            </Button>
+            <span className={styles.saveStatus} role="status">
+              {saveCv.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}
+            </span>
             <Button type="primary" onClick={save} loading={saveCv.isPending}>
               Save
             </Button>

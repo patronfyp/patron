@@ -7,7 +7,9 @@ import fileIcon from '@/assets/icons/file-18.svg'
 import plusIcon from '@/assets/icons/plus-12.svg'
 import Icon from '@/shared/components/Icon/Icon'
 
+import CvRowActions from '../components/CvRowActions'
 import NewCvModal from '../components/NewCvModal'
+import RenameCvModal from '../components/RenameCvModal'
 import { useCvs } from '../hooks/useCvs'
 import { CV_LIMITS, CV_TEMPLATES } from '../lib/cvLimits'
 
@@ -19,12 +21,13 @@ const edited = (iso) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 /**
- * `/cvs` - my CVs and a way to start one (#172). Renaming, copying, deleting
- * and the default come with #173.
+ * `/cvs` - my CVs, a way to start one (#172), and - per CV - rename,
+ * duplicate, delete and set default (#173).
  */
 function CvListPage() {
   const { data: cvs, isPending, isError, refetch } = useCvs()
   const [creating, setCreating] = useState(false)
+  const [renaming, setRenaming] = useState(null)
 
   const full = (cvs?.length ?? 0) >= CV_LIMITS.cvs
 
@@ -50,7 +53,7 @@ function CvListPage() {
     body = (
       <ul className={styles.list}>
         {cvs.map((cv) => (
-          <li key={cv.id}>
+          <li key={cv.id} className={styles.row}>
             <Link to={`/cvs/${cv.id}`} className={styles.item}>
               <span className={styles.icon}>
                 <Icon src={fileIcon} size={18} />
@@ -65,6 +68,7 @@ function CvListPage() {
                 </span>
               </span>
             </Link>
+            <CvRowActions cv={cv} full={full} onRename={() => setRenaming(cv)} />
           </li>
         ))}
       </ul>
@@ -98,6 +102,7 @@ function CvListPage() {
       ) : null}
       {body}
       <NewCvModal open={creating} onClose={() => setCreating(false)} />
+      <RenameCvModal cv={renaming} onClose={() => setRenaming(null)} />
     </div>
   )
 }
