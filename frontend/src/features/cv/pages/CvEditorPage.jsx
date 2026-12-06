@@ -206,7 +206,11 @@ function CvForm({ cv }) {
   const [saved, setSaved] = useState(cv)
   const [conflict, setConflict] = useState(null)
   const [dirty, setDirty] = useState(false)
-  const [undoStack, setUndoStack] = useState([])
+  // The undo history lives in a ref, so `undo` reads and changes it directly
+  // instead of doing side effects inside a state updater; the count is state
+  // only so the Undo button knows when to enable.
+  const undoStackRef = useRef([])
+  const [undoCount, setUndoCount] = useState(0)
 
   // Refs so the debounce timer and the flush-on-leave effect always act on
   // the latest values, not the ones from the render that scheduled them.
@@ -214,7 +218,6 @@ function CvForm({ cv }) {
   const conflictRef = useRef(conflict)
   const dirtyRef = useRef(dirty)
   const previousValuesRef = useRef(toFormValues(cv.data))
-  const skipNextChangeRef = useRef(false)
   const autosaveTimerRef = useRef(null)
 
   useEffect(() => {
@@ -265,34 +268,35 @@ function CvForm({ cv }) {
     send(savedRef.current, savedRef.current.version, { silent: true })
   }
 
-  // Setting the form's values from code (undo, loading the saved copy) fires
-  // this the same as typing does; `skipNextChangeRef` tells the two apart so
-  // only a real edit grows the undo stack and schedules a save.
-  const onValuesChange = (_changed, allValues) => {
-    if (skipNextChangeRef.current) {
-      skipNextChangeRef.current = false
-      previousValuesRef.current = allValues
-      return
-    }
-    setUndoStack((stack) => [...stack.slice(-(UNDO_LIMIT - 1)), previousValuesRef.current])
-    previousValuesRef.current = allValues
-    setDirty(true)
+  const scheduleAutosave = () => {
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
     autosaveTimerRef.current = setTimeout(autosave, AUTOSAVE_DELAY_MS)
   }
 
+  // antd calls this only for edits made in the form. Setting values from code
+  // (`undo`, `loadSavedCopy`) does not call it, so those keep the history in
+  // step themselves - there is nothing to skip.
+  const onValuesChange = (_changed, allValues) => {
+    undoStackRef.current = [
+      ...undoStackRef.current.slice(-(UNDO_LIMIT - 1)),
+      previousValuesRef.current,
+    ]
+    setUndoCount(undoStackRef.current.length)
+    previousValuesRef.current = allValues
+    setDirty(true)
+    scheduleAutosave()
+  }
+
   const undo = () => {
-    setUndoStack((stack) => {
-      if (stack.length === 0) return stack
-      const previous = stack[stack.length - 1]
-      skipNextChangeRef.current = true
-      previousValuesRef.current = previous
-      form.setFieldsValue(previous)
-      setDirty(true)
-      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
-      autosaveTimerRef.current = setTimeout(autosave, AUTOSAVE_DELAY_MS)
-      return stack.slice(0, -1)
-    })
+    const stack = undoStackRef.current
+    if (stack.length === 0) return
+    const previous = stack[stack.length - 1]
+    undoStackRef.current = stack.slice(0, -1)
+    setUndoCount(undoStackRef.current.length)
+    previousValuesRef.current = previous
+    form.setFieldsValue(previous)
+    setDirty(true)
+    scheduleAutosave()
   }
 
   // Leaving the page (route change or unmount) flushes any edit still
@@ -315,7 +319,6 @@ function CvForm({ cv }) {
   /** The other copy wins: load it into the form. */
   const loadSavedCopy = () => {
     const values = toFormValues(conflict.data)
-    skipNextChangeRef.current = true
     form.setFieldsValue(values)
     previousValuesRef.current = values
     setSaved(conflict)
@@ -323,7 +326,8 @@ function CvForm({ cv }) {
     setDirty(false)
     // The undo stack is for this edit's history; a different saved copy
     // starts a fresh one.
-    setUndoStack([])
+    undoStackRef.current = []
+    setUndoCount(0)
     message.info('Loaded the saved copy.')
   }
 
@@ -365,7 +369,7 @@ function CvForm({ cv }) {
               loading={updateCv.isPending}
               suffixIcon={<Icon src={chevronDownIcon} className={styles.fieldIcon} />}
             />
-            <Button onClick={undo} disabled={undoStack.length === 0}>
+            <Button onClick={undo} disabled={undoCount === 0}>
               Undo
             </Button>
             <span className={styles.saveStatus} role="status">

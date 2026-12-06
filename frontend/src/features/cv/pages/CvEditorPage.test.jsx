@@ -262,4 +262,53 @@ describe('CvEditorPage', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body.data.summary).toBe('I build APIs.')
   })
+
+  it('still saves an edit made after Undo, once the undo’s own save is done', async () => {
+    const writes = setup()
+    renderEditor()
+
+    const summary = await screen.findByLabelText('A few lines about you')
+    await userEvent.type(summary, 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 4000 })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+
+    await userEvent.type(summary, 'y')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes')
+    await waitFor(() => expect(writes).toHaveLength(2), { timeout: 4000 })
+    expect(writes[1].body.data.summary).toBe('I build APIs.y')
+  }, 15000)
+
+  it('saves an edit made after loading the saved copy', async () => {
+    const theirs = savedCv({
+      version: 3,
+      data: { ...savedCv().data, summary: 'From the other tab' },
+    })
+    const writes = setup({
+      onPut: (config, body, call) =>
+        call === 1
+          ? Promise.reject(
+              httpError(config, 409, {
+                detail: 'This CV was changed somewhere else.',
+                code: 'cv_version_conflict',
+                current: theirs,
+              }),
+            )
+          : ok(config, { ...theirs, version: body.version + 1, data: body.data }),
+    })
+    renderEditor()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Use the saved copy' }))
+    const summary = screen.getByLabelText('A few lines about you')
+    await waitFor(() => expect(summary).toHaveValue('From the other tab'))
+
+    await userEvent.type(summary, '!')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes')
+    await waitFor(() => expect(writes).toHaveLength(2), { timeout: 4000 })
+    expect(writes[1].body.version).toBe(3)
+    expect(writes[1].body.data.summary).toBe('From the other tab!')
+  }, 15000)
 })
