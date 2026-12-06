@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   Alert,
@@ -11,6 +11,7 @@ import {
   Input,
   Modal,
   Row,
+  Segmented,
   Select,
   Spin,
 } from 'antd'
@@ -25,7 +26,9 @@ import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 
 import BulletList from '../components/BulletList'
+import CvPreview from '../components/CvPreview'
 import EntryList from '../components/EntryList'
+import SectionsPanel from '../components/SectionsPanel'
 import { useCv, useSaveCv, useUpdateCv } from '../hooks/useCvs'
 import { fieldErrorsFrom, toCvData, toFormValues } from '../lib/cvForm'
 import { CV_LIMITS, CV_TEMPLATES, ENTRY_SECTIONS } from '../lib/cvLimits'
@@ -189,6 +192,31 @@ function CustomSections() {
 }
 
 /**
+ * The preview, following the form. It watches the form itself, so typing
+ * re-renders only this, not every field; and it lags a beat behind the
+ * keystrokes so typing stays smooth.
+ *
+ * @param {{ form: import('antd').FormInstance, initial: import('../api/cv.api').CvData, saved: import('../api/cv.api').Cv }} props
+ */
+function LivePreview({ form, initial, saved }) {
+  const values = Form.useWatch([], form, { preserve: true })
+  const liveValues = useDeferredValue(values)
+  const data = useMemo(
+    () => toCvData(liveValues ?? toFormValues(initial), saved.data),
+    [liveValues, initial, saved.data],
+  )
+  return (
+    <CvPreview
+      data={data}
+      template={saved.template}
+      marks={saved.marks}
+      saved={saved.data}
+      recommendations={saved.recommendations}
+    />
+  )
+}
+
+/**
  * The CV's form. Saving sends the whole content with the version it started
  * from; if the CV was saved somewhere else meanwhile (a 409), the user picks
  * which copy to keep (ADR 0030 decision 5). Edits auto-save after a pause,
@@ -211,6 +239,8 @@ function CvForm({ cv }) {
   // only so the Undo button knows when to enable.
   const undoStackRef = useRef([])
   const [undoCount, setUndoCount] = useState(0)
+  // On a narrow screen the form and the preview take turns; wide, both show.
+  const [pane, setPane] = useState('edit')
 
   // Refs so the debounce timer and the flush-on-leave effect always act on
   // the latest values, not the ones from the render that scheduled them.
@@ -381,117 +411,149 @@ function CvForm({ cv }) {
           </div>
         </div>
 
-        <Section title="About you">
-          <Row gutter={12}>
-            <Col xs={24} sm={12}>
-              <Form.Item name={['basics', 'full_name']} label="Full name">
-                <Input maxLength={CV_LIMITS.fullName} />
+        <Segmented
+          className={styles.paneSwitch}
+          aria-label="Show"
+          value={pane}
+          onChange={setPane}
+          options={[
+            { value: 'edit', label: 'Edit' },
+            { value: 'preview', label: 'Preview' },
+          ]}
+        />
+
+        <div className={styles.workspace}>
+          <div className={styles.editPane} data-active={pane === 'edit'}>
+            <Section title="About you">
+              <Row gutter={12}>
+                <Col xs={24} sm={12}>
+                  <Form.Item name={['basics', 'full_name']} label="Full name">
+                    <Input maxLength={CV_LIMITS.fullName} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item name={['basics', 'headline']} label="Headline">
+                    <Input maxLength={CV_LIMITS.headline} placeholder="e.g. Backend developer" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <Row gutter={12}>
+                <Col xs={24} sm={8}>
+                  <Form.Item name={['basics', 'city']} label="City">
+                    <Input maxLength={CV_LIMITS.city} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={8}>
+                  <Form.Item
+                    name={['basics', 'email']}
+                    label="Email"
+                    rules={[{ type: 'email', message: 'Enter a valid email' }]}
+                  >
+                    <Input maxLength={CV_LIMITS.email} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={8}>
+                  <Form.Item name={['basics', 'phone']} label="Phone">
+                    <Input maxLength={CV_LIMITS.phone} />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <span className={styles.subLabel}>Links</span>
+              <LinksList />
+            </Section>
+
+            <Section title="Summary">
+              <Form.Item name="summary" label="A few lines about you" className={styles.last}>
+                <Input.TextArea
+                  autoSize={{ minRows: 3, maxRows: 8 }}
+                  maxLength={CV_LIMITS.summary}
+                  showCount
+                  placeholder="What you do, what you're good at, and what you're looking for."
+                />
               </Form.Item>
-            </Col>
-            <Col xs={24} sm={12}>
-              <Form.Item name={['basics', 'headline']} label="Headline">
-                <Input maxLength={CV_LIMITS.headline} placeholder="e.g. Backend developer" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={12}>
-            <Col xs={24} sm={8}>
-              <Form.Item name={['basics', 'city']} label="City">
-                <Input maxLength={CV_LIMITS.city} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={8}>
-              <Form.Item
-                name={['basics', 'email']}
-                label="Email"
-                rules={[{ type: 'email', message: 'Enter a valid email' }]}
+            </Section>
+
+            {['experience', 'education'].map((section) => (
+              <Section
+                key={section}
+                title={
+                  <SectionTitle
+                    title={ENTRY_SECTIONS[section].title}
+                    name={section}
+                    max={CV_LIMITS.entries}
+                  />
+                }
               >
-                <Input maxLength={CV_LIMITS.email} />
+                <EntryList section={section} marks={saved.marks?.[section]} />
+              </Section>
+            ))}
+
+            <Section title="Skills">
+              <Form.Item
+                name="skills"
+                extra={`Up to ${CV_LIMITS.skills}. Press Enter after each.`}
+                rules={[
+                  {
+                    validator: (_rule, skills = []) =>
+                      skills.length > CV_LIMITS.skills
+                        ? Promise.reject(new Error(`At most ${CV_LIMITS.skills} skills`))
+                        : skills.some((skill) => skill.trim().length > CV_LIMITS.skill)
+                          ? Promise.reject(
+                              new Error(`A skill can be at most ${CV_LIMITS.skill} characters`),
+                            )
+                          : Promise.resolve(),
+                  },
+                ]}
+              >
+                <Select
+                  mode="tags"
+                  aria-label="Skills"
+                  placeholder="e.g. Python, React"
+                  open={false}
+                />
               </Form.Item>
-            </Col>
-            <Col xs={24} sm={8}>
-              <Form.Item name={['basics', 'phone']} label="Phone">
-                <Input maxLength={CV_LIMITS.phone} />
+            </Section>
+
+            {['projects', 'certifications'].map((section) => (
+              <Section
+                key={section}
+                title={
+                  <SectionTitle
+                    title={ENTRY_SECTIONS[section].title}
+                    name={section}
+                    max={CV_LIMITS.entries}
+                  />
+                }
+              >
+                <EntryList section={section} />
+              </Section>
+            ))}
+
+            <Section
+              title={<SectionTitle title="Languages" name="languages" max={CV_LIMITS.languages} />}
+            >
+              <LanguagesList />
+            </Section>
+
+            <Section
+              title={<SectionTitle title="Other sections" name="custom" max={CV_LIMITS.custom} />}
+            >
+              <CustomSections />
+            </Section>
+            <Section title="Sections">
+              <p className={styles.hint}>
+                Move a section up or down, or hide it. This also sets the order of the PDF.
+              </p>
+              <Form.Item name="layout" noStyle>
+                <SectionsPanel />
               </Form.Item>
-            </Col>
-          </Row>
-          <span className={styles.subLabel}>Links</span>
-          <LinksList />
-        </Section>
+            </Section>
+          </div>
 
-        <Section title="Summary">
-          <Form.Item name="summary" label="A few lines about you" className={styles.last}>
-            <Input.TextArea
-              autoSize={{ minRows: 3, maxRows: 8 }}
-              maxLength={CV_LIMITS.summary}
-              showCount
-              placeholder="What you do, what you're good at, and what you're looking for."
-            />
-          </Form.Item>
-        </Section>
-
-        {['experience', 'education'].map((section) => (
-          <Section
-            key={section}
-            title={
-              <SectionTitle
-                title={ENTRY_SECTIONS[section].title}
-                name={section}
-                max={CV_LIMITS.entries}
-              />
-            }
-          >
-            <EntryList section={section} marks={saved.marks?.[section]} />
-          </Section>
-        ))}
-
-        <Section title="Skills">
-          <Form.Item
-            name="skills"
-            extra={`Up to ${CV_LIMITS.skills}. Press Enter after each.`}
-            rules={[
-              {
-                validator: (_rule, skills = []) =>
-                  skills.length > CV_LIMITS.skills
-                    ? Promise.reject(new Error(`At most ${CV_LIMITS.skills} skills`))
-                    : skills.some((skill) => skill.trim().length > CV_LIMITS.skill)
-                      ? Promise.reject(
-                          new Error(`A skill can be at most ${CV_LIMITS.skill} characters`),
-                        )
-                      : Promise.resolve(),
-              },
-            ]}
-          >
-            <Select mode="tags" aria-label="Skills" placeholder="e.g. Python, React" open={false} />
-          </Form.Item>
-        </Section>
-
-        {['projects', 'certifications'].map((section) => (
-          <Section
-            key={section}
-            title={
-              <SectionTitle
-                title={ENTRY_SECTIONS[section].title}
-                name={section}
-                max={CV_LIMITS.entries}
-              />
-            }
-          >
-            <EntryList section={section} />
-          </Section>
-        ))}
-
-        <Section
-          title={<SectionTitle title="Languages" name="languages" max={CV_LIMITS.languages} />}
-        >
-          <LanguagesList />
-        </Section>
-
-        <Section
-          title={<SectionTitle title="Other sections" name="custom" max={CV_LIMITS.custom} />}
-        >
-          <CustomSections />
-        </Section>
+          <div className={styles.previewPane} data-active={pane === 'preview'}>
+            <LivePreview form={form} initial={cv.data} saved={saved} />
+          </div>
+        </div>
       </Form>
 
       <Modal

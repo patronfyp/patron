@@ -1,0 +1,183 @@
+/* The CV on paper. The paper and its fonts are a document, not the app's UI:
+   they follow the three PDF templates (backend cvs/pdf.py), whose green is the
+   accent token. The page frame uses --patron-* variables from config/theme.js. */
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pages {
+  margin: 0;
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-text-tertiary);
+}
+
+.tooLong {
+  color: var(--patron-status-danger-text, var(--patron-text-primary));
+}
+
+.frame {
+  overflow: hidden;
+  padding: 12px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-muted);
+}
+
+/* A4 at 96 dpi; `zoom` fits it to the pane. */
+.paper {
+  position: relative;
+  box-sizing: border-box;
+  width: 794px;
+  padding: 60px;
+  background: #fff;
+  color: var(--patron-text-primary);
+  box-shadow: var(--patron-elevation-button);
+}
+
+.content {
+  min-width: 0;
+}
+
+.pageBreak {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed var(--patron-border-default);
+  font: var(--patron-type-caption);
+  letter-spacing: var(--patron-type-caption-tracking);
+  color: var(--patron-text-tertiary);
+  text-align: right;
+  pointer-events: none;
+}
+
+.name {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.headline,
+.contact {
+  margin: 2px 0 0;
+}
+
+.contact {
+  color: var(--patron-text-secondary);
+}
+
+.heading {
+  margin: 13px 0 4px;
+  padding-bottom: 2px;
+}
+
+.paper p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.entry {
+  margin-bottom: 7px;
+}
+
+.entryRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.when {
+  flex: none;
+  color: var(--patron-text-tertiary);
+}
+
+.where {
+  color: var(--patron-text-secondary);
+}
+
+.bullets {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  color: var(--patron-accent-text);
+  font-weight: 600;
+}
+
+.quote {
+  font-style: italic;
+}
+
+.by {
+  color: var(--patron-text-secondary);
+  margin-bottom: 7px;
+}
+
+/* Classic: serif, centred heading, capitals. */
+.classic {
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.classic .name {
+  font-size: 27px;
+  text-align: center;
+}
+
+.classic .headline,
+.classic .contact {
+  text-align: center;
+}
+
+.classic .heading {
+  font-size: 15px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--patron-text-primary);
+}
+
+/* Modern: sans-serif, green headings. */
+.modern {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13.3px;
+  line-height: 1.35;
+}
+
+.modern .name {
+  font-size: 29px;
+  color: var(--patron-accent-primary);
+}
+
+.modern .heading {
+  font-size: 15px;
+  color: var(--patron-accent-primary);
+  border-bottom: 1px solid var(--patron-accent-primary);
+}
+
+/* Compact: smaller type and margins, more on each page. */
+.compact {
+  padding: 42px; /* 11 mm, as the PDF's Compact page */
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.compact .name {
+  font-size: 21px;
+}
+
+.compact .heading {
+  margin-top: 8px;
+  font-size: 12.5px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--patron-text-tertiary);
+}
+
+.compact .entry {
+  margin-bottom: 4px;
+}
