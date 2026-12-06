@@ -31,7 +31,7 @@ import CvPreview from '../components/CvPreview'
 import EntryList from '../components/EntryList'
 import RecommendationPicker from '../components/RecommendationPicker'
 import SectionsPanel from '../components/SectionsPanel'
-import { useCv, useSaveCv, useUpdateCv } from '../hooks/useCvs'
+import { useCv, useDownloadCvPdf, useSaveCv, useUpdateCv } from '../hooks/useCvs'
 import { useReceivedRecommendations } from '../hooks/useReceivedRecommendations'
 import { fieldErrorsFrom, toCvData, toFormValues } from '../lib/cvForm'
 import { CV_LIMITS, CV_TEMPLATES, ENTRY_SECTIONS } from '../lib/cvLimits'
@@ -280,27 +280,69 @@ function CvForm({ cv }) {
     dirtyRef.current = dirty
   }, [saved, conflict, dirty])
 
-  const send = (base, version, { silent = false } = {}) =>
-    saveCv.mutate(
-      { id: cv.id, version, data: toCvData(form.getFieldsValue(true), base.data) },
-      {
-        onSuccess: (next) => {
-          setSaved(next)
-          setConflict(null)
-          setDirty(false)
-          if (!silent) message.success('CV saved.')
-        },
-        onError: (error) => {
-          if (error?.response?.data?.code === 'cv_version_conflict') {
-            setConflict(error.response.data.current)
-            return
-          }
-          if (silent) return
+  // The save in flight, if any, so something that needs the CV saved (the PDF)
+  // can wait for it instead of starting a second save from the same version.
+  const inflightRef = useRef(null)
+
+  /**
+   * Save the form. Resolves true when saved, false when not (a conflict, or
+   * an error). `silent` skips the "CV saved." message and shows no errors,
+   * for auto-save; `loud` shows errors even then.
+   */
+  const send = (base, version, { silent = false, loud = false } = {}) => {
+    const attempt = saveCv
+      .mutateAsync({ id: cv.id, version, data: toCvData(form.getFieldsValue(true), base.data) })
+      .then((next) => {
+        // The refs first, not only the state: whoever was waiting for this save
+        // (the PDF) carries on before React has rendered again, and must not
+        // see the old version or the old "unsaved" flag.
+        savedRef.current = next
+        conflictRef.current = null
+        dirtyRef.current = false
+        setSaved(next)
+        setConflict(null)
+        setDirty(false)
+        if (!silent) message.success('CV saved.')
+        return true
+      })
+      .catch((error) => {
+        if (error?.response?.data?.code === 'cv_version_conflict') {
+          conflictRef.current = error.response.data.current
+          setConflict(error.response.data.current)
+          return false
+        }
+        if (!silent || loud) {
           form.setFields(fieldErrorsFrom(error))
           message.error(getApiErrorMessage(error, 'Could not save this CV. Please try again.'))
-        },
-      },
-    )
+        }
+        return false
+      })
+      .finally(() => {
+        if (inflightRef.current === attempt) inflightRef.current = null
+      })
+    inflightRef.current = attempt
+    return attempt
+  }
+
+  const downloadPdf = useDownloadCvPdf()
+
+  /** The PDF is made from the saved CV, so what is on screen is saved first. */
+  const downloadCurrentPdf = async () => {
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
+    if (inflightRef.current) await inflightRef.current
+    if (conflictRef.current) return
+    if (dirtyRef.current) {
+      const savedNow = await send(savedRef.current, savedRef.current.version, {
+        silent: true,
+        loud: true,
+      })
+      if (!savedNow) return
+    }
+    downloadPdf.mutate(cv.id, {
+      onError: (error) =>
+        message.error(getApiErrorMessage(error, 'Could not make the PDF. Please try again.')),
+    })
+  }
 
   const save = async () => {
     try {
@@ -429,6 +471,9 @@ function CvForm({ cv }) {
             <span className={styles.saveStatus} role="status">
               {saveCv.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}
             </span>
+            <Button onClick={downloadCurrentPdf} loading={downloadPdf.isPending}>
+              Download PDF
+            </Button>
             <Button type="primary" onClick={save} loading={saveCv.isPending}>
               Save
             </Button>

@@ -1,4 +1,5 @@
 import { api } from '@/shared/api/client'
+import { filenameFrom } from '@/shared/lib/saveBlob'
 
 /**
  * The backend's CvSummary (#166, ADR 0030): one row of "My CVs", no content.
@@ -99,6 +100,35 @@ export async function updateCv({ id, ...changes }) {
 export async function duplicateCv(id) {
   const response = await api.post(`${URL}/${id}/duplicate`)
   return response.data
+}
+
+/**
+ * GET /api/v1/cvs/{id}/pdf - the saved CV as a PDF, as a file the browser can
+ * save. It is made from what is saved, not from what is on screen. A refusal
+ * (more than 3 pages, too many PDFs this hour) comes back as a normal error
+ * with its `detail`.
+ *
+ * @returns {Promise<{ blob: Blob, filename: string }>}
+ */
+export async function downloadCvPdf(id) {
+  try {
+    const response = await api.get(`${URL}/${id}/pdf`, { responseType: 'blob' })
+    return {
+      blob: response.data,
+      filename: filenameFrom(response.headers['content-disposition'], 'cv.pdf'),
+    }
+  } catch (error) {
+    // The error's JSON body arrives as a Blob when a blob was asked for.
+    const body = error?.response?.data
+    if (body instanceof Blob) {
+      try {
+        error.response.data = JSON.parse(await body.text())
+      } catch {
+        // Not JSON: leave it, the caller's fallback message is used.
+      }
+    }
+    throw error
+  }
 }
 
 /** DELETE /api/v1/cvs/{id} */

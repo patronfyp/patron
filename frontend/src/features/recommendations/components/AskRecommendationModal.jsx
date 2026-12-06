@@ -1,8 +1,9 @@
 import { useState } from 'react'
 
-import { App, Button, Input, Modal } from 'antd'
+import { App, Button, Input, Modal, Select } from 'antd'
 import { useNavigate } from 'react-router-dom'
 
+import { useCvs } from '@/features/cv'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
@@ -30,10 +31,18 @@ function AskRecommendationModal({ open, onClose, job }) {
   const [endorser, setEndorser] = useState(null)
   const [note, setNote] = useState('')
   const [sent, setSent] = useState(false)
+  // Which CV they can read: untouched (the default CV, if I have one), my
+  // uploaded one ('uploaded'), or the id of a CV Builder CV.
+  const [cvChoice, setCvChoice] = useState(undefined)
+  // Only asked for once there is someone to ask: not on every job page.
+  const { data: cvs } = useCvs({ enabled: open && Boolean(endorser) })
+  const defaultCv = cvs?.find((cv) => cv.is_default)?.id ?? 'uploaded'
+  const chosenCv = cvChoice ?? defaultCv
 
   const reset = () => {
     setEndorser(null)
     setNote('')
+    setCvChoice(undefined)
     setSent(false)
     requestRecommendation.reset()
   }
@@ -45,7 +54,12 @@ function AskRecommendationModal({ open, onClose, job }) {
 
   const send = () => {
     requestRecommendation.mutate(
-      { jobId: job.id, endorserId: endorser.user_id, note: note.trim() },
+      {
+        jobId: job.id,
+        endorserId: endorser.user_id,
+        note: note.trim(),
+        cvId: cvs?.length && chosenCv !== 'uploaded' ? chosenCv : undefined,
+      },
       {
         onSuccess: () => setSent(true),
         onError: (error) =>
@@ -102,6 +116,26 @@ function AskRecommendationModal({ open, onClose, job }) {
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />
+        {cvs?.length ? (
+          <>
+            <label className={`${styles.label} ${styles.cvLabel}`} htmlFor="recommendation-cv">
+              The CV they can read
+            </label>
+            <Select
+              id="recommendation-cv"
+              value={chosenCv}
+              onChange={setCvChoice}
+              options={[
+                ...cvs.map((cv) => ({
+                  value: cv.id,
+                  label: cv.is_default ? `${cv.name} (default)` : cv.name,
+                })),
+                { value: 'uploaded', label: 'My uploaded CV, if I have one' },
+              ]}
+            />
+            <p className={styles.hint}>They can read it only while they decide on your request.</p>
+          </>
+        ) : null}
       </div>
     )
     footer = (

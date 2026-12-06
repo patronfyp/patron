@@ -36,3 +36,14 @@
   font: var(--patron-type-body);
   color: var(--patron-text-secondary);
 }
+
+.hint {
+  margin: 0;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-tertiary);
+}
+
+/* Clear of the note box's character count above it. */
+.cvLabel {
+  margin-top: 8px;
+}

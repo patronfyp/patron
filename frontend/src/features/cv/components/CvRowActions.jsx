@@ -5,7 +5,7 @@ import dotsIcon from '@/assets/icons/dots-18.svg'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 
-import { useDeleteCv, useDuplicateCv, useUpdateCv } from '../hooks/useCvs'
+import { useDeleteCv, useDownloadCvPdf, useDuplicateCv, useUpdateCv } from '../hooks/useCvs'
 
 /**
  * The "⋯" menu on a CV in the list (#173): rename opens a modal, everything
@@ -23,6 +23,7 @@ function CvRowActions({ cv, full, onRename }) {
   const updateCv = useUpdateCv()
   const duplicateCv = useDuplicateCv()
   const deleteCv = useDeleteCv()
+  const downloadPdf = useDownloadCvPdf()
 
   const fail = (fallback) => (error) => message.error(getApiErrorMessage(error, fallback))
 
@@ -37,6 +38,18 @@ function CvRowActions({ cv, full, onRename }) {
       onSuccess: (copy) => navigate(`/cvs/${copy.id}`),
       onError: fail('Could not duplicate this CV. Please try again.'),
     })
+
+  const download = () => {
+    message.loading({ key: `pdf-${cv.id}`, content: 'Making the PDF…' })
+    downloadPdf.mutate(cv.id, {
+      onSuccess: () => message.destroy(`pdf-${cv.id}`),
+      onError: (error) =>
+        message.error({
+          key: `pdf-${cv.id}`,
+          content: getApiErrorMessage(error, 'Could not make the PDF. Please try again.'),
+        }),
+    })
+  }
 
   const confirmDelete = () =>
     modal.confirm({
@@ -53,6 +66,7 @@ function CvRowActions({ cv, full, onRename }) {
 
   const items = [
     { key: 'rename', label: 'Rename' },
+    { key: 'pdf', label: 'Download PDF' },
     ...(full ? [] : [{ key: 'duplicate', label: 'Duplicate' }]),
     ...(cv.is_default ? [] : [{ key: 'default', label: 'Set as default' }]),
     { key: 'delete', label: 'Delete', danger: true },
@@ -62,6 +76,7 @@ function CvRowActions({ cv, full, onRename }) {
     items,
     onClick: ({ key }) => {
       if (key === 'rename') onRename()
+      if (key === 'pdf') download()
       if (key === 'duplicate') duplicate()
       if (key === 'default') setDefault()
       if (key === 'delete') confirmDelete()

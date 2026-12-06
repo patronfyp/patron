@@ -10,6 +10,7 @@ import { personSubline } from '@/features/connections'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
+import { saveBlob } from '@/shared/lib/saveBlob'
 
 import { downloadCandidateCv } from '../api/recommendations.api'
 import RecommendationStatusChip from '../components/RecommendationStatusChip'
@@ -34,14 +35,7 @@ import styles from './RecommendationDetailPage.module.css'
 async function saveCv(id, message) {
   try {
     const { blob, filename } = await downloadCandidateCv(id)
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.click()
-    // Some browsers start the download on the next tick, after `click()`
-    // returns - revoking right away can cancel it.
-    setTimeout(() => URL.revokeObjectURL(url), 0)
+    saveBlob(blob, filename)
   } catch (error) {
     message.error(getApiErrorMessage(error, 'Could not download the CV.'))
   }

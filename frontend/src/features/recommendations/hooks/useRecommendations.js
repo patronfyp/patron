@@ -101,7 +101,7 @@ function useRecommendationWrite(mutationFn) {
   })
 }
 
-/** `mutate({ jobId, endorserId, note })` */
+/** `mutate({ jobId, endorserId, note, cvId? })` */
 export const useRequestRecommendation = () => useRecommendationWrite(requestRecommendation)
 /** `mutate({ jobId, candidateId, recommendation })` */
 export const useRecommendSomeone = () => useRecommendationWrite(recommendSomeone)
