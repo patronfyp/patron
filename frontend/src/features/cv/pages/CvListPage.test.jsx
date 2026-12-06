@@ -3,13 +3,20 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App as AntApp } from 'antd'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { saveBlob } from '@/shared/lib/saveBlob'
 import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
 
 import { savedCv } from '../test/cvData'
 
 import CvListPage from './CvListPage'
+
+// The download itself is the browser's: only what is handed over is checked.
+vi.mock('@/shared/lib/saveBlob', async (original) => ({
+  ...(await original()),
+  saveBlob: vi.fn(),
+}))
 
 const summary = (extra) => {
   const {
@@ -23,10 +30,19 @@ const summary = (extra) => {
   return { id, name, template, is_default: isDefault, version, updated_at: updatedAt }
 }
 
-function setup(items) {
+function setup(items, { pdf } = {}) {
   const writes = []
   fakeNetwork((config) => {
     if (config.method === 'get' && config.url === '/api/v1/cvs') return ok(config, { items })
+    if (config.method === 'get' && config.url.endsWith('/pdf')) {
+      if (pdf) return pdf(config)
+      return {
+        ...ok(config, new Blob(['%PDF-'])),
+        headers: {
+          'content-disposition': `attachment; filename="${config.url.split('/')[4]}.pdf"`,
+        },
+      }
+    }
     const body = config.data ? JSON.parse(config.data) : {}
     writes.push({ method: config.method, url: config.url, body })
     return ok(config, savedCv({ id: 'cv-new', name: body.name, template: body.template }))
@@ -50,7 +66,10 @@ function renderList() {
   )
 }
 
-afterEach(() => restoreNetwork())
+afterEach(() => {
+  restoreNetwork()
+  vi.mocked(saveBlob).mockClear()
+})
 
 describe('CvListPage', () => {
   it('lists my CVs, marks the default, and links each to its editor', async () => {
@@ -194,5 +213,42 @@ describe('CvListPage', () => {
       expect(writes.some((w) => w.method === 'delete' && w.url === '/api/v1/cvs/cv-1')).toBe(true),
     )
     expect(await screen.findByText('“Backend CV” is deleted.')).toBeInTheDocument()
+  })
+
+  it('downloads a CV’s PDF from its menu', async () => {
+    const writes = setup([summary(), summary({ id: 'cv-2', name: 'Data CV', is_default: false })])
+    renderList()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Data CV' }))
+    await userEvent.click(await screen.findByText('Download PDF'))
+
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledOnce())
+    expect(saveBlob.mock.calls[0][1]).toBe('cv-2.pdf')
+    expect(writes).toEqual([])
+  })
+
+  it('says why a PDF was refused', async () => {
+    setup([summary()], {
+      pdf: (config) => {
+        const error = new Error('refused')
+        error.response = {
+          status: 429,
+          config,
+          data: new Blob([
+            JSON.stringify({ detail: 'Too many attempts. Try again in 40 minutes.' }),
+          ]),
+        }
+        throw error
+      },
+    })
+    renderList()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Backend CV' }))
+    await userEvent.click(await screen.findByText('Download PDF'))
+
+    expect(
+      await screen.findByText('Too many attempts. Try again in 40 minutes.'),
+    ).toBeInTheDocument()
+    expect(saveBlob).not.toHaveBeenCalled()
   })
 })

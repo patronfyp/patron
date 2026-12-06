@@ -1,4 +1,5 @@
 import { api } from '@/shared/api/client'
+import { filenameFrom } from '@/shared/lib/saveBlob'
 
 /**
  * @typedef {object} JobBrief
@@ -34,12 +35,17 @@ import { api } from '@/shared/api/client'
  * @property {string} created_at
  */
 
-/** POST /api/v1/recommendations/requests - ask a connection to recommend me for an open job. */
-export async function requestRecommendation({ jobId, endorserId, note }) {
+/**
+ * POST /api/v1/recommendations/requests - ask a connection to recommend me for
+ * an open job. `cvId`, if given, is one of my CV Builder CVs for them to read
+ * while they decide (#170); without it they read my uploaded CV.
+ */
+export async function requestRecommendation({ jobId, endorserId, note, cvId }) {
   const response = await api.post('/api/v1/recommendations/requests', {
     job_id: jobId,
     endorser_id: endorserId,
     note: note || null,
+    ...(cvId ? { cv_id: cvId } : {}),
   })
   return response.data
 }
@@ -119,7 +125,6 @@ export async function withdrawRecommendation(id) {
  */
 export async function downloadCandidateCv(id) {
   const response = await api.get(`/api/v1/recommendations/${id}/cv`, { responseType: 'blob' })
-  const disposition = response.headers['content-disposition'] ?? ''
-  const filename = decodeURIComponent(disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1] ?? 'cv')
+  const filename = filenameFrom(response.headers['content-disposition'], 'cv')
   return { blob: response.data, filename }
 }
