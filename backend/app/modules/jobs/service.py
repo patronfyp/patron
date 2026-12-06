@@ -32,6 +32,7 @@ from app.modules.companies.models import Company, MemberRole
 from app.modules.endorsements import service as endorsements
 from app.modules.endorsements.schemas import CompanyRecommendationPage
 from app.modules.profiles import service as profiles
+from app.modules.skills import service as skills_service
 
 from . import matching, repository
 from .models import Job, JobStatus
@@ -149,6 +150,7 @@ async def create_job(session: AsyncSession, user: User, payload: JobCreate) -> J
     company_id = await _company_id(session, user, write=True)
     fields = payload.model_dump(mode="json", exclude_none=True)
     job = Job(company_id=company_id, created_by=user.id, **fields)
+    await skills_service.record(session, [], job.skills or [])
     return JobRead.model_validate(await repository.add(session, job))
 
 
@@ -158,6 +160,7 @@ async def update_job(
     """Change only the fields sent. An open job can't lose what publishing needs."""
     company_id = await _company_id(session, user, write=True)
     job = await _get(session, company_id, job_id)
+    skills_before = list(job.skills or [])
     for field, value in payload.model_dump(mode="json", exclude_unset=True).items():
         if value is None and field not in _CLEARABLE:
             raise UnprocessableError(f"{field} can't be empty")
@@ -167,6 +170,7 @@ async def update_job(
     _check_salary(job)
     if job.status == JobStatus.OPEN and (missing := _missing_to_publish(job)):
         raise UnprocessableError(f"An open job needs {', '.join(missing)}.")
+    await skills_service.record(session, skills_before, job.skills or [])
     return JobRead.model_validate(await repository.save(session, job))
 
 

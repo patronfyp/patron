@@ -21,6 +21,7 @@ from app.modules.endorsements import models as endorsements_models  # noqa: F401
 from app.modules.jobs import models as jobs_models  # noqa: F401
 from app.modules.notifications import models as notifications_models  # noqa: F401
 from app.modules.profiles import models as profiles_models  # noqa: F401
+from app.modules.skills import models as skills_models  # noqa: F401
 from app.modules.verification import models as verification_models  # noqa: F401
 
 # this is the Alembic Config object, which provides

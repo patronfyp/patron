@@ -12,6 +12,7 @@ from app.core.uploads import FileKind, read_upload
 from app.modules.auth import repository as auth_repository
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
+from app.modules.skills import service as skills_service
 from app.modules.verification import repository as verification_repository
 from app.modules.verification.models import DocumentStatus, VerificationKind
 
@@ -95,6 +96,9 @@ async def update_profile(session: AsyncSession, user: User, payload: ProfileUpda
     salary_max = changes.get("salary_max", profile.salary_max)
     if salary_min is not None and salary_max is not None and salary_min > salary_max:
         raise UnprocessableError("The minimum salary can't be more than the maximum.")
+
+    if "skills" in changes:
+        await skills_service.record(session, profile.skills, changes["skills"])
 
     for field, value in changes.items():
         setattr(profile, field, value)
