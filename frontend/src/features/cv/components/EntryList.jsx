@@ -90,7 +90,11 @@ function EntryList({ section, marks = [] }) {
                 <Form.Item name={[field.name, 'current']} valuePropName="checked">
                   <Checkbox>I’m still here</Checkbox>
                 </Form.Item>
-                <BulletList name={[field.name, 'bullets']} label="Points" />
+                <BulletList
+                  name={[field.name, 'bullets']}
+                  basePath={[section, field.name, 'bullets']}
+                  label="Points"
+                />
               </fieldset>
             )
           })}

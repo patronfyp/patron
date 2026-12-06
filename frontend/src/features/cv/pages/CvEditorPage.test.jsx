@@ -30,7 +30,17 @@ function httpError(config, status, data) {
  * A fake API holding one CV; `onPut` decides each save's answer. `received` is
  * the recommendations I can choose from, `skills` what the autocomplete offers.
  */
-function setup({ cv = savedCv(), onPut, received = [], skills = [], pdf } = {}) {
+function setup({
+  cv = savedCv(),
+  onPut,
+  received = [],
+  skills = [],
+  pdf,
+  aiAvailable = true,
+  improve,
+  tailor,
+  jobs = [],
+} = {}) {
   const writes = []
   fakeNetwork((config) => {
     if (config.method === 'get' && config.url === URL) {
@@ -43,6 +53,21 @@ function setup({ cv = savedCv(), onPut, received = [], skills = [], pdf } = {}) 
     }
     if (config.method === 'get' && config.url === '/api/v1/skills') {
       return ok(config, { items: skills })
+    }
+    if (config.method === 'get' && config.url === '/api/v1/ai/status') {
+      return ok(config, { available: aiAvailable })
+    }
+    if (config.method === 'get' && config.url === '/api/v1/jobs') {
+      return ok(config, { items: jobs, total: jobs.length })
+    }
+    // The AI's answers, recorded with the writes: whether they came before or
+    // after a save matters (they read the saved CV).
+    if (config.method === 'post' && config.url.includes('/ai/')) {
+      const body = JSON.parse(config.data)
+      writes.push({ method: 'post', url: config.url, body })
+      const answer = config.url.endsWith('/improve') ? improve : tailor
+      if (!answer) throw httpError(config, 503, { detail: 'AI is unavailable right now.' })
+      return answer(config, body)
     }
     if (config.method === 'get' && config.url === `${URL}/pdf`) {
       // Recorded with the writes: whether it came before or after a save matters.
@@ -593,6 +618,325 @@ describe('CvEditorPage', () => {
 
       await waitFor(() => expect(saveBlob).toHaveBeenCalledOnce())
       expect(writes.map((write) => write.method)).toEqual(['put', 'get'])
+    })
+  })
+
+  describe('Improve with AI', () => {
+    const improved = (text) => (config) => ok(config, { text })
+    const preview = () => within(screen.getByRole('document', { name: 'CV preview' }))
+
+    it('suggests a better summary and changes nothing until it is used', async () => {
+      const writes = setup({
+        improve: improved('Backend developer who builds reliable payment APIs.'),
+      })
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Improve summary with AI' }))
+
+      expect(
+        await screen.findByText('Backend developer who builds reliable payment APIs.'),
+      ).toBeInTheDocument()
+      expect(writes).toEqual([
+        {
+          method: 'post',
+          url: `${URL}/ai/improve`,
+          body: { part: 'summary', text: 'I build APIs.' },
+        },
+      ])
+      expect(screen.getByLabelText('A few lines about you')).toHaveValue('I build APIs.')
+    })
+
+    it('puts the suggestion in the field when it is used, and it saves like any edit', async () => {
+      const writes = setup({
+        improve: improved('Backend developer who builds reliable payment APIs.'),
+      })
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Improve summary with AI' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Use this' }))
+
+      expect(screen.getByLabelText('A few lines about you')).toHaveValue(
+        'Backend developer who builds reliable payment APIs.',
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes')
+      expect(
+        await preview().findByText('Backend developer who builds reliable payment APIs.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Use this' })).not.toBeInTheDocument()
+      await waitFor(() => expect(writes.some((write) => write.method === 'put')).toBe(true), {
+        timeout: 4000,
+      })
+      expect(writes.find((write) => write.method === 'put').body.data.summary).toBe(
+        'Backend developer who builds reliable payment APIs.',
+      )
+      // The undo button brings the old text back.
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(screen.getByLabelText('A few lines about you')).toHaveValue('I build APIs.')
+    }, 15000)
+
+    it('can be dismissed, and goes when the text is edited after', async () => {
+      setup({ improve: improved('A different summary.') })
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Improve summary with AI' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+      expect(screen.queryByText('A different summary.')).not.toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Improve summary with AI' }))
+      await screen.findByText('A different summary.')
+      await userEvent.type(screen.getByLabelText('A few lines about you'), '!')
+      expect(screen.queryByText('A different summary.')).not.toBeInTheDocument()
+    })
+
+    it('asks for a little more when the text is too short', async () => {
+      setup({ improve: improved('x') })
+      renderEditor()
+
+      const summary = await screen.findByLabelText('A few lines about you')
+      await userEvent.clear(summary)
+      await userEvent.type(summary, 'Short')
+
+      expect(screen.getByRole('button', { name: 'Improve summary with AI' })).toBeDisabled()
+    })
+
+    it('is switched off when the AI is unavailable', async () => {
+      setup({ aiAvailable: false })
+      renderEditor()
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Improve summary with AI' })).toBeDisabled(),
+      )
+    })
+
+    it('says so when the AI fails or the limit is reached', async () => {
+      setup({
+        improve: (config) => {
+          throw httpError(config, 429, { detail: 'Too many attempts.' })
+        },
+      })
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Improve summary with AI' }))
+
+      expect(
+        await screen.findByText("You've reached the AI limit for now. Try again in a while."),
+      ).toBeInTheDocument()
+    })
+
+    it('says so when the AI is unavailable', async () => {
+      setup()
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Improve summary with AI' }))
+
+      expect(await screen.findByText('AI is unavailable right now.')).toBeInTheDocument()
+    })
+
+    it('improves one point and puts it in that point only', async () => {
+      const writes = setup({ improve: improved('Built the payments API in FastAPI.') })
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Add a role' }))
+      const role = screen.getByRole('group', { name: 'Role 1' })
+      await userEvent.click(within(role).getByRole('button', { name: 'Add a point' }))
+      await userEvent.type(within(role).getByLabelText('Points 1'), 'wrote payments endpoints')
+      await userEvent.click(within(role).getByRole('button', { name: 'Improve point 1 with AI' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Use this' }))
+
+      expect(within(role).getByLabelText('Points 1')).toHaveValue(
+        'Built the payments API in FastAPI.',
+      )
+      expect(writes.find((write) => write.url.endsWith('/improve')).body).toEqual({
+        part: 'bullet',
+        text: 'wrote payments endpoints',
+      })
+      // Another field is not touched.
+      expect(screen.getByLabelText('A few lines about you')).toHaveValue('I build APIs.')
+    })
+  })
+
+  describe('Tailor for a job', () => {
+    const job = { id: 'j-1', title: 'Backend Engineer', company: { name: 'Garner' } }
+    const ADVICE = {
+      summary: 'Backend developer who builds payment APIs in Python.',
+      skills_to_add: ['FastAPI', 'PostgreSQL'],
+      suggestions: ['Bring the payments work to the top.'],
+    }
+    const tailored =
+      (extra = {}) =>
+      (config) =>
+        ok(config, {
+          match: 82,
+          matched_skills: ['Python'],
+          missing_skills: ['FastAPI', 'PostgreSQL'],
+          advice: ADVICE,
+          ...extra,
+        })
+
+    async function pickJob() {
+      await userEvent.click(await screen.findByRole('combobox', { name: 'Job to tailor for' }))
+      await userEvent.click(await screen.findByTitle('Backend Engineer · Garner'))
+    }
+
+    it('needs a job first', async () => {
+      setup({ jobs: [job], tailor: tailored() })
+      renderEditor()
+
+      expect(await screen.findByRole('button', { name: 'Tailor my CV' })).toBeDisabled()
+    })
+
+    it('shows the score, the skills behind it and the advice', async () => {
+      const writes = setup({ jobs: [job], tailor: tailored() })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+
+      expect(await screen.findByText('82% match')).toBeInTheDocument()
+      expect(screen.getByText('You have:').parentElement).toHaveTextContent('You have: Python')
+      expect(screen.getByText('Still missing:').parentElement).toHaveTextContent(
+        'Still missing: FastAPI, PostgreSQL',
+      )
+      expect(
+        screen.getByText('Backend developer who builds payment APIs in Python.'),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Bring the payments work to the top.')).toBeInTheDocument()
+      expect(writes).toEqual([{ method: 'post', url: `${URL}/ai/tailor`, body: { job_id: 'j-1' } }])
+    })
+
+    it('saves what is on screen first, because the AI reads the saved CV', async () => {
+      const writes = setup({ jobs: [job], tailor: tailored() })
+      renderEditor()
+
+      await userEvent.type(await screen.findByLabelText('A few lines about you'), '!')
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+
+      await screen.findByText('82% match')
+      expect(writes.map((write) => write.method)).toEqual(['put', 'post'])
+      expect(writes[0].body.data.summary).toBe('I build APIs.!')
+    })
+
+    it('does not ask the AI when the CV was changed somewhere else', async () => {
+      const theirs = savedCv({ version: 3 })
+      const writes = setup({
+        jobs: [job],
+        tailor: tailored(),
+        onPut: (config) =>
+          Promise.reject(
+            httpError(config, 409, { code: 'cv_version_conflict', detail: 'x', current: theirs }),
+          ),
+      })
+      renderEditor()
+
+      await userEvent.type(await screen.findByLabelText('A few lines about you'), '!')
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+
+      expect(await screen.findByRole('button', { name: 'Keep mine' })).toBeInTheDocument()
+      expect(writes.map((write) => write.method)).toEqual(['put'])
+    })
+
+    it('uses the suggested summary when asked, and it saves like any edit', async () => {
+      const writes = setup({ jobs: [job], tailor: tailored() })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Use as my summary' }))
+
+      expect(screen.getByLabelText('A few lines about you')).toHaveValue(
+        'Backend developer who builds payment APIs in Python.',
+      )
+      await waitFor(() => expect(writes.some((write) => write.method === 'put')).toBe(true), {
+        timeout: 4000,
+      })
+    }, 15000)
+
+    it('adds a suggested skill, once, to the skills box', async () => {
+      setup({ jobs: [job], tailor: tailored() })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Add FastAPI to my skills' }))
+
+      const skills = within(screen.getByRole('region', { name: 'Skills' }))
+      expect(skills.getByText('FastAPI')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Add FastAPI to my skills' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Add PostgreSQL to my skills' }),
+      ).toBeInTheDocument()
+    })
+
+    it('adds them all at once', async () => {
+      setup({ jobs: [job], tailor: tailored() })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Add all' }))
+
+      const skills = within(screen.getByRole('region', { name: 'Skills' }))
+      expect(skills.getByText('FastAPI')).toBeInTheDocument()
+      expect(skills.getByText('PostgreSQL')).toBeInTheDocument()
+    })
+
+    it('still shows the score when the AI is unavailable', async () => {
+      setup({ jobs: [job], tailor: tailored({ advice: null }) })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+
+      expect(await screen.findByText('82% match')).toBeInTheDocument()
+      expect(
+        screen.getByText('AI is unavailable right now. The score above is still real.'),
+      ).toBeInTheDocument()
+    })
+
+    it('says what to do when there is no score', async () => {
+      setup({
+        jobs: [job],
+        tailor: tailored({ match: null, matched_skills: [], missing_skills: [], advice: null }),
+      })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+
+      expect(await screen.findByText(/No score yet/)).toBeInTheDocument()
+    })
+
+    it('says when the job is not open any more', async () => {
+      setup({
+        jobs: [job],
+        tailor: (config) => {
+          throw httpError(config, 404, { detail: 'No such job' })
+        },
+      })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+
+      expect(await screen.findByText('That job isn’t open any more.')).toBeInTheDocument()
+    })
+
+    it('clears the answer when another job is picked', async () => {
+      const other = { id: 'j-2', title: 'Data Engineer', company: { name: 'Garner' } }
+      setup({ jobs: [job, other], tailor: tailored() })
+      renderEditor()
+
+      await pickJob()
+      await userEvent.click(screen.getByRole('button', { name: 'Tailor my CV' }))
+      await screen.findByText('82% match')
+      await userEvent.click(screen.getByRole('combobox', { name: 'Job to tailor for' }))
+      await userEvent.click(await screen.findByTitle('Data Engineer · Garner'))
+
+      expect(screen.queryByText('82% match')).not.toBeInTheDocument()
     })
   })
 })
