@@ -1,8 +1,8 @@
-import { Segmented } from 'antd'
+import { Button, Segmented } from 'antd'
 import { useSearchParams } from 'react-router-dom'
 
 import RecommendationRow from '../components/RecommendationRow'
-import { useRecommendationsList } from '../hooks/useRecommendations'
+import { useRecommendationsInfinite } from '../hooks/useRecommendations'
 
 import styles from './MyRecommendationsPage.module.css'
 
@@ -14,11 +14,14 @@ function Empty({ children }) {
 
 /** One tab: everything I'm the recommender for, or everything about me. */
 function RecommendationList({ side }) {
-  const { data, isPending, isError } = useRecommendationsList({ side })
+  const { data, isPending, isError, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useRecommendationsInfinite(side)
 
   if (isPending) return <Empty>Loading…</Empty>
   if (isError) return <Empty>Couldn’t load these. Please refresh.</Empty>
-  if (data.items.length === 0) {
+
+  const items = data.pages.flatMap((page) => page.items)
+  if (items.length === 0) {
     return (
       <Empty>
         {side === 'endorser'
@@ -29,11 +32,20 @@ function RecommendationList({ side }) {
   }
 
   return (
-    <div className={styles.list}>
-      {data.items.map((recommendation) => (
-        <RecommendationRow key={recommendation.id} recommendation={recommendation} />
-      ))}
-    </div>
+    <>
+      <div className={styles.list}>
+        {items.map((recommendation) => (
+          <RecommendationRow key={recommendation.id} recommendation={recommendation} />
+        ))}
+      </div>
+      {hasNextPage ? (
+        <div className={styles.more}>
+          <Button onClick={() => fetchNextPage()} loading={isFetchingNextPage}>
+            Load more
+          </Button>
+        </div>
+      ) : null}
+    </>
   )
 }
 

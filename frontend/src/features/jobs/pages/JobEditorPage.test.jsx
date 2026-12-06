@@ -246,5 +246,21 @@ describe('JobEditorPage', () => {
       expect(await screen.findByText('AI is unavailable right now.')).toBeInTheDocument()
       expect(screen.getByLabelText('Description')).toHaveValue('')
     })
+
+    it('asks before replacing a description the recruiter already typed', async () => {
+      const writes = setup({ aiDraft: DRAFT })
+      renderAt('/company/jobs/new')
+      await fillBasics()
+      await userEvent.type(screen.getByLabelText('Description'), 'My own draft so far.')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Write with AI' }))
+
+      expect((await screen.findAllByText('Replace what you’ve written?')).length).toBeGreaterThan(0)
+      expect(writes.find((w) => w.url === `${JOBS_URL}/ai/description`)).toBeUndefined()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Replace' }))
+
+      expect(await screen.findByLabelText('Description')).toHaveValue(DESCRIPTION)
+    })
   })
 })

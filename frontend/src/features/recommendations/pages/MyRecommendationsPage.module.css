@@ -17,3 +17,8 @@
   font: var(--patron-type-body-s-medium);
   color: var(--patron-text-tertiary);
 }
+
+.more {
+  display: flex;
+  justify-content: center;
+}

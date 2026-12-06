@@ -39,7 +39,9 @@ async function saveCv(id, message) {
     link.href = url
     link.download = filename
     link.click()
-    URL.revokeObjectURL(url)
+    // Some browsers start the download on the next tick, after `click()`
+    // returns - revoking right away can cancel it.
+    setTimeout(() => URL.revokeObjectURL(url), 0)
   } catch (error) {
     message.error(getApiErrorMessage(error, 'Could not download the CV.'))
   }
@@ -50,16 +52,29 @@ async function saveCv(id, message) {
  * the job's requirements. The endorser edits before submitting - nothing
  * here is submitted.
  */
-function DraftWithAiButton({ recommendationId, onDraft }) {
-  const { message } = App.useApp()
+function DraftWithAiButton({ recommendationId, hasText, onDraft }) {
+  const { message, modal } = App.useApp()
   const { data: aiAvailable, isPending: isStatusPending } = useAiStatus()
   const draft = useDraftRecommendation()
 
-  const write = () => {
+  const run = () => {
     draft.mutate(recommendationId, {
       onSuccess: ({ recommendation }) => onDraft(recommendation),
       onError: (error) => message.error(getApiErrorMessage(error, 'AI is unavailable right now.')),
     })
+  }
+
+  const write = () => {
+    if (hasText) {
+      modal.confirm({
+        title: 'Replace what you’ve written?',
+        content: 'The AI draft replaces the text below.',
+        okText: 'Replace',
+        onOk: run,
+      })
+      return
+    }
+    run()
   }
 
   const disabled = isStatusPending || !aiAvailable
@@ -121,7 +136,11 @@ function ReviewForm({ recommendation }) {
       <div className={styles.cardHeading}>
         <h2 className={styles.cardTitle}>Write your recommendation</h2>
         {declining ? null : (
-          <DraftWithAiButton recommendationId={recommendation.id} onDraft={setText} />
+          <DraftWithAiButton
+            recommendationId={recommendation.id}
+            hasText={text.trim().length > 0}
+            onDraft={setText}
+          />
         )}
       </div>
       <p className={styles.hint}>
@@ -303,7 +322,7 @@ function RecommendationDetailPage() {
           <Alert
             type="error"
             showIcon
-            message="Could not load this recommendation."
+            title="Could not load this recommendation."
             action={<Button onClick={() => refetch()}>Retry</Button>}
           />
         )}
