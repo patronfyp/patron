@@ -30,6 +30,7 @@ from app.modules.jobs.router import board_router as jobs_board_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.profiles.router import router as profiles_router
+from app.modules.skills.router import router as skills_router
 from app.modules.verification.router import router as verification_router
 
 settings = get_settings()
@@ -87,6 +88,7 @@ app.include_router(people_router, prefix=settings.api_v1_prefix)
 app.include_router(ai_router, prefix=settings.api_v1_prefix)
 app.include_router(recommendations_router, prefix=settings.api_v1_prefix)
 app.include_router(cvs_router, prefix=settings.api_v1_prefix)
+app.include_router(skills_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/health", tags=["system"])
