@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # No defaults: a missing `.env` must fail at startup, not use a known key.
     secret_key: str
     database_url: str
+    # Where tests run, if not `<database>_test`; its name must end in `_test`
+    # (tests/database_guard.py). Empty means the default.
+    test_database_url: str | None = None
 
     # Module 1.13.
     access_token_expire_minutes: int = 15

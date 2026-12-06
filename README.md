@@ -284,6 +284,17 @@ Apply any pending database migrations:
 uv run alembic upgrade head
 ```
 
+Set up the **test database** once. Tests empty their database (every account
+included), so they run on their own, `patron_test`, and never on the one you
+develop on:
+
+```powershell
+uv run python scripts/setup_test_db.py
+```
+
+Run it again after pulling a new migration. If you forget, `uv run pytest`
+stops at once and tells you to.
+
 Start Redis, which keeps the login and sign-up rate-limit counters (ADR 0021).
 It needs [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 running; this is a one-time step, and it restarts with Docker after that:
@@ -348,7 +359,8 @@ EditorConfig is the important one — without it VS Code ignores
 | `uv run ruff check .` | find problems |
 | `uv run ruff check . --fix` | fix what can be fixed automatically |
 | `uv run ruff format .` | format all files |
-| `uv run pytest` | tests |
+| `uv run pytest` | tests (on `patron_test`, never your development database) |
+| `uv run python scripts/setup_test_db.py` | create or update the test database |
 | `uv add <package>` | add a dependency |
 | `uv add --dev <package>` | add a dev-only dependency |
 | `uv sync` | install exactly what the lockfile says |
