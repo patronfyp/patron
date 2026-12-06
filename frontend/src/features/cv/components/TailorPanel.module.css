@@ -1,0 +1,92 @@
+/* --patron-* variables from config/theme.js. */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+}
+
+.select {
+  width: 100%;
+}
+
+.run {
+  align-self: flex-start;
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+  border-color: transparent;
+}
+
+.run:not(:disabled):hover {
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--patron-ai-border);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-ai-tint);
+}
+
+.result p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.score {
+  font: var(--patron-type-title);
+  letter-spacing: var(--patron-type-title-tracking);
+  color: var(--patron-text-primary);
+}
+
+.line {
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-secondary);
+}
+
+.lineLabel {
+  font: var(--patron-type-body-s-semibold);
+  color: var(--patron-text-primary);
+}
+
+.advice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--patron-ai-border);
+}
+
+.adviceLabel {
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-ai-text);
+}
+
+.adviceText {
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-primary);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tips {
+  margin: 0;
+  padding-left: 18px;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-secondary);
+}

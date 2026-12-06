@@ -1,0 +1,41 @@
+/* The AI parts use the ai tokens, as "Write with AI" and "Explain this match"
+   do. --patron-* variables from config/theme.js. */
+
+.aiButton {
+  flex: none;
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+  border-color: transparent;
+}
+
+.aiButton:not(:disabled):hover {
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+}
+
+.suggestion {
+  padding: 10px 12px;
+  border: 1px solid var(--patron-ai-border);
+  border-radius: var(--patron-radius-sm);
+  background: var(--patron-ai-tint);
+}
+
+.suggestionLabel {
+  margin: 0 0 2px;
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-ai-text);
+}
+
+.suggestionText {
+  margin: 0 0 8px;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.suggestionActions {
+  display: flex;
+  gap: 8px;
+}

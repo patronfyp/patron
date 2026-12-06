@@ -32,3 +32,9 @@
   align-self: flex-start;
   padding-inline: 0;
 }
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

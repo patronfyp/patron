@@ -233,3 +233,16 @@
     max-height: none;
   }
 }
+
+/* "Improve with AI" under the summary box, and its suggestion. */
+.aiRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.aiRow > div {
+  align-self: stretch;
+}

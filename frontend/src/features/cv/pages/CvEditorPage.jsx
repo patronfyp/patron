@@ -29,10 +29,13 @@ import Icon from '@/shared/components/Icon/Icon'
 import BulletList from '../components/BulletList'
 import CvPreview from '../components/CvPreview'
 import EntryList from '../components/EntryList'
+import { useImprove } from '../components/ImproveWithAi'
 import RecommendationPicker from '../components/RecommendationPicker'
 import SectionsPanel from '../components/SectionsPanel'
+import TailorPanel from '../components/TailorPanel'
 import { useCv, useDownloadCvPdf, useSaveCv, useUpdateCv } from '../hooks/useCvs'
 import { useReceivedRecommendations } from '../hooks/useReceivedRecommendations'
+import { CvEditorContext } from '../lib/cvEditorContext'
 import { fieldErrorsFrom, toCvData, toFormValues } from '../lib/cvForm'
 import { CV_LIMITS, CV_TEMPLATES, ENTRY_SECTIONS } from '../lib/cvLimits'
 
@@ -177,7 +180,11 @@ function CustomSections() {
               <Form.Item name={[field.name, 'heading']} label="Heading">
                 <Input maxLength={CV_LIMITS.customHeading} placeholder="e.g. Volunteering" />
               </Form.Item>
-              <BulletList name={[field.name, 'bullets']} label="Points" />
+              <BulletList
+                name={[field.name, 'bullets']}
+                basePath={['custom', field.name, 'bullets']}
+                label="Points"
+              />
             </fieldset>
           ))}
           <Button
@@ -191,6 +198,33 @@ function CustomSections() {
         </div>
       )}
     </Form.List>
+  )
+}
+
+/** The summary box, with "Improve with AI" under it. */
+function SummaryField() {
+  const text = Form.useWatch('summary')
+  const { button, suggestion } = useImprove({
+    part: 'summary',
+    text,
+    path: ['summary'],
+    label: 'summary',
+  })
+  return (
+    <>
+      <Form.Item name="summary" label="A few lines about you">
+        <Input.TextArea
+          autoSize={{ minRows: 3, maxRows: 8 }}
+          maxLength={CV_LIMITS.summary}
+          showCount
+          placeholder="What you do, what you're good at, and what you're looking for."
+        />
+      </Form.Item>
+      <div className={styles.aiRow}>
+        {button}
+        {suggestion}
+      </div>
+    </>
   )
 }
 
@@ -326,18 +360,30 @@ function CvForm({ cv }) {
 
   const downloadPdf = useDownloadCvPdf()
 
-  /** The PDF is made from the saved CV, so what is on screen is saved first. */
-  const downloadCurrentPdf = async () => {
+  /**
+   * Save what is on screen, so something that reads the saved CV (the PDF,
+   * the AI) sees it. Resolves true when the saved CV is up to date; false on a
+   * conflict (the dialog opens) or an error (shown).
+   */
+  const ensureSaved = async () => {
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
     if (inflightRef.current) await inflightRef.current
-    if (conflictRef.current) return
+    if (conflictRef.current) return false
     if (dirtyRef.current) {
-      const savedNow = await send(savedRef.current, savedRef.current.version, {
-        silent: true,
-        loud: true,
-      })
-      if (!savedNow) return
+      return send(savedRef.current, savedRef.current.version, { silent: true, loud: true })
     }
+    return true
+  }
+
+  /** Set a field from code the way typing would: the preview, the undo history and the auto-save all see it. */
+  const applyValue = (path, value) => {
+    form.setFieldValue(path, value)
+    onValuesChange(null, form.getFieldsValue(true))
+  }
+
+  /** The PDF is made from the saved CV, so what is on screen is saved first. */
+  const downloadCurrentPdf = async () => {
+    if (!(await ensureSaved())) return
     downloadPdf.mutate(cv.id, {
       onError: (error) =>
         message.error(getApiErrorMessage(error, 'Could not make the PDF. Please try again.')),
@@ -440,195 +486,200 @@ function CvForm({ cv }) {
 
   return (
     <ConfigProvider theme={wizardTheme}>
-      <Form
-        form={form}
-        layout="vertical"
-        requiredMark={false}
-        initialValues={toFormValues(cv.data)}
-        onValuesChange={onValuesChange}
-        className={styles.form}
-      >
-        <div className={styles.heading}>
-          <div className={styles.titleBlock}>
-            <Link to="/cvs" className={styles.back}>
-              <Icon src={arrowLeftIcon} size={14} /> My CVs
-            </Link>
-            <h1 className={styles.title}>{cv.name}</h1>
+      <CvEditorContext.Provider value={{ cvId: cv.id, applyValue, ensureSaved }}>
+        <Form
+          form={form}
+          layout="vertical"
+          requiredMark={false}
+          initialValues={toFormValues(cv.data)}
+          onValuesChange={onValuesChange}
+          className={styles.form}
+        >
+          <div className={styles.heading}>
+            <div className={styles.titleBlock}>
+              <Link to="/cvs" className={styles.back}>
+                <Icon src={arrowLeftIcon} size={14} /> My CVs
+              </Link>
+              <h1 className={styles.title}>{cv.name}</h1>
+            </div>
+            <div className={styles.actions}>
+              <Select
+                aria-label="Template"
+                className={styles.template}
+                value={saved.template}
+                options={CV_TEMPLATES.map(({ value, label }) => ({ value, label }))}
+                onChange={changeTemplate}
+                loading={updateCv.isPending}
+                suffixIcon={<Icon src={chevronDownIcon} className={styles.fieldIcon} />}
+              />
+              <Button onClick={undo} disabled={undoCount === 0}>
+                Undo
+              </Button>
+              <span className={styles.saveStatus} role="status">
+                {saveCv.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}
+              </span>
+              <Button onClick={downloadCurrentPdf} loading={downloadPdf.isPending}>
+                Download PDF
+              </Button>
+              <Button type="primary" onClick={save} loading={saveCv.isPending}>
+                Save
+              </Button>
+            </div>
           </div>
-          <div className={styles.actions}>
-            <Select
-              aria-label="Template"
-              className={styles.template}
-              value={saved.template}
-              options={CV_TEMPLATES.map(({ value, label }) => ({ value, label }))}
-              onChange={changeTemplate}
-              loading={updateCv.isPending}
-              suffixIcon={<Icon src={chevronDownIcon} className={styles.fieldIcon} />}
-            />
-            <Button onClick={undo} disabled={undoCount === 0}>
-              Undo
-            </Button>
-            <span className={styles.saveStatus} role="status">
-              {saveCv.isPending ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved'}
-            </span>
-            <Button onClick={downloadCurrentPdf} loading={downloadPdf.isPending}>
-              Download PDF
-            </Button>
-            <Button type="primary" onClick={save} loading={saveCv.isPending}>
-              Save
-            </Button>
-          </div>
-        </div>
 
-        <Segmented
-          className={styles.paneSwitch}
-          aria-label="Show"
-          value={pane}
-          onChange={setPane}
-          options={[
-            { value: 'edit', label: 'Edit' },
-            { value: 'preview', label: 'Preview' },
-          ]}
-        />
+          <Segmented
+            className={styles.paneSwitch}
+            aria-label="Show"
+            value={pane}
+            onChange={setPane}
+            options={[
+              { value: 'edit', label: 'Edit' },
+              { value: 'preview', label: 'Preview' },
+            ]}
+          />
 
-        <div className={styles.workspace}>
-          <div className={styles.editPane} data-active={pane === 'edit'}>
-            <Section title="About you">
-              <Row gutter={12}>
-                <Col xs={24} sm={12}>
-                  <Form.Item name={['basics', 'full_name']} label="Full name">
-                    <Input maxLength={CV_LIMITS.fullName} />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item name={['basics', 'headline']} label="Headline">
-                    <Input maxLength={CV_LIMITS.headline} placeholder="e.g. Backend developer" />
-                  </Form.Item>
-                </Col>
-              </Row>
-              <Row gutter={12}>
-                <Col xs={24} sm={8}>
-                  <Form.Item name={['basics', 'city']} label="City">
-                    <Input maxLength={CV_LIMITS.city} />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={8}>
-                  <Form.Item
-                    name={['basics', 'email']}
-                    label="Email"
-                    rules={[{ type: 'email', message: 'Enter a valid email' }]}
-                  >
-                    <Input maxLength={CV_LIMITS.email} />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={8}>
-                  <Form.Item name={['basics', 'phone']} label="Phone">
-                    <Input maxLength={CV_LIMITS.phone} />
-                  </Form.Item>
-                </Col>
-              </Row>
-              <span className={styles.subLabel}>Links</span>
-              <LinksList />
-            </Section>
+          <div className={styles.workspace}>
+            <div className={styles.editPane} data-active={pane === 'edit'}>
+              <Section title="About you">
+                <Row gutter={12}>
+                  <Col xs={24} sm={12}>
+                    <Form.Item name={['basics', 'full_name']} label="Full name">
+                      <Input maxLength={CV_LIMITS.fullName} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={12}>
+                    <Form.Item name={['basics', 'headline']} label="Headline">
+                      <Input maxLength={CV_LIMITS.headline} placeholder="e.g. Backend developer" />
+                    </Form.Item>
+                  </Col>
+                </Row>
+                <Row gutter={12}>
+                  <Col xs={24} sm={8}>
+                    <Form.Item name={['basics', 'city']} label="City">
+                      <Input maxLength={CV_LIMITS.city} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={8}>
+                    <Form.Item
+                      name={['basics', 'email']}
+                      label="Email"
+                      rules={[{ type: 'email', message: 'Enter a valid email' }]}
+                    >
+                      <Input maxLength={CV_LIMITS.email} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={8}>
+                    <Form.Item name={['basics', 'phone']} label="Phone">
+                      <Input maxLength={CV_LIMITS.phone} />
+                    </Form.Item>
+                  </Col>
+                </Row>
+                <span className={styles.subLabel}>Links</span>
+                <LinksList />
+              </Section>
 
-            <Section title="Summary">
-              <Form.Item name="summary" label="A few lines about you" className={styles.last}>
-                <Input.TextArea
-                  autoSize={{ minRows: 3, maxRows: 8 }}
-                  maxLength={CV_LIMITS.summary}
-                  showCount
-                  placeholder="What you do, what you're good at, and what you're looking for."
-                />
-              </Form.Item>
-            </Section>
+              <Section title="Summary">
+                <SummaryField />
+              </Section>
 
-            {['experience', 'education'].map((section) => (
+              {['experience', 'education'].map((section) => (
+                <Section
+                  key={section}
+                  title={
+                    <SectionTitle
+                      title={ENTRY_SECTIONS[section].title}
+                      name={section}
+                      max={CV_LIMITS.entries}
+                    />
+                  }
+                >
+                  <EntryList section={section} marks={saved.marks?.[section]} />
+                </Section>
+              ))}
+
+              <Section title="Skills">
+                <Form.Item
+                  name="skills"
+                  extra={`Up to ${CV_LIMITS.skills}. Pick a suggestion, or press Enter to add what you typed.`}
+                  rules={[
+                    {
+                      validator: (_rule, skills = []) =>
+                        skills.length > CV_LIMITS.skills
+                          ? Promise.reject(new Error(`At most ${CV_LIMITS.skills} skills`))
+                          : skills.some((skill) => skill.trim().length > CV_LIMITS.skill)
+                            ? Promise.reject(
+                                new Error(`A skill can be at most ${CV_LIMITS.skill} characters`),
+                              )
+                            : Promise.resolve(),
+                    },
+                  ]}
+                >
+                  <SkillsSelect aria-label="Skills" placeholder="e.g. Python, React" />
+                </Form.Item>
+              </Section>
+
+              {['projects', 'certifications'].map((section) => (
+                <Section
+                  key={section}
+                  title={
+                    <SectionTitle
+                      title={ENTRY_SECTIONS[section].title}
+                      name={section}
+                      max={CV_LIMITS.entries}
+                    />
+                  }
+                >
+                  <EntryList section={section} />
+                </Section>
+              ))}
+
               <Section
-                key={section}
                 title={
-                  <SectionTitle
-                    title={ENTRY_SECTIONS[section].title}
-                    name={section}
-                    max={CV_LIMITS.entries}
-                  />
+                  <SectionTitle title="Languages" name="languages" max={CV_LIMITS.languages} />
                 }
               >
-                <EntryList section={section} marks={saved.marks?.[section]} />
+                <LanguagesList />
               </Section>
-            ))}
 
-            <Section title="Skills">
-              <Form.Item
-                name="skills"
-                extra={`Up to ${CV_LIMITS.skills}. Pick a suggestion, or press Enter to add what you typed.`}
-                rules={[
-                  {
-                    validator: (_rule, skills = []) =>
-                      skills.length > CV_LIMITS.skills
-                        ? Promise.reject(new Error(`At most ${CV_LIMITS.skills} skills`))
-                        : skills.some((skill) => skill.trim().length > CV_LIMITS.skill)
-                          ? Promise.reject(
-                              new Error(`A skill can be at most ${CV_LIMITS.skill} characters`),
-                            )
-                          : Promise.resolve(),
-                  },
-                ]}
-              >
-                <SkillsSelect aria-label="Skills" placeholder="e.g. Python, React" />
-              </Form.Item>
-            </Section>
-
-            {['projects', 'certifications'].map((section) => (
               <Section
-                key={section}
-                title={
-                  <SectionTitle
-                    title={ENTRY_SECTIONS[section].title}
-                    name={section}
-                    max={CV_LIMITS.entries}
-                  />
-                }
+                title={<SectionTitle title="Other sections" name="custom" max={CV_LIMITS.custom} />}
               >
-                <EntryList section={section} />
+                <CustomSections />
               </Section>
-            ))}
+              <Section title="Tailor for a job">
+                <p className={styles.hint}>
+                  Pick an open job to see how well this CV fits it, and get suggestions to bring it
+                  closer. Nothing changes until you use one.
+                </p>
+                <TailorPanel />
+              </Section>
 
-            <Section
-              title={<SectionTitle title="Languages" name="languages" max={CV_LIMITS.languages} />}
-            >
-              <LanguagesList />
-            </Section>
+              <Section title="Recommendations">
+                <p className={styles.hint}>
+                  Show up to 5 of the recommendations you received. Only ones that stay submitted
+                  are printed.
+                </p>
+                <Form.Item name="recommendations" noStyle>
+                  <RecommendationPicker />
+                </Form.Item>
+              </Section>
 
-            <Section
-              title={<SectionTitle title="Other sections" name="custom" max={CV_LIMITS.custom} />}
-            >
-              <CustomSections />
-            </Section>
-            <Section title="Recommendations">
-              <p className={styles.hint}>
-                Show up to 5 of the recommendations you received. Only ones that stay submitted are
-                printed.
-              </p>
-              <Form.Item name="recommendations" noStyle>
-                <RecommendationPicker />
-              </Form.Item>
-            </Section>
+              <Section title="Sections">
+                <p className={styles.hint}>
+                  Move a section up or down, or hide it. This also sets the order of the PDF.
+                </p>
+                <Form.Item name="layout" noStyle>
+                  <SectionsPanel />
+                </Form.Item>
+              </Section>
+            </div>
 
-            <Section title="Sections">
-              <p className={styles.hint}>
-                Move a section up or down, or hide it. This also sets the order of the PDF.
-              </p>
-              <Form.Item name="layout" noStyle>
-                <SectionsPanel />
-              </Form.Item>
-            </Section>
+            <div className={styles.previewPane} data-active={pane === 'preview'}>
+              <LivePreview form={form} initial={cv.data} saved={saved} />
+            </div>
           </div>
-
-          <div className={styles.previewPane} data-active={pane === 'preview'}>
-            <LivePreview form={form} initial={cv.data} saved={saved} />
-          </div>
-        </div>
-      </Form>
+        </Form>
+      </CvEditorContext.Provider>
 
       <Modal
         open={Boolean(conflict)}
