@@ -36,12 +36,12 @@ export function toFormValues(data) {
     languages: data.languages,
     custom: data.custom,
     layout: data.layout,
+    recommendations: data.recommendations,
   }
 }
 
 /**
- * The content to save from the form, on top of the saved content `base` (so
- * the chosen recommendations stay as they were).
+ * The content to save from the form, on top of the saved content `base`.
  *
  * @param {object} values - from the form
  * @param {import('../api/cv.api').CvData} base
@@ -69,8 +69,9 @@ export function toCvData(values, base) {
     custom: (values.custom ?? [])
       .map((item) => ({ heading: trim(item?.heading), bullets: filled(item?.bullets) }))
       .filter((item) => item.heading),
-    // Order and visibility are edited in the form; recommendations are not yet.
+    // Which sections show and in what order, and which recommendations to show.
     layout: values.layout ?? base.layout,
+    recommendations: values.recommendations ?? base.recommendations,
   }
   ENTRY_KEYS.forEach((key) => {
     data[key] = (values[key] ?? []).map(entryFrom)

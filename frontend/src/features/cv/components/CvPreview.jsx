@@ -81,7 +81,10 @@ function Block({ section, data, marks, saved, recommendations }) {
       <div key={item.id}>
         <p className={styles.quote}>“{item.recommendation}”</p>
         <p className={styles.by}>
-          — {item.recommender.full_name}, {RELATIONSHIPS[item.relationship]}, on Patron
+          —{' '}
+          {[item.recommender.full_name, RELATIONSHIPS[item.relationship], 'on Patron']
+            .filter(Boolean)
+            .join(', ')}
         </p>
       </div>
     ))
