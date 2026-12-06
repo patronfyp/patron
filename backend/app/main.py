@@ -61,8 +61,9 @@ app.add_middleware(
     # Only what the frontend uses, not "*".
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
-    # Lets the frontend read how long a 429 asks it to wait.
-    expose_headers=["Retry-After"],
+    # Lets the frontend read how long a 429 asks it to wait, and the name a
+    # downloaded file (a CV's PDF, an uploaded CV) should be saved under.
+    expose_headers=["Retry-After", "Content-Disposition"],
 )
 
 
