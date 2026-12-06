@@ -74,8 +74,8 @@ function RecommendSomeoneModal({ open, onClose, job: fixedJob, candidate: fixedC
     title = 'Sent for their consent'
     body = (
       <p className={styles.sent}>
-        {candidate.full_name} will get a notification and an email. It only reaches{' '}
-        {job.title ? `${job.title}'s` : "the job's"} company once they agree.
+        {candidate.full_name} will get a notification and an email. It only reaches the company once
+        they agree.
       </p>
     )
     footer = (

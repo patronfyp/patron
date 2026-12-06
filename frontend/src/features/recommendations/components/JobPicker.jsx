@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react'
 import { Input } from 'antd'
 
 import searchIcon from '@/assets/icons/search-16.svg'
-import { useJobSearch, workModeLabel } from '@/features/jobs'
+// Deep imports, not the barrel: @/features/jobs re-exports JobDetailPage,
+// which imports this feature's own barrel (for RecommendSomeoneModal) -
+// importing the jobs barrel here would be a cycle.
+// eslint-disable-next-line no-restricted-imports
+import { useJobSearch } from '@/features/jobs/hooks/useBoard'
+// eslint-disable-next-line no-restricted-imports
+import { workModeLabel } from '@/features/jobs/lib/jobOptions'
 import Icon from '@/shared/components/Icon/Icon'
 
 import styles from './JobPicker.module.css'
