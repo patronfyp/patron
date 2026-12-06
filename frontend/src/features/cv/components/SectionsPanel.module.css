@@ -1,0 +1,39 @@
+/* --patron-* variables from config/theme.js. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--patron-border-default);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.name {
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-text-primary);
+}
+
+.off {
+  color: var(--patron-text-tertiary);
+  text-decoration: line-through;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

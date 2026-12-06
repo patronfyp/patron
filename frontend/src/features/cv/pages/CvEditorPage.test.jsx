@@ -67,7 +67,9 @@ describe('CvEditorPage', () => {
     expect(screen.getByLabelText('A few lines about you')).toHaveValue('I build APIs.')
     expect(screen.getByLabelText('Degree')).toHaveValue('BSc Computer Science')
     expect(screen.getByText('Verified · lums.edu.pk')).toBeInTheDocument()
-    expect(screen.getByText('Python')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: 'Skills' })).getByText('Python'),
+    ).toBeInTheDocument()
   })
 
   it('saves the whole content with the version it started from', async () => {
@@ -259,8 +261,11 @@ describe('CvEditorPage', () => {
     // Settle the pending save so this test doesn't leave a dirty editor
     // behind for the auto-save effect to flush during teardown.
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0].body.data.summary).toBe('I build APIs.')
+    // Under load the 1.5 s auto-save can fire first: either way, what reaches
+    // the server is the undone text.
+    await waitFor(() => expect(writes.length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+    expect(writes.at(-1).body.data.summary).toBe('I build APIs.')
   })
 
   it('still saves an edit made after Undo, once the undo’s own save is done', async () => {
@@ -311,4 +316,87 @@ describe('CvEditorPage', () => {
     expect(writes[1].body.version).toBe(3)
     expect(writes[1].body.data.summary).toBe('From the other tab!')
   }, 15000)
+
+  describe('the live preview and the sections', () => {
+    const paper = () => within(screen.getByRole('document', { name: 'CV preview' }))
+    const headings = () =>
+      paper()
+        .getAllByRole('heading', { level: 2 })
+        .map((h) => h.textContent)
+
+    it('shows the CV on paper and follows what is typed', async () => {
+      setup()
+      renderEditor()
+
+      expect(await screen.findByRole('document', { name: 'CV preview' })).toBeInTheDocument()
+      expect(paper().getByText('I build APIs.')).toBeInTheDocument()
+
+      const summary = screen.getByLabelText('A few lines about you')
+      await userEvent.clear(summary)
+      await userEvent.type(summary, 'Builds payment APIs.')
+
+      expect(await paper().findByText('Builds payment APIs.')).toBeInTheDocument()
+      expect(paper().queryByText('I build APIs.')).not.toBeInTheDocument()
+    })
+
+    it('shows the verified mark the server worked out', async () => {
+      setup()
+      renderEditor()
+      await screen.findByRole('document', { name: 'CV preview' })
+
+      expect(await paper().findByText(/Verified · lums\.edu\.pk/)).toBeInTheDocument()
+    })
+
+    it('moves a section and saves the new order', async () => {
+      const writes = setup()
+      renderEditor()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Move Skills up' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Move Skills up' }))
+
+      await waitFor(() =>
+        expect(headings().indexOf('Skills')).toBeLessThan(headings().indexOf('Education')),
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0].body.data.layout.order.slice(0, 3)).toEqual([
+        'summary',
+        'skills',
+        'experience',
+      ])
+    })
+
+    it('hides a section from the preview and saves that it is hidden', async () => {
+      const writes = setup()
+      renderEditor()
+      await screen.findByRole('document', { name: 'CV preview' })
+
+      expect(await paper().findByText('Python')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('switch', { name: 'Show Skills' }))
+
+      await waitFor(() => expect(paper().queryByText('Python')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(writes).toHaveLength(1))
+      expect(writes[0].body.data.layout.hidden).toEqual(['skills'])
+    })
+
+    it('can move the first and last sections only one way', async () => {
+      setup()
+      renderEditor()
+
+      expect(await screen.findByRole('button', { name: 'Move Summary up' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Move Recommendations down' })).toBeDisabled()
+    })
+
+    it('takes turns with the form on a narrow screen', async () => {
+      setup()
+      renderEditor()
+      const previewPane = (await screen.findByRole('document')).closest('[data-active]')
+      expect(previewPane).toHaveAttribute('data-active', 'false')
+
+      await userEvent.click(screen.getByText('Preview'))
+
+      expect(previewPane).toHaveAttribute('data-active', 'true')
+    })
+  })
 })
