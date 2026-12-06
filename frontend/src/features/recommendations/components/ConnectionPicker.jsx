@@ -10,6 +10,10 @@ import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 import styles from './ConnectionPicker.module.css'
 
 const SEARCH_DELAY_MS = 300
+// One shared empty list: `?? []` would make a new array on every render while
+// there is no data, and the highlight reset below compares lists by identity,
+// so it would re-render without end (typing while loading, or after an error).
+const NO_ITEMS = []
 
 /**
  * Pick one of my connections - only a connection can be asked for a
@@ -29,7 +33,7 @@ function ConnectionPicker({ onPick }) {
   }, [text])
 
   const { data, isPending, isError } = useConnections({ q: query || undefined, limit: 50 })
-  const items = data?.items ?? []
+  const items = data?.items ?? NO_ITEMS
 
   // The highlight belongs to one list of results: a new search starts at
   // the top, and it never points past the end of a shorter list.

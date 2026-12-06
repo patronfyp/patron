@@ -15,6 +15,10 @@ import Icon from '@/shared/components/Icon/Icon'
 import styles from './JobPicker.module.css'
 
 const SEARCH_DELAY_MS = 300
+// One shared empty list: `?? []` would make a new array on every render while
+// there is no data, and the highlight reset below compares lists by identity,
+// so it would re-render without end (typing while loading, or after an error).
+const NO_ITEMS = []
 
 /**
  * Pick an open job to recommend someone for - only an open job can take a
@@ -34,7 +38,7 @@ function JobPicker({ onPick }) {
   }, [text])
 
   const { data, isPending, isError } = useJobSearch({ q: query || undefined })
-  const items = data?.pages?.[0]?.items ?? []
+  const items = data?.pages?.[0]?.items ?? NO_ITEMS
 
   // The highlight belongs to one list of results: a new search starts at
   // the top, and it never points past the end of a shorter list.

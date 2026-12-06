@@ -58,4 +58,28 @@ describe('ConnectionPicker', () => {
     await user.keyboard('{Enter}')
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u-2' }))
   })
+
+  it('still takes typing while the first request is pending', async () => {
+    // The request never answers: the list has no data yet, and typing re-renders it.
+    fakeNetwork(() => new Promise(() => {}))
+    renderPicker()
+
+    await userEvent.type(screen.getByRole('textbox'), 'abc')
+
+    expect(screen.getByRole('textbox')).toHaveValue('abc')
+  })
+
+  it('still takes typing after the request failed', async () => {
+    fakeNetwork((config) => {
+      const error = new Error('down')
+      error.response = { status: 500, data: {}, config }
+      throw error
+    })
+    renderPicker()
+    await screen.findByText(/Couldn’t load/)
+
+    await userEvent.type(screen.getByRole('textbox'), 'abc')
+
+    expect(screen.getByRole('textbox')).toHaveValue('abc')
+  })
 })
