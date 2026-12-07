@@ -78,7 +78,7 @@ split it.
 | 5 + 6 | 24 Nov – 6 Dec | Job posting + job discovery ✅ **done** *(merged — see below)* |
 | 7 | 7 – 20 Dec | ⭐ AI + Recommendation Engine |
 | 8 | 21 Dec – 3 Jan | CV Builder (moved up from Sprint 13), mid-evaluation, docs catch-up |
-| 9 | 4 – 17 Jan | ⭐ Employee Referral Engine |
+| 9 | 7 – 20 Dec | ⭐ Employee Referral Engine + the company's response *(moved up from 4 – 17 Jan)* |
 | 10 | 18 – 31 Jan | ⭐ Alumni Network & directory |
 | 11 | 1 – 14 Feb | ⭐ Alumni Referral + Double-Verified flag |
 | 12 | 15 – 28 Feb | Company / Recruiter dashboard |
@@ -430,7 +430,21 @@ holidays still fall in this sprint, so the order inside it is by MoSCoW.
 Anything not done moves to Sprint 13, which is kept for CV polish and buffer.
 Sprint 7 leftovers (#158) are fixed first.
 
-### Sprint 9 — ⭐ Employee Referral Engine · 4–17 Jan
+### Sprint 9 — ⭐ Employee Referral Engine · 7–20 Dec
+
+Moved up from 4-17 Jan (decision by Rafay, 7 Dec): finals start on 21 Dec, so
+the code freezes on **18 Dec**. The company's response (part of 8.2) comes
+forward from Sprint 12, so that something submitted to a company gets an
+answer. Rules: ADR 0032.
+
+| Card | Priority |
+|---|---|
+| Referral rules, ADR 0032 (#201) | must |
+| Referral backend (#202), screens (#203) | must |
+| Company response, backend (#204) | must |
+| Company referral cards and response buttons (#205), My referrals tracker (#206) | must |
+| Demo data and demo script for the mid-year evaluation (#207) | must |
+| Phone layouts, trial deployment | if time |
 
 **Goal:** a verified employee can refer a candidate into their own company.
 

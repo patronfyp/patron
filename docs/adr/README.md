@@ -40,3 +40,4 @@ Numbers are never reused — see the numbering note on ADR 0010 for why 0010,
 | [0029](0029-match-score-from-profile-and-job-fields.md) | Match score from profile and job fields, explained by AI on request | Rafay |
 | [0030](0030-cv-builder-data-versions-and-pdf.md) | CV Builder - data shape, versions, auto-save and PDF | Rafay |
 | [0031](0031-skills-suggestions-from-our-own-data.md) | Skills suggestions from what people already write | Rafay |
+| [0032](0032-employee-referral-rules.md) | Employee referral rules, and the company's response | Rafay |
