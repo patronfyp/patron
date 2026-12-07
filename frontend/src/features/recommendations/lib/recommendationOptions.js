@@ -8,6 +8,13 @@ export const STATUS_META = {
   expired: { label: 'Expired', tone: 'neutral' },
 }
 
+// The company's answer (ADR 0032), after the company's name.
+export const COMPANY_ANSWERS = {
+  reviewed: 'has reviewed this.',
+  shortlisted: 'shortlisted this.',
+  rejected: 'didn’t take this forward.',
+}
+
 export const MIN_RECOMMENDATION = 50
 export const MAX_RECOMMENDATION = 3000
 export const MAX_NOTE = 1000

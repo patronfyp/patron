@@ -49,7 +49,7 @@ from app.modules.verification.models import VerificationKind
 
 from . import repository
 from .kinds import RECOMMENDATION, REFERRAL, Kind
-from .models import WAITING, Endorsement, EndorsementStatus, Initiator
+from .models import WAITING, CompanyStatus, Endorsement, EndorsementStatus, Initiator
 from .schemas import (
     CompanyRecommendation,
     CompanyRecommendationPage,
@@ -71,8 +71,14 @@ logger = logging.getLogger(__name__)
 # An unanswered request lapses after this long (5A.7).
 REQUEST_LIFETIME = timedelta(days=7)
 
-# For the parts that are only about recommendations: a company's list, a CV's.
+# A CV shows recommendations only; a company sees both kinds.
 _TYPE = RECOMMENDATION.type
+_KINDS = {kind.type: kind for kind in (RECOMMENDATION, REFERRAL)}
+_ANSWERS = {
+    CompanyStatus.REVIEWED: "reviewed",
+    CompanyStatus.SHORTLISTED: "shortlisted",
+    CompanyStatus.REJECTED: "didn't take forward",
+}
 _GONE = "This has expired"
 _JOB_CLOSED = "This job is no longer open"
 # What a referrer may write in a month if they have no profile settings yet.
@@ -136,6 +142,7 @@ def _read(
         responded_at=endorsement.responded_at,
         created_at=endorsement.created_at,
         reference_code=endorsement.reference_code,
+        company_status=endorsement.company_status,
         bonus_eligible=endorsement.bonus_eligible,
     )
 
@@ -693,6 +700,9 @@ async def withdraw_recommendation(
     """Either side takes it back while it's live: still waiting (asked, or
     for consent), or submitted and not yet acted on by the company (5C.5)."""
     endorsement, job, company = await _mine(session, user, endorsement_id, kind)
+    await repository.lock(session, endorsement)
+    if endorsement.company_status is not None:
+        raise ConflictError(f"{company.name} has already answered, so it can't be withdrawn")
     live = (
         endorsement.status in WAITING and not endorsement.is_expired
     ) or endorsement.status == EndorsementStatus.SUBMITTED
@@ -788,36 +798,94 @@ async def draft_recommendation(
 
 
 async def submitted_counts(session: AsyncSession, job_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
-    """How many recommendations each job has received: submitted ones only."""
-    return await repository.submitted_counts(session, job_ids, type=_TYPE)
+    """How many recommendations and referrals each job has received."""
+    return await repository.submitted_counts(session, job_ids, types=list(_KINDS))
+
+
+def _for_company(
+    e: Endorsement,
+    people: dict[uuid.UUID, connections.PersonSummary],
+    types: dict,
+) -> CompanyRecommendation:
+    return CompanyRecommendation(
+        id=e.id,
+        type=e.type,
+        recommender=people[e.endorser_id],
+        candidate=people[e.candidate_id],
+        relationship=types[(e.endorser_id, e.candidate_id)],
+        recommendation=e.recommendation or "",
+        submitted_at=e.responded_at or e.created_at,
+        reference_code=e.reference_code,
+        bonus_eligible=e.bonus_eligible,
+        company_status=e.company_status,
+    )
 
 
 async def list_for_job(
     session: AsyncSession, job_id: uuid.UUID, *, limit: int, offset: int
 ) -> CompanyRecommendationPage:
-    """The submitted recommendations for one job, newest first. The caller has
-    already checked the user may see this company's job. Three queries a page:
-    the count, the rows, and the people with how each pair knows each other."""
+    """The submitted recommendations and referrals for one job, newest first.
+    The caller has already checked the user may see this company's job. Three
+    queries a page: the count, the rows, and the people with how each pair
+    knows each other."""
     rows, total = await repository.list_submitted_for_job(
-        session, job_id, type=_TYPE, limit=limit, offset=offset
+        session, job_id, types=list(_KINDS), limit=limit, offset=offset
     )
     ids = {e.candidate_id for e in rows} | {e.endorser_id for e in rows}
     people = await connections.people(session, ids)
     types = await connections.pair_types(session, [(e.endorser_id, e.candidate_id) for e in rows])
     items = [
-        CompanyRecommendation(
-            id=e.id,
-            recommender=people[e.endorser_id],
-            candidate=people[e.candidate_id],
-            relationship=types[(e.endorser_id, e.candidate_id)],
-            recommendation=e.recommendation or "",
-            submitted_at=e.responded_at or e.created_at,
-        )
+        _for_company(e, people, types)
         for e in rows
         # A deactivated person's recommendations drop out, as in the other lists.
         if e.candidate_id in people and e.endorser_id in people
     ]
     return CompanyRecommendationPage(items=items, total=total)
+
+
+async def answer(
+    session: AsyncSession,
+    job: Job,
+    company: Company,
+    endorsement_id: uuid.UUID,
+    status: CompanyStatus,
+) -> CompanyRecommendation:
+    """The company's answer to something submitted for its job (ADR 0032,
+    decision 8). The caller has already checked the user may answer for this
+    company. It can be corrected, and both people are told each time it
+    changes."""
+    row = await repository.get(session, endorsement_id)
+    if row is None or row[0].job_id != job.id:
+        raise NotFoundError("Nothing like that was submitted for this job")
+    endorsement = row[0]
+    await repository.lock(session, endorsement)
+    ids = {endorsement.candidate_id, endorsement.endorser_id}
+    people = await connections.people(session, ids)
+    if endorsement.status != EndorsementStatus.SUBMITTED or not ids <= people.keys():
+        raise NotFoundError("Nothing like that was submitted for this job")
+
+    changed = endorsement.company_status != status
+    if changed:
+        endorsement.company_status = status
+        endorsement.company_responded_at = datetime.now(UTC)
+        await repository.save(session, endorsement)
+        kind = _KINDS[endorsement.type]
+        said = f"{company.name} {_ANSWERS[status]}"
+        candidate = people[endorsement.candidate_id].full_name
+        for user_id, title in (
+            (endorsement.candidate_id, f"{said} your {kind.noun}"),
+            (endorsement.endorser_id, f"{said} your {kind.noun} for {candidate}"),
+        ):
+            await notify(
+                session,
+                user_id,
+                kind.answered,
+                title,
+                body=_for_job(job, company),
+                link=_link(endorsement, kind),
+            )
+    pair = (endorsement.endorser_id, endorsement.candidate_id)
+    return _for_company(endorsement, people, await connections.pair_types(session, [pair]))
 
 
 async def submitted_about(

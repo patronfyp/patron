@@ -22,6 +22,7 @@ class Kind:
     accepted: NotificationType
     declined: NotificationType
     withdrawn: NotificationType
+    answered: NotificationType  # by the company
 
     @property
     def not_found(self) -> str:
@@ -40,6 +41,7 @@ RECOMMENDATION = Kind(
     accepted=NotificationType.RECOMMENDATION_ACCEPTED,
     declined=NotificationType.RECOMMENDATION_DECLINED,
     withdrawn=NotificationType.RECOMMENDATION_WITHDRAWN,
+    answered=NotificationType.RECOMMENDATION_ANSWERED,
 )
 
 REFERRAL = Kind(
@@ -54,4 +56,5 @@ REFERRAL = Kind(
     accepted=NotificationType.REFERRAL_ACCEPTED,
     declined=NotificationType.REFERRAL_DECLINED,
     withdrawn=NotificationType.REFERRAL_WITHDRAWN,
+    answered=NotificationType.REFERRAL_ANSWERED,
 )

@@ -30,6 +30,9 @@ class NotificationType(StrEnum):
     REFERRAL_DECLINED = "referral_declined"
     REFERRAL_WITHDRAWN = "referral_withdrawn"
     REFERRAL_OFFERED = "referral_offered"
+    # The company's answer to something submitted (ADR 0032).
+    RECOMMENDATION_ANSWERED = "recommendation_answered"
+    REFERRAL_ANSWERED = "referral_answered"
     REFERRAL_ACCEPTED = "referral_accepted"
 
 

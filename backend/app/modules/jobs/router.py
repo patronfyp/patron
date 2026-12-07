@@ -6,8 +6,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Query, status
 
 from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
-from app.core.rate_limit import JOB_SEARCH_PER_USER
-from app.modules.endorsements.schemas import CompanyRecommendationPage
+from app.core.rate_limit import COMPANY_ANSWERS_PER_USER, JOB_SEARCH_PER_USER
+from app.modules.endorsements.schemas import (
+    CompanyRecommendation,
+    CompanyRecommendationPage,
+    CompanyResponse,
+)
 from app.modules.profiles.models import WorkMode
 
 from . import service
@@ -66,7 +70,7 @@ async def list_jobs(
 @router.get(
     "/{job_id}/recommendations",
     response_model=CompanyRecommendationPage,
-    summary="Recommendations submitted for one of my company's jobs",
+    summary="Recommendations and referrals submitted for a job",
     responses={**_UNAUTHORIZED, **_NO_JOB, 422: {"description": "Bad limit or offset"}},
 )
 async def list_job_recommendations(
@@ -76,12 +80,40 @@ async def list_job_recommendations(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CompanyRecommendationPage:
-    """Submitted ones only, newest first: who recommended whom, how they know
-    each other, and what was written (5C.1). Any member of the company can read
+    """Submitted ones only, newest first, each with its `type`: who recommended
+    or referred whom, how they know each other, and what was written (5C.1). Any member of the company can read
     them, interviewers too. Never a request that is still waiting, or one that
     was declined, withdrawn or has expired."""
     return await service.list_job_recommendations(
         session, current_user, job_id, limit=limit, offset=offset
+    )
+
+
+@router.put(
+    "/{job_id}/recommendations/{endorsement_id}/response",
+    response_model=CompanyRecommendation,
+    summary="Answer a recommendation or referral",
+    responses={
+        **_UNAUTHORIZED,
+        403: {"description": "Interviewers can only read"},
+        404: {"description": "No company, job or submitted item like that"},
+        422: {"description": "Not reviewed, shortlisted or rejected"},
+        429: {"description": "Over 100 this hour"},
+    },
+)
+async def answer_job_recommendation(
+    job_id: uuid.UUID,
+    endorsement_id: uuid.UUID,
+    payload: CompanyResponse,
+    current_user: CurrentUser,
+    session: SessionDep,
+    limiter: LimiterDep,
+) -> CompanyRecommendation:
+    """Reviewed, shortlisted or rejected. It can be changed, and the candidate
+    and the endorser are told. Neither can withdraw it afterwards."""
+    await limiter.hit(COMPANY_ANSWERS_PER_USER, str(current_user.id))
+    return await service.answer_job_recommendation(
+        session, current_user, job_id, endorsement_id, payload.status
     )
 
 

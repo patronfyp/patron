@@ -107,6 +107,14 @@ describe('ReferralDetailPage', () => {
     expect(screen.queryByText('Reference code')).not.toBeInTheDocument()
   })
 
+  it('shows the company’s answer, and no longer offers to withdraw', async () => {
+    setup(referral({ status: 'submitted', company_status: 'shortlisted' }))
+    renderPage()
+
+    expect(await screen.findByText('Garner shortlisted this.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument()
+  })
+
   it('explains a referral that is not mine', async () => {
     setup(null)
     renderPage()

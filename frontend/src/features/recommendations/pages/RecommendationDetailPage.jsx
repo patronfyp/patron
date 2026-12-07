@@ -24,6 +24,7 @@ import {
 } from '../hooks/useRecommendations'
 import { RECOMMENDATION } from '../lib/kinds'
 import {
+  COMPANY_ANSWERS,
   MAX_DECLINE_REASON,
   MAX_RECOMMENDATION,
   MIN_RECOMMENDATION,
@@ -329,7 +330,10 @@ function RecommendationDetailPage({ kind = RECOMMENDATION }) {
 
   const isEndorser = recommendation.my_side === 'endorser'
   const other = isEndorser ? recommendation.candidate : recommendation.endorser
-  const canWithdraw = ['requested', 'awaiting_consent', 'submitted'].includes(recommendation.status)
+  // Once the company has answered, neither side can take it back.
+  const canWithdraw =
+    !recommendation.company_status &&
+    ['requested', 'awaiting_consent', 'submitted'].includes(recommendation.status)
 
   return (
     <div className={styles.page}>
@@ -343,6 +347,14 @@ function RecommendationDetailPage({ kind = RECOMMENDATION }) {
       </section>
 
       <p className={styles.job}>{forJob(recommendation.job)}</p>
+
+      {recommendation.company_status ? (
+        <Alert
+          type={recommendation.company_status === 'shortlisted' ? 'success' : 'info'}
+          showIcon
+          title={`${recommendation.job.company.name} ${COMPANY_ANSWERS[recommendation.company_status]}`}
+        />
+      ) : null}
 
       {recommendation.reference_code ? (
         <p className={styles.reference}>

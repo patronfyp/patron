@@ -16,6 +16,10 @@ from .models import Notification, NotificationType
 from .schemas import NotificationPage, NotificationRead, PageParams
 
 
+def _fit(text: str, length: int) -> str:
+    return text if len(text) <= length else text[: length - 1] + "…"
+
+
 async def notify(
     session: AsyncSession,
     user_id: uuid.UUID,
@@ -32,7 +36,14 @@ async def notify(
     """
     safe_link = link if link and link.startswith("/") and not link.startswith("//") else None
     return await repository.create(
-        session, user_id=user_id, type=type.value, title=title, body=body, link=safe_link
+        session,
+        user_id=user_id,
+        type=type.value,
+        # Titles are built from people's and companies' names, which can be
+        # longer than the column.
+        title=_fit(title, 120),
+        body=_fit(body, 500) if body else body,
+        link=safe_link,
     )
 
 

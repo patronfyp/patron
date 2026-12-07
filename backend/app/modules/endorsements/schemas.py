@@ -10,6 +10,8 @@ from app.modules.connections.models import ConnectionType
 from app.modules.connections.schemas import PersonSummary
 from app.modules.jobs.schemas import CompanyBrief
 
+from .models import CompanyStatus
+
 PAGE_SIZE = 20
 MAX_PAGE_SIZE = 50
 
@@ -115,6 +117,7 @@ class RecommendationRead(BaseModel):
     # Referrals only (ADR 0032): the code to quote, once written, and whether
     # the job's referral bonus applies, once it reached the company.
     reference_code: str | None = None
+    company_status: CompanyStatus | None = None
     bonus_eligible: bool | None = None
     # Whether the signed-in user withdrew it (the other side sees only "withdrawn").
     withdrawn_by_me: bool
@@ -162,6 +165,11 @@ class CompanyRecommendation(BaseModel):
     relationship: ConnectionType
     recommendation: str
     submitted_at: datetime
+    # A referral comes from someone with a verified work email at the company.
+    type: Literal["recommendation", "employee_referral"]
+    reference_code: str | None
+    bonus_eligible: bool | None
+    company_status: CompanyStatus | None
 
 
 class ReceivedRecommendation(BaseModel):
@@ -173,6 +181,10 @@ class ReceivedRecommendation(BaseModel):
     relationship: ConnectionType
     recommendation: str
     submitted_at: datetime
+
+
+class CompanyResponse(BaseModel):
+    status: CompanyStatus
 
 
 class CompanyRecommendationPage(BaseModel):

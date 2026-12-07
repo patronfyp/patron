@@ -30,7 +30,9 @@ const TYPE_META = {
   recommendation_withdrawn: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
   recommendation_offered: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
   recommendation_accepted: { icon: awardIcon, tone: 'success', category: 'recommendations' },
+  recommendation_answered: { icon: awardIcon, tone: 'neutral', category: 'recommendations' },
   // Employee referrals (#202).
+  referral_answered: { icon: awardIcon, tone: 'neutral', category: 'referrals' },
   referral_requested: { icon: awardIcon, tone: 'neutral', category: 'referrals' },
   referral_submitted: { icon: awardIcon, tone: 'success', category: 'referrals' },
   referral_declined: { icon: awardIcon, tone: 'neutral', category: 'referrals' },
