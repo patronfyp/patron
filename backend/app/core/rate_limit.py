@@ -58,6 +58,8 @@ RECOMMENDATIONS_OFFERED_PER_USER = Limit("rec-offer-user", 20, timedelta(days=1)
 # is a separate rule in the service.
 REFERRAL_REQUESTS_PER_USER = Limit("ref-request-user", 20, timedelta(days=1))
 REFERRALS_OFFERED_PER_USER = Limit("ref-offer-user", 20, timedelta(days=1))
+# Each change tells two people, so flipping an answer back and forth is capped.
+COMPANY_ANSWERS_PER_USER = Limit("company-answer-user", 100, timedelta(hours=1))
 # Calls that reach the AI model (cached answers don't count): enough for real
 # use, keeps one account from spending the whole Groq quota (ADR 0027).
 AI_PER_USER = Limit("ai-user", 30, timedelta(hours=1))

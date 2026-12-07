@@ -30,7 +30,11 @@ from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
 from app.modules.companies.models import Company, MemberRole
 from app.modules.endorsements import service as endorsements
-from app.modules.endorsements.schemas import CompanyRecommendationPage
+from app.modules.endorsements.models import CompanyStatus
+from app.modules.endorsements.schemas import (
+    CompanyRecommendation,
+    CompanyRecommendationPage,
+)
 from app.modules.profiles import service as profiles
 from app.modules.skills import service as skills_service
 
@@ -143,6 +147,20 @@ async def list_job_recommendations(
     company_id = await _company_id(session, user, write=False)
     job = await _get(session, company_id, job_id)
     return await endorsements.list_for_job(session, job.id, limit=limit, offset=offset)
+
+
+async def answer_job_recommendation(
+    session: AsyncSession,
+    user: User,
+    job_id: uuid.UUID,
+    endorsement_id: uuid.UUID,
+    status: CompanyStatus,
+) -> CompanyRecommendation:
+    """The company's owner or a recruiter answers; interviewers only read."""
+    company_id = await _company_id(session, user, write=True)
+    job = await _get(session, company_id, job_id)
+    company = await session.get(Company, company_id)
+    return await endorsements.answer(session, job, company, endorsement_id, status)
 
 
 async def create_job(session: AsyncSession, user: User, payload: JobCreate) -> JobRead:

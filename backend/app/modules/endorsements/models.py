@@ -23,6 +23,14 @@ class EndorsementType(StrEnum):
     EMPLOYEE_REFERRAL = "employee_referral"
 
 
+class CompanyStatus(StrEnum):
+    """The company's answer to something submitted (ADR 0032, decision 8)."""
+
+    REVIEWED = "reviewed"
+    SHORTLISTED = "shortlisted"
+    REJECTED = "rejected"
+
+
 class Initiator(StrEnum):
     """Who started it: the candidate asking (5A), or the endorser offering (5B)."""
 
@@ -101,6 +109,11 @@ class Endorsement(Base):
     vouched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     reference_code: Mapped[str | None] = mapped_column(String(12), unique=True, default=None)
     # Taken from the job when the referral reached the company.
+    # Empty until the company answers; from then on neither side can withdraw.
+    company_status: Mapped[str | None] = mapped_column(String(20), default=None)
+    company_responded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
     bonus_eligible: Mapped[bool | None] = mapped_column(default=None)
     # The CV the candidate chose from the CV Builder for this request (#170). The
     # endorser reads it only while the request waits; with none (or once that CV

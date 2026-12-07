@@ -198,9 +198,10 @@ async def test_referrals_and_recommendations_stay_apart(
         withdrawn = await client.post(f"{url}/{other['id']}/withdraw", headers=ali[0])
         assert withdrawn.status_code == 404
 
-    # The company's recommendations don't include referrals (that list is #204).
+    # The company sees only what reached it: the accepted referral, not the
+    # recommendation still waiting.
     company = await client.get(f"{JOBS_URL}/{job_id}/recommendations", headers=owner)
-    assert company.json()["total"] == 0
+    assert [item["id"] for item in company.json()["items"]] == [referral["id"]]
 
 
 async def test_options_lists_connections_who_work_there(

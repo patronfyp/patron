@@ -172,14 +172,14 @@ async def list_for(
 
 
 async def list_submitted_for_job(
-    session: AsyncSession, job_id: uuid.UUID, *, type: str, limit: int, offset: int
+    session: AsyncSession, job_id: uuid.UUID, *, types: list[str], limit: int, offset: int
 ) -> tuple[list[Endorsement], int]:
     """The endorsements a company may see for one job: submitted ones only,
     most recently submitted first, with a total. Served by
     `ix_endorsements_job_id_status`."""
     where = [
         Endorsement.job_id == job_id,
-        Endorsement.type == type,
+        Endorsement.type.in_(types),
         Endorsement.status == EndorsementStatus.SUBMITTED,
     ]
     total = await session.scalar(select(func.count()).select_from(Endorsement).where(*where))
@@ -212,7 +212,7 @@ async def list_submitted_about(
 
 
 async def submitted_counts(
-    session: AsyncSession, job_ids: list[uuid.UUID], *, type: str
+    session: AsyncSession, job_ids: list[uuid.UUID], *, types: list[str]
 ) -> dict[uuid.UUID, int]:
     """How many submitted endorsements each job has. One grouped query."""
     if not job_ids:
@@ -221,9 +221,15 @@ async def submitted_counts(
         select(Endorsement.job_id, func.count())
         .where(
             Endorsement.job_id.in_(job_ids),
-            Endorsement.type == type,
+            Endorsement.type.in_(types),
             Endorsement.status == EndorsementStatus.SUBMITTED,
         )
         .group_by(Endorsement.job_id)
     )
     return dict(rows.all())
+
+
+async def lock(session: AsyncSession, endorsement: Endorsement) -> None:
+    """Re-read it holding its row until the commit, so a withdrawal and the
+    company's answer can't both go through."""
+    await session.refresh(endorsement, with_for_update=True)

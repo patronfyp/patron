@@ -59,7 +59,7 @@ async def test_the_company_sees_who_recommended_whom_and_what_they_wrote(
     assert item["relationship"] == "professional"
     assert item["recommendation"] == GOOD_TEXT
     assert item["submitted_at"]
-    # Only these fields: never the candidate's note, a decline reason, or the status.
+    # Only these fields: never the note, a decline reason, or the endorsement's state.
     assert set(item) == {
         "id",
         "recommender",
@@ -67,6 +67,10 @@ async def test_the_company_sees_who_recommended_whom_and_what_they_wrote(
         "relationship",
         "recommendation",
         "submitted_at",
+        "type",
+        "reference_code",
+        "bonus_eligible",
+        "company_status",
     }
     assert SECRET_NOTE not in response.text
 
