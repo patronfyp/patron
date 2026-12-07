@@ -26,6 +26,9 @@ function RecommendationRow({ recommendation, kind = RECOMMENDATION }) {
         <span className={styles.name}>{other.full_name}</span>
         <span className={styles.subline}>{personSubline(other)}</span>
         <span className={styles.job}>{forJob(recommendation.job)}</span>
+        {recommendation.reference_code ? (
+          <span className={styles.reference}>{recommendation.reference_code}</span>
+        ) : null}
       </span>
       <RecommendationStatusChip status={recommendation.status} />
     </Link>

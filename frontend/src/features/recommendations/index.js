@@ -16,6 +16,7 @@ export {
   useWithdrawRecommendation,
 } from './hooks/useRecommendations'
 export { default as MyRecommendationsPage } from './pages/MyRecommendationsPage'
+export { default as MyReferralsPage } from './pages/MyReferralsPage'
 export { default as RecommendationDetailPage } from './pages/RecommendationDetailPage'
 export { default as ReferralDetailPage } from './pages/ReferralDetailPage'
 export { REFERRAL } from './lib/kinds'

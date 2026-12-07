@@ -138,6 +138,7 @@ describe('Sidebar', () => {
       'Jobs',
       'Connections',
       'Recommendations',
+      'Referrals',
       'CV Builder',
       'Profile',
     ])
