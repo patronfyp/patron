@@ -423,9 +423,11 @@ holidays still fall in this sprint, so the order inside it is by MoSCoW.
 | AI improve and tailor (#171) | 10.1, 10.6 | should |
 | Skills autocomplete, verified marks, recommendations block (#174) | 2.10, 2.11 | should |
 | PDF download, CV picker, AI buttons (#175) | 2.7 | should |
-| Skills list and real universities and companies (#176) | — | should |
-| AI feedback on the CV (#149) | 10.1, 10.6 | could |
 | Mid-year evaluation demo prep, documentation catch-up | — | must |
+
+Closed early (see `docs/sprints/sprint-8.md`). #149 (AI feedback on the CV,
+could) moved to Sprint 13; #176 (real data) is separate work outside the sprints;
+the mid-year evaluation prep is still to be planned.
 
 Anything not done moves to Sprint 13, which is kept for CV polish and buffer.
 Sprint 7 leftovers (#158) are fixed first.
