@@ -9,7 +9,11 @@ import clockIcon from '@/assets/icons/clock-14.svg'
 import dotIcon from '@/assets/icons/dot-6.svg'
 import shareIcon from '@/assets/icons/share-16.svg'
 import { useAuthStore } from '@/features/auth'
-import { AskRecommendationModal, RecommendSomeoneModal } from '@/features/recommendations'
+import {
+  AskRecommendationModal,
+  RecommendSomeoneModal,
+  ReferralCard,
+} from '@/features/recommendations'
 import Icon from '@/shared/components/Icon/Icon'
 
 import CompanyLogo from '../components/CompanyLogo'
@@ -52,8 +56,8 @@ function ShareButton() {
  * `/jobs/:jobId` - one job (Figma Candidate · Job Detail, 10:1098; #132).
  * Real data only: the header, the posting and the company. The Match Ring
  * and AI Insight card (#158) only show when the backend has a real score;
- * "Who can refer you" comes with referrals; its Team tab has no data behind
- * it yet.
+ * "Who can refer you" (#203) only while the job is open. Its Team tab has no
+ * data behind it yet.
  */
 function JobDetailPage() {
   const { jobId } = useParams()
@@ -195,6 +199,7 @@ function JobDetailPage() {
 
         <aside className={styles.side} aria-label="Company">
           {typeof job.match === 'number' ? <MatchInsightCard key={job.id} jobId={job.id} /> : null}
+          {isOpen ? <ReferralCard key={job.id} job={job} isCandidate={isCandidate} /> : null}
           <div className={styles.card}>
             <div className={styles.company}>
               <CompanyLogo company={job.company} />

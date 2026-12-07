@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
 import { useRecommendSomeone } from '../hooks/useRecommendations'
+import { RECOMMENDATION } from '../lib/kinds'
 import { MAX_RECOMMENDATION, MIN_RECOMMENDATION } from '../lib/recommendationOptions'
 
 import ConnectionPicker from './ConnectionPicker'
@@ -25,10 +26,16 @@ import styles from './RecommendSomeoneModal.module.css'
  * @param {{ id: string, title: string }} [props.job] - fixed, from Job Detail
  * @param {{ user_id: string, full_name: string }} [props.candidate] - fixed, from a profile
  */
-function RecommendSomeoneModal({ open, onClose, job: fixedJob, candidate: fixedCandidate }) {
+function RecommendSomeoneModal({
+  open,
+  onClose,
+  job: fixedJob,
+  candidate: fixedCandidate,
+  kind = RECOMMENDATION,
+}) {
   const { message } = App.useApp()
   const navigate = useNavigate()
-  const recommendSomeone = useRecommendSomeone()
+  const recommendSomeone = useRecommendSomeone(kind)
   const [job, setJob] = useState(fixedJob ?? null)
   const [candidate, setCandidate] = useState(fixedCandidate ?? null)
   const [text, setText] = useState('')
@@ -56,18 +63,19 @@ function RecommendSomeoneModal({ open, onClose, job: fixedJob, candidate: fixedC
         onSuccess: () => setSent(true),
         onError: (error) =>
           message.error(
-            getApiErrorMessage(error, 'Could not send that recommendation. Please try again.'),
+            getApiErrorMessage(error, `Could not send that ${kind.noun}. Please try again.`),
           ),
       },
     )
   }
 
   const viewRequest = () => {
+    const to = kind.offeredLink(recommendSomeone.data?.id)
     close()
-    navigate('/recommendations?tab=received')
+    navigate(to)
   }
 
-  let title = 'Recommend someone'
+  let title = kind.offerTitle
   let body
   let footer
   if (sent) {
@@ -80,7 +88,7 @@ function RecommendSomeoneModal({ open, onClose, job: fixedJob, candidate: fixedC
     )
     footer = (
       <Button type="primary" onClick={viewRequest}>
-        View your recommendations
+        {kind.viewOffered}
       </Button>
     )
   } else if (!candidate) {
@@ -102,7 +110,7 @@ function RecommendSomeoneModal({ open, onClose, job: fixedJob, candidate: fixedC
           )}
         </div>
         <label className={styles.label} htmlFor="recommendation-text">
-          Write your recommendation
+          Write your {kind.noun}
         </label>
         <Input.TextArea
           id="recommendation-text"

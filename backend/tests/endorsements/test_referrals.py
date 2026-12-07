@@ -110,7 +110,7 @@ async def test_a_company_can_switch_referrals_off(
     assert done.status_code == 422
     assert done.json()["detail"] == "Garner doesn't take employee referrals"
     options = await client.get(OPTIONS_URL, headers=ali[0], params={"job_id": job_id})
-    assert options.json() == {"can_refer": False, "referrers": []}
+    assert options.json() == {"accepts_referrals": False, "can_refer": False, "referrers": []}
 
 
 async def test_an_offer_needs_consent_and_a_connection_still_there(

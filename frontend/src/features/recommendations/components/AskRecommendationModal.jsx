@@ -8,6 +8,7 @@ import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
 import { useRequestRecommendation } from '../hooks/useRecommendations'
+import { RECOMMENDATION } from '../lib/kinds'
 import { MAX_NOTE } from '../lib/recommendationOptions'
 
 import styles from './AskRecommendationModal.module.css'
@@ -23,12 +24,22 @@ import ConnectionPicker from './ConnectionPicker'
  * @param {boolean} props.open
  * @param {() => void} props.onClose
  * @param {{ id: string, title: string }} props.job
+ * @param {{ user_id: string, full_name: string }} [props.endorser] - already
+ *   chosen, e.g. from "Who can refer you": no picking step
+ * @param {typeof RECOMMENDATION} [props.kind]
  */
-function AskRecommendationModal({ open, onClose, job }) {
+function AskRecommendationModal({
+  open,
+  onClose,
+  job,
+  endorser: fixedEndorser,
+  kind = RECOMMENDATION,
+}) {
   const { message } = App.useApp()
   const navigate = useNavigate()
-  const requestRecommendation = useRequestRecommendation()
-  const [endorser, setEndorser] = useState(null)
+  const requestRecommendation = useRequestRecommendation(kind)
+  const [picked, setEndorser] = useState(null)
+  const endorser = fixedEndorser ?? picked
   const [note, setNote] = useState('')
   const [sent, setSent] = useState(false)
   // Which CV they can read: untouched (the default CV, if I have one), my
@@ -71,11 +82,12 @@ function AskRecommendationModal({ open, onClose, job }) {
   }
 
   const viewRequest = () => {
+    const to = kind.sentLink(requestRecommendation.data?.id)
     close()
-    navigate('/recommendations?tab=sent')
+    navigate(to)
   }
 
-  let title = 'Ask for a recommendation'
+  let title = kind.askTitle
   let body
   let footer
   if (sent) {
@@ -88,7 +100,7 @@ function AskRecommendationModal({ open, onClose, job }) {
     )
     footer = (
       <Button type="primary" onClick={viewRequest}>
-        View your requests
+        {kind.viewSent}
       </Button>
     )
   } else if (!endorser) {
@@ -100,9 +112,11 @@ function AskRecommendationModal({ open, onClose, job }) {
         <div className={styles.picked}>
           <PersonAvatar person={endorser} />
           <span className={styles.pickedName}>{endorser.full_name}</span>
-          <Button type="text" size="small" onClick={() => setEndorser(null)}>
-            Change
-          </Button>
+          {fixedEndorser ? null : (
+            <Button type="text" size="small" onClick={() => setEndorser(null)}>
+              Change
+            </Button>
+          )}
         </div>
         <label className={styles.label} htmlFor="recommendation-note">
           Add a note (optional)
@@ -112,7 +126,7 @@ function AskRecommendationModal({ open, onClose, job }) {
           rows={4}
           maxLength={MAX_NOTE}
           showCount
-          placeholder={`Tell ${endorser.full_name.split(' ')[0]} why you'd like their recommendation.`}
+          placeholder={`Tell ${endorser.full_name.split(' ')[0]} why you'd like their ${kind.noun}.`}
           value={note}
           onChange={(event) => setNote(event.target.value)}
         />

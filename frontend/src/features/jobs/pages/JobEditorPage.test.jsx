@@ -112,6 +112,7 @@ describe('JobEditorPage', () => {
           work_mode: 'on_site',
           openings: 1,
           skills: [],
+          referral_bonus: false,
         },
       },
     ])

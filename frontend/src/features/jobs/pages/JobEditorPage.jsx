@@ -4,6 +4,7 @@ import {
   Alert,
   App,
   Button,
+  Checkbox,
   Col,
   ConfigProvider,
   Flex,
@@ -46,7 +47,7 @@ const OPTIONAL = ['salary_min', 'salary_max', 'description', 'requirements', 'jo
 
 /** Form values from a saved job; a new one starts on-site with one opening. */
 function toFormValues(job) {
-  if (!job) return { work_mode: 'on_site', openings: 1, skills: [] }
+  if (!job) return { work_mode: 'on_site', openings: 1, skills: [], referral_bonus: false }
   return {
     title: job.title,
     location: job.location,
@@ -59,6 +60,7 @@ function toFormValues(job) {
     skills: job.skills,
     description: job.description,
     requirements: job.requirements,
+    referral_bonus: job.referral_bonus,
   }
 }
 
@@ -369,6 +371,9 @@ function JobForm({ job, readOnly }) {
             ]}
           >
             <Select mode="tags" placeholder="e.g. Python, React" open={false} />
+          </Form.Item>
+          <Form.Item name="referral_bonus" valuePropName="checked">
+            <Checkbox>This job pays a referral bonus</Checkbox>
           </Form.Item>
         </section>
 

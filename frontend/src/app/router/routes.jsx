@@ -22,7 +22,11 @@ import {
 } from '@/features/jobs'
 import { AllSetPage, OnboardingPage, ResumeOnboardingRedirect } from '@/features/onboarding'
 import { EditProfilePage, ProfilePage } from '@/features/profile'
-import { MyRecommendationsPage, RecommendationDetailPage } from '@/features/recommendations'
+import {
+  MyRecommendationsPage,
+  RecommendationDetailPage,
+  ReferralDetailPage,
+} from '@/features/recommendations'
 
 import AppLayout from '../layouts/AppLayout'
 
@@ -68,6 +72,11 @@ export const router = createBrowserRouter([
             path: 'recommendations/:recommendationId',
             element: <RecommendationDetailPage />,
             handle: { breadcrumb: ['Home', 'Recommendations', 'Review'], title: null },
+          },
+          {
+            path: 'referrals/:recommendationId',
+            element: <ReferralDetailPage />,
+            handle: { breadcrumb: ['Home', 'Referrals', 'Referral'], title: null },
           },
           {
             path: 'cvs',

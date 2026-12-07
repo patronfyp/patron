@@ -59,6 +59,9 @@ function setup({
       }
       return ok(config, match)
     }
+    if (config.url === '/api/v1/referrals/options') {
+      return ok(config, { accepts_referrals: true, can_refer: false, referrers: [] })
+    }
     if (config.url === '/api/v1/connections' && config.method === 'get') {
       return ok(config, { items: connections, total: connections.length })
     }
