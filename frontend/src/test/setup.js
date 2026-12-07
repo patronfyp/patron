@@ -27,3 +27,12 @@ if (!window.ResizeObserver) {
     disconnect() {}
   }
 }
+
+// antd leaves short timers running after a component unmounts (a Form.Item's
+// 10 ms error debounce, for one). If the last test in a file ends first, the
+// timer fires after the browser environment is gone, and the whole run fails
+// with "window is not defined" although every test passed. Waiting a moment
+// here lets them fire while the environment still exists. The real timer is
+// taken now, so a test that fakes timers can't leave this waiting for ever.
+const realSetTimeout = globalThis.setTimeout
+afterAll(() => new Promise((resolve) => realSetTimeout(resolve, 50)))
