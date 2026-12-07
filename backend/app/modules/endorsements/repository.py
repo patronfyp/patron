@@ -7,11 +7,14 @@ its job and company, by join), and the people on them (connections service).
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.auth.models import User
 from app.modules.companies.models import Company
+from app.modules.connections.models import Connection
 from app.modules.jobs.models import Job
+from app.modules.verification.models import EmailVerification, VerificationKind
 
 from .models import _FINISHED, WAITING, Endorsement, EndorsementStatus
 
@@ -80,6 +83,57 @@ async def save(session: AsyncSession, endorsement: Endorsement) -> Endorsement:
     await session.commit()
     await session.refresh(endorsement)
     return endorsement
+
+
+async def lock_user(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Hold the user's row until the transaction ends, so two referrals written
+    at once can't both pass the monthly limit."""
+    await session.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
+async def count_vouched_since(
+    session: AsyncSession, endorser_id: uuid.UUID, *, type: str, since: datetime
+) -> int:
+    """How many of this type the endorser has written since `since`, whatever
+    happened to them after. Served by `ix_endorsements_endorser_id_vouched_at`."""
+    return await session.scalar(
+        select(func.count())
+        .select_from(Endorsement)
+        .where(
+            Endorsement.endorser_id == endorser_id,
+            Endorsement.type == type,
+            Endorsement.vouched_at >= since,
+        )
+    )
+
+
+async def reference_code_taken(session: AsyncSession, code: str) -> bool:
+    found = await session.scalar(select(Endorsement.id).where(Endorsement.reference_code == code))
+    return found is not None
+
+
+async def connections_with_work_email(
+    session: AsyncSession, user_id: uuid.UUID, domain: str, *, limit: int
+) -> list[uuid.UUID]:
+    """The user's connections who have confirmed a work email on `domain` or a
+    subdomain of it: the ones who can refer into that company. One query."""
+    email_domain = func.split_part(EmailVerification.email, "@", 2)
+    other = case(
+        (Connection.user_a_id == user_id, Connection.user_b_id), else_=Connection.user_a_id
+    )
+    result = await session.scalars(
+        select(other)
+        .join(EmailVerification, EmailVerification.user_id == other)
+        .where(
+            or_(Connection.user_a_id == user_id, Connection.user_b_id == user_id),
+            EmailVerification.kind == VerificationKind.EMPLOYER,
+            EmailVerification.verified_at.is_not(None),
+            or_(email_domain == domain, email_domain.endswith("." + domain, autoescape=True)),
+        )
+        .distinct()
+        .limit(limit)
+    )
+    return list(result)
 
 
 async def list_for(
