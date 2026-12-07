@@ -80,8 +80,80 @@
   color: var(--patron-text-primary);
 }
 
+.foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .date {
   margin: 0;
   font: var(--patron-type-caption);
   color: var(--patron-text-tertiary);
+}
+
+.reference {
+  margin: 0;
+  font: var(--patron-type-caption-medium);
+  color: var(--patron-text-tertiary);
+}
+
+/* The "emp" trust tier (Figma Trust Badge, 7:184), as the onboarding steps use it. */
+.empBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--patron-trust-emp-border);
+  border-radius: var(--patron-radius-sm);
+  background: var(--patron-trust-emp-subtle);
+  color: var(--patron-trust-emp-text);
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+}
+
+.bonus {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--patron-radius-sm);
+  background: var(--patron-status-warning-subtle);
+  color: var(--patron-status-warning-text);
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+}
+
+.statusChip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--patron-radius-sm);
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+}
+
+.statusChip.neutral {
+  border: 1px solid var(--patron-border-default);
+  background: var(--patron-bg-subtle);
+  color: var(--patron-text-secondary);
+}
+
+.statusChip.success {
+  background: var(--patron-status-success-subtle);
+  color: var(--patron-status-success-text);
+}
+
+.statusChip.danger {
+  background: var(--patron-status-danger-subtle);
+  color: var(--patron-status-danger-text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

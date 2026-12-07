@@ -25,7 +25,8 @@ import { api } from '@/shared/api/client'
  */
 
 /**
- * One submitted recommendation, as the job's company sees it (#147).
+ * One submitted recommendation or referral, as the job's company sees it
+ * (#147, #205, ADR 0032).
  *
  * @typedef {object} CompanyRecommendation
  * @property {string} id
@@ -34,6 +35,10 @@ import { api } from '@/shared/api/client'
  * @property {'professional' | 'alumni' | 'both'} relationship
  * @property {string} recommendation
  * @property {string} submitted_at
+ * @property {'recommendation' | 'employee_referral'} type
+ * @property {string | null} reference_code - a referral's "REF-xxxxxx"
+ * @property {boolean | null} bonus_eligible - a referral only
+ * @property {'reviewed' | 'shortlisted' | 'rejected' | null} company_status
  */
 
 /** GET /api/v1/companies/me/jobs - the first 100, for onboarding's Hiring step. */
@@ -102,6 +107,19 @@ export async function listJobRecommendations(jobId, { limit, offset }) {
   const response = await api.get(`/api/v1/companies/me/jobs/${jobId}/recommendations`, {
     params: { limit, offset },
   })
+  return response.data
+}
+
+/**
+ * PUT .../{jobId}/recommendations/{id}/response - reviewed, shortlisted or
+ * rejected; it can be moved between the three later, never back to empty
+ * (ADR 0032 decision 8). Owners and recruiters only; interviewers get 403.
+ */
+export async function answerJobRecommendation({ jobId, id, status }) {
+  const response = await api.put(
+    `/api/v1/companies/me/jobs/${jobId}/recommendations/${id}/response`,
+    { status },
+  )
   return response.data
 }
 
