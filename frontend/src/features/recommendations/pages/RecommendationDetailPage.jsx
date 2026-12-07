@@ -22,6 +22,7 @@ import {
   useSubmitRecommendation,
   useWithdrawRecommendation,
 } from '../hooks/useRecommendations'
+import { RECOMMENDATION } from '../lib/kinds'
 import {
   MAX_DECLINE_REASON,
   MAX_RECOMMENDATION,
@@ -32,9 +33,9 @@ import {
 import styles from './RecommendationDetailPage.module.css'
 
 /** Saves the browser's downloaded CV under its real filename. */
-async function saveCv(id, message) {
+async function saveCv(id, kind, message) {
   try {
-    const { blob, filename } = await downloadCandidateCv(id)
+    const { blob, filename } = await downloadCandidateCv(id, kind)
     saveBlob(blob, filename)
   } catch (error) {
     message.error(getApiErrorMessage(error, 'Could not download the CV.'))
@@ -46,10 +47,10 @@ async function saveCv(id, message) {
  * the job's requirements. The endorser edits before submitting - nothing
  * here is submitted.
  */
-function DraftWithAiButton({ recommendationId, hasText, onDraft }) {
+function DraftWithAiButton({ recommendationId, kind, hasText, onDraft }) {
   const { message, modal } = App.useApp()
   const { data: aiAvailable, isPending: isStatusPending } = useAiStatus()
-  const draft = useDraftRecommendation()
+  const draft = useDraftRecommendation(kind)
 
   const run = () => {
     draft.mutate(recommendationId, {
@@ -95,10 +96,10 @@ function DraftWithAiButton({ recommendationId, hasText, onDraft }) {
 }
 
 /** The endorser's form, while the request still waits for an answer (5A.4-5A.6). */
-function ReviewForm({ recommendation }) {
+function ReviewForm({ recommendation, kind }) {
   const { message } = App.useApp()
-  const submit = useSubmitRecommendation()
-  const decline = useDeclineRecommendation()
+  const submit = useSubmitRecommendation(kind)
+  const decline = useDeclineRecommendation(kind)
   const [text, setText] = useState('')
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
@@ -128,10 +129,11 @@ function ReviewForm({ recommendation }) {
   return (
     <div className={styles.card}>
       <div className={styles.cardHeading}>
-        <h2 className={styles.cardTitle}>Write your recommendation</h2>
+        <h2 className={styles.cardTitle}>Write your {kind.noun}</h2>
         {declining ? null : (
           <DraftWithAiButton
             recommendationId={recommendation.id}
+            kind={kind}
             hasText={text.trim().length > 0}
             onDraft={setText}
           />
@@ -183,7 +185,7 @@ function ReviewForm({ recommendation }) {
             disabled={text.trim().length < MIN_RECOMMENDATION}
             onClick={onSubmit}
           >
-            Submit recommendation
+            Submit {kind.noun}
           </Button>
         </Flex>
       )}
@@ -192,9 +194,9 @@ function ReviewForm({ recommendation }) {
 }
 
 /** Either side, while it's still live: requested or submitted (5C.5). */
-function WithdrawButton({ id }) {
+function WithdrawButton({ id, kind }) {
   const { message, modal } = App.useApp()
-  const withdraw = useWithdrawRecommendation()
+  const withdraw = useWithdrawRecommendation(kind)
 
   const confirm = () =>
     modal.confirm({
@@ -216,10 +218,10 @@ function WithdrawButton({ id }) {
 }
 
 /** The candidate's consent screen: agree (it reaches the company) or decline (5B.4). */
-function ConsentActions({ recommendation }) {
+function ConsentActions({ recommendation, kind }) {
   const { message } = App.useApp()
-  const accept = useAcceptRecommendation()
-  const decline = useDeclineRecommendation()
+  const accept = useAcceptRecommendation(kind)
+  const decline = useDeclineRecommendation(kind)
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
 
@@ -275,11 +277,12 @@ function ConsentActions({ recommendation }) {
 }
 
 /**
- * `/recommendations/:id` - one recommendation, as either side sees it: the
- * endorser's review form while it's pending, or either side's read-only
- * tracking view once it's answered. Also where a notification's link opens.
+ * `/recommendations/:id` and `/referrals/:id` - one recommendation or
+ * referral, as either side sees it: the endorser's review form while it's
+ * pending, the candidate's consent screen for an offer, or the read-only
+ * tracking view once answered. Also where a notification's link opens.
  */
-function RecommendationDetailPage() {
+function RecommendationDetailPage({ kind = RECOMMENDATION }) {
   const { message } = App.useApp()
   const { recommendationId } = useParams()
   const navigate = useNavigate()
@@ -289,7 +292,7 @@ function RecommendationDetailPage() {
     isError,
     error,
     refetch,
-  } = useRecommendation(recommendationId)
+  } = useRecommendation(recommendationId, kind)
 
   if (isPending) {
     return (
@@ -306,17 +309,17 @@ function RecommendationDetailPage() {
         {missing ? (
           <div className={styles.gone}>
             <p className={styles.goneText}>
-              That recommendation doesn’t exist, or isn’t one of yours.
+              That {kind.noun} doesn’t exist, or isn’t one of yours.
             </p>
-            <Button type="primary" onClick={() => navigate('/recommendations')}>
-              Back to your recommendations
+            <Button type="primary" onClick={() => navigate(kind.home.to)}>
+              {kind.home.label}
             </Button>
           </div>
         ) : (
           <Alert
             type="error"
             showIcon
-            title="Could not load this recommendation."
+            title={`Could not load this ${kind.noun}.`}
             action={<Button onClick={() => refetch()}>Retry</Button>}
           />
         )}
@@ -341,6 +344,13 @@ function RecommendationDetailPage() {
 
       <p className={styles.job}>{forJob(recommendation.job)}</p>
 
+      {recommendation.reference_code ? (
+        <p className={styles.reference}>
+          Reference code <strong>{recommendation.reference_code}</strong>
+          {recommendation.bonus_eligible ? ' · Eligible for the referral bonus' : null}
+        </p>
+      ) : null}
+
       {recommendation.request_note ? (
         <div className={styles.card}>
           <h2 className={styles.cardTitle}>
@@ -353,19 +363,22 @@ function RecommendationDetailPage() {
       ) : null}
 
       {isEndorser && recommendation.status === 'requested' ? (
-        <Button className={styles.cvButton} onClick={() => saveCv(recommendation.id, message)}>
+        <Button
+          className={styles.cvButton}
+          onClick={() => saveCv(recommendation.id, kind, message)}
+        >
           <Icon src={fileIcon} size={16} />
           Download their CV
         </Button>
       ) : null}
 
       {isEndorser && recommendation.status === 'requested' ? (
-        <ReviewForm recommendation={recommendation} />
+        <ReviewForm recommendation={recommendation} kind={kind} />
       ) : null}
 
       {recommendation.recommendation ? (
         <div className={styles.card}>
-          <h2 className={styles.cardTitle}>The recommendation</h2>
+          <h2 className={styles.cardTitle}>The {kind.noun}</h2>
           <p className={styles.note}>{recommendation.recommendation}</p>
         </div>
       ) : null}
@@ -388,16 +401,16 @@ function RecommendationDetailPage() {
       {recommendation.status === 'awaiting_consent' && !isEndorser ? (
         <>
           <p className={styles.waiting}>
-            {other.full_name} recommended you for this job. Reaching the company needs your
+            {other.full_name} {kind.past} you for this job. Reaching the company needs your
             agreement.
           </p>
-          <ConsentActions recommendation={recommendation} />
+          <ConsentActions recommendation={recommendation} kind={kind} />
         </>
       ) : null}
 
       {canWithdraw ? (
         <div className={styles.actions}>
-          <WithdrawButton id={recommendation.id} />
+          <WithdrawButton id={recommendation.id} kind={kind} />
         </div>
       ) : null}
     </div>

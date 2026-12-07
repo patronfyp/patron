@@ -1,6 +1,12 @@
 import { api } from '@/shared/api/client'
 import { filenameFrom } from '@/shared/lib/saveBlob'
 
+import { RECOMMENDATION } from '../lib/kinds'
+
+// Every call takes a `kind` last: recommendations (the default) or referrals,
+// which the backend serves at the same shapes (ADR 0032).
+const base = (kind) => `/api/v1/${kind.path}`
+
 /**
  * @typedef {object} JobBrief
  * @property {string} id
@@ -33,6 +39,8 @@ import { filenameFrom } from '@/shared/lib/saveBlob'
  * @property {string | null} expires_at
  * @property {string | null} responded_at
  * @property {string} created_at
+ * @property {string | null} [reference_code] - referrals only
+ * @property {boolean | null} [bonus_eligible] - referrals only
  */
 
 /**
@@ -40,8 +48,11 @@ import { filenameFrom } from '@/shared/lib/saveBlob'
  * an open job. `cvId`, if given, is one of my CV Builder CVs for them to read
  * while they decide (#170); without it they read my uploaded CV.
  */
-export async function requestRecommendation({ jobId, endorserId, note, cvId }) {
-  const response = await api.post('/api/v1/recommendations/requests', {
+export async function requestRecommendation(
+  { jobId, endorserId, note, cvId },
+  kind = RECOMMENDATION,
+) {
+  const response = await api.post(`${base(kind)}/requests`, {
     job_id: jobId,
     endorser_id: endorserId,
     note: note || null,
@@ -54,8 +65,11 @@ export async function requestRecommendation({ jobId, endorserId, note, cvId }) {
  * POST /api/v1/recommendations - recommend a connection for an open job,
  * unasked. Waits for their consent before it reaches the company (5B).
  */
-export async function recommendSomeone({ jobId, candidateId, recommendation }) {
-  const response = await api.post('/api/v1/recommendations', {
+export async function recommendSomeone(
+  { jobId, candidateId, recommendation },
+  kind = RECOMMENDATION,
+) {
+  const response = await api.post(base(kind), {
     job_id: jobId,
     candidate_id: candidateId,
     recommendation,
@@ -69,14 +83,14 @@ export async function recommendSomeone({ jobId, candidateId, recommendation }) {
  * @param {{ side: RecommendationSide, status?: RecommendationStatus, limit?: number, offset?: number }} params
  * @returns {Promise<{ items: Recommendation[], total: number }>}
  */
-export async function listRecommendations({ side, ...rest }) {
-  const response = await api.get('/api/v1/recommendations', { params: { as: side, ...rest } })
+export async function listRecommendations({ side, ...rest }, kind = RECOMMENDATION) {
+  const response = await api.get(base(kind), { params: { as: side, ...rest } })
   return response.data
 }
 
 /** GET /api/v1/recommendations/{id} */
-export async function getRecommendation(id) {
-  const response = await api.get(`/api/v1/recommendations/${id}`)
+export async function getRecommendation(id, kind = RECOMMENDATION) {
+  const response = await api.get(`${base(kind)}/${id}`)
   return response.data
 }
 
@@ -86,34 +100,34 @@ export async function getRecommendation(id) {
  *
  * @returns {Promise<{ recommendation: string }>}
  */
-export async function draftRecommendation(id) {
-  const response = await api.post(`/api/v1/recommendations/${id}/ai/draft`)
+export async function draftRecommendation(id, kind = RECOMMENDATION) {
+  const response = await api.post(`${base(kind)}/${id}/ai/draft`)
   return response.data
 }
 
 /** POST /api/v1/recommendations/{id}/submit - the endorser writes and submits it. */
-export async function submitRecommendation(id, recommendation) {
-  const response = await api.post(`/api/v1/recommendations/${id}/submit`, { recommendation })
+export async function submitRecommendation(id, recommendation, kind = RECOMMENDATION) {
+  const response = await api.post(`${base(kind)}/${id}/submit`, { recommendation })
   return response.data
 }
 
 /** POST /api/v1/recommendations/{id}/accept - the candidate agrees to be put forward (5B.4). */
-export async function acceptRecommendation(id) {
-  const response = await api.post(`/api/v1/recommendations/${id}/accept`)
+export async function acceptRecommendation(id, kind = RECOMMENDATION) {
+  const response = await api.post(`${base(kind)}/${id}/accept`)
   return response.data
 }
 
 /** POST /api/v1/recommendations/{id}/decline - whoever it waits on. */
-export async function declineRecommendation(id, reason) {
-  const response = await api.post(`/api/v1/recommendations/${id}/decline`, {
+export async function declineRecommendation(id, reason, kind = RECOMMENDATION) {
+  const response = await api.post(`${base(kind)}/${id}/decline`, {
     reason: reason || null,
   })
   return response.data
 }
 
 /** POST /api/v1/recommendations/{id}/withdraw - either side, while it's still live. */
-export async function withdrawRecommendation(id) {
-  const response = await api.post(`/api/v1/recommendations/${id}/withdraw`)
+export async function withdrawRecommendation(id, kind = RECOMMENDATION) {
+  const response = await api.post(`${base(kind)}/${id}/withdraw`)
   return response.data
 }
 
@@ -123,8 +137,20 @@ export async function withdrawRecommendation(id) {
  *
  * @returns {Promise<{ blob: Blob, filename: string }>}
  */
-export async function downloadCandidateCv(id) {
-  const response = await api.get(`/api/v1/recommendations/${id}/cv`, { responseType: 'blob' })
+export async function downloadCandidateCv(id, kind = RECOMMENDATION) {
+  const response = await api.get(`${base(kind)}/${id}/cv`, { responseType: 'blob' })
   const filename = filenameFrom(response.headers['content-disposition'], 'cv')
   return { blob: response.data, filename }
+}
+
+/**
+ * GET /api/v1/referrals/options - for one open job: which of my connections
+ * can refer me, and whether I can refer others.
+ *
+ * @returns {Promise<{ accepts_referrals: boolean, can_refer: boolean,
+ *   referrers: import('@/features/connections/api/connections.api').PersonSummary[] }>}
+ */
+export async function getReferralOptions(jobId) {
+  const response = await api.get('/api/v1/referrals/options', { params: { job_id: jobId } })
+  return response.data
 }

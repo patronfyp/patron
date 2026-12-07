@@ -133,6 +133,7 @@ class ReferralOptions(BaseModel):
 
     # Whether I can refer someone into this company: a verified work email on
     # its domain, and the company allows referrals.
+    accepts_referrals: bool
     can_refer: bool
     # My connections who can refer me for it. At most 50.
     referrers: list[PersonSummary]

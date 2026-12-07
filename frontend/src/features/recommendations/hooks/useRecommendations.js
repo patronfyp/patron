@@ -11,45 +11,50 @@ import {
   declineRecommendation,
   draftRecommendation,
   getRecommendation,
+  getReferralOptions,
   listRecommendations,
   recommendSomeone,
   requestRecommendation,
   submitRecommendation,
   withdrawRecommendation,
 } from '../api/recommendations.api'
+import { RECOMMENDATION } from '../lib/kinds'
 
 // Matches the backend's default page size (recommendations.api.js).
 const PAGE_SIZE = 20
 
+// Every hook takes a `kind` last (recommendations by default); the kind's path
+// starts its query keys, so the two never share a cache entry.
 export const recommendationKeys = {
   all: ['recommendations'],
-  list: (params) => ['recommendations', 'list', params],
-  infinite: (side) => ['recommendations', 'infinite', side],
-  detail: (id) => ['recommendations', 'detail', id],
+  list: (params, kind = RECOMMENDATION) => [kind.path, 'list', params],
+  infinite: (side, kind = RECOMMENDATION) => [kind.path, 'infinite', side],
+  detail: (id, kind = RECOMMENDATION) => [kind.path, 'detail', id],
 }
 
 /**
- * My recommendations, one page: the ones about me (`side: 'candidate'`), or
- * the ones I'm asked to write (`side: 'endorser'`).
+ * Mine, one page: the ones about me (`side: 'candidate'`), or the ones I'm
+ * asked to write (`side: 'endorser'`).
  *
  * @param {{ side: 'candidate' | 'endorser', status?: string, limit?: number, offset?: number }} params
  */
-export function useRecommendationsList(params) {
+export function useRecommendationsList(params, kind = RECOMMENDATION) {
   return useQuery({
-    queryKey: recommendationKeys.list(params),
-    queryFn: () => listRecommendations(params),
+    queryKey: recommendationKeys.list(params, kind),
+    queryFn: () => listRecommendations(params, kind),
   })
 }
 
 /**
- * My recommendations, a page at a time, for "Load more" past the first 20.
+ * Mine, a page at a time, for "Load more" past the first 20.
  *
  * @param {'candidate' | 'endorser'} side
  */
-export function useRecommendationsInfinite(side) {
+export function useRecommendationsInfinite(side, kind = RECOMMENDATION) {
   return useInfiniteQuery({
-    queryKey: recommendationKeys.infinite(side),
-    queryFn: ({ pageParam }) => listRecommendations({ side, limit: PAGE_SIZE, offset: pageParam }),
+    queryKey: recommendationKeys.infinite(side, kind),
+    queryFn: ({ pageParam }) =>
+      listRecommendations({ side, limit: PAGE_SIZE, offset: pageParam }, kind),
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
@@ -79,44 +84,60 @@ export function usePendingReviewCount() {
   return { data: isPending ? undefined : total, isPending }
 }
 
-/** One recommendation, for the detail/review page. */
-export function useRecommendation(id) {
+/** One, for the detail/review page. */
+export function useRecommendation(id, kind = RECOMMENDATION) {
   return useQuery({
-    queryKey: recommendationKeys.detail(id),
-    queryFn: () => getRecommendation(id),
+    queryKey: recommendationKeys.detail(id, kind),
+    queryFn: () => getRecommendation(id, kind),
     enabled: Boolean(id),
   })
 }
 
-function useRecommendationWrite(mutationFn) {
+function useRecommendationWrite(mutationFn, kind) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
     onSuccess: (recommendation) => {
       // Set directly rather than invalidating: invalidating the detail query
       // too would refetch it immediately after, racing the write.
-      queryClient.setQueryData(recommendationKeys.detail(recommendation.id), recommendation)
-      queryClient.invalidateQueries({ queryKey: ['recommendations', 'list'] })
+      queryClient.setQueryData(recommendationKeys.detail(recommendation.id, kind), recommendation)
+      queryClient.invalidateQueries({ queryKey: [kind.path, 'list'] })
     },
   })
 }
 
 /** `mutate({ jobId, endorserId, note, cvId? })` */
-export const useRequestRecommendation = () => useRecommendationWrite(requestRecommendation)
+export const useRequestRecommendation = (kind = RECOMMENDATION) =>
+  useRecommendationWrite((values) => requestRecommendation(values, kind), kind)
 /** `mutate({ jobId, candidateId, recommendation })` */
-export const useRecommendSomeone = () => useRecommendationWrite(recommendSomeone)
+export const useRecommendSomeone = (kind = RECOMMENDATION) =>
+  useRecommendationWrite((values) => recommendSomeone(values, kind), kind)
 /** `mutate({ id, recommendation })` */
-export const useSubmitRecommendation = () =>
-  useRecommendationWrite(({ id, recommendation }) => submitRecommendation(id, recommendation))
+export const useSubmitRecommendation = (kind = RECOMMENDATION) =>
+  useRecommendationWrite(
+    ({ id, recommendation }) => submitRecommendation(id, recommendation, kind),
+    kind,
+  )
 /** `mutate(id)` - the candidate agrees to be put forward (5B.4). */
-export const useAcceptRecommendation = () => useRecommendationWrite(acceptRecommendation)
+export const useAcceptRecommendation = (kind = RECOMMENDATION) =>
+  useRecommendationWrite((id) => acceptRecommendation(id, kind), kind)
 /** `mutate({ id, reason })` */
-export const useDeclineRecommendation = () =>
-  useRecommendationWrite(({ id, reason }) => declineRecommendation(id, reason))
+export const useDeclineRecommendation = (kind = RECOMMENDATION) =>
+  useRecommendationWrite(({ id, reason }) => declineRecommendation(id, reason, kind), kind)
 /** `mutate(id)` */
-export const useWithdrawRecommendation = () => useRecommendationWrite(withdrawRecommendation)
+export const useWithdrawRecommendation = (kind = RECOMMENDATION) =>
+  useRecommendationWrite((id) => withdrawRecommendation(id, kind), kind)
 
 /** `mutate(id)` - a draft only, nothing is saved (#146). */
-export function useDraftRecommendation() {
-  return useMutation({ mutationFn: draftRecommendation })
+export function useDraftRecommendation(kind = RECOMMENDATION) {
+  return useMutation({ mutationFn: (id) => draftRecommendation(id, kind) })
+}
+
+/** Who can refer for this job, and whether I can. */
+export function useReferralOptions(jobId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['referrals', 'options', jobId],
+    queryFn: () => getReferralOptions(jobId),
+    enabled: enabled && Boolean(jobId),
+  })
 }

@@ -2,7 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 640px;
+  max-width: 720px;
+  padding: 28px 40px 56px;
 }
 
 .header {
@@ -129,4 +130,15 @@
   margin: 0;
   font: var(--patron-type-body-s-medium);
   color: var(--patron-text-tertiary);
+}
+
+.reference {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-tertiary);
+}
+
+/* The text box shows its character count just below itself: leave it room. */
+.card .actions {
+  margin-top: 20px;
 }

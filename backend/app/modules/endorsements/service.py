@@ -345,12 +345,13 @@ async def referral_options(session: AsyncSession, user: User, job_id: uuid.UUID)
         raise NotFoundError("No such open job")
     company = await session.get(Company, job.company_id)
     if not company.employees_can_refer:
-        return ReferralOptions(can_refer=False, referrers=[])
+        return ReferralOptions(accepts_referrals=False, can_refer=False, referrers=[])
     ids = await repository.connections_with_work_email(
         session, user.id, company.domain, limit=_MAX_REFERRERS
     )
     people = await connections.people(session, set(ids))
     return ReferralOptions(
+        accepts_referrals=True,
         can_refer=await _works_at(session, user.id, company),
         referrers=sorted(people.values(), key=lambda person: person.full_name.lower()),
     )

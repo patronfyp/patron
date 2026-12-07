@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { personSubline } from '@/features/connections'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
+import { RECOMMENDATION } from '../lib/kinds'
 import { forJob } from '../lib/recommendationOptions'
 
 import styles from './RecommendationRow.module.css'
@@ -15,11 +16,11 @@ import RecommendationStatusChip from './RecommendationStatusChip'
  * @param {object} props
  * @param {import('../api/recommendations.api').Recommendation} props.recommendation
  */
-function RecommendationRow({ recommendation }) {
+function RecommendationRow({ recommendation, kind = RECOMMENDATION }) {
   const other =
     recommendation.my_side === 'candidate' ? recommendation.endorser : recommendation.candidate
   return (
-    <Link to={`/recommendations/${recommendation.id}`} className={styles.row}>
+    <Link to={`/${kind.path}/${recommendation.id}`} className={styles.row}>
       <PersonAvatar person={other} />
       <span className={styles.text}>
         <span className={styles.name}>{other.full_name}</span>
