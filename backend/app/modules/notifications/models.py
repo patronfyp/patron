@@ -25,6 +25,12 @@ class NotificationType(StrEnum):
     RECOMMENDATION_WITHDRAWN = "recommendation_withdrawn"
     RECOMMENDATION_OFFERED = "recommendation_offered"
     RECOMMENDATION_ACCEPTED = "recommendation_accepted"
+    REFERRAL_REQUESTED = "referral_requested"
+    REFERRAL_SUBMITTED = "referral_submitted"
+    REFERRAL_DECLINED = "referral_declined"
+    REFERRAL_WITHDRAWN = "referral_withdrawn"
+    REFERRAL_OFFERED = "referral_offered"
+    REFERRAL_ACCEPTED = "referral_accepted"
 
 
 class Notification(Base):

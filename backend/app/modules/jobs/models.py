@@ -80,6 +80,9 @@ class Job(Base):
     salary_min: Mapped[int | None] = mapped_column(default=None)
     salary_max: Mapped[int | None] = mapped_column(default=None)
     openings: Mapped[int] = mapped_column(default=1, server_default=text("1"))
+    # Whether a referral for this job earns the referrer a bonus (ADR 0032).
+    # Patron records it and pays nothing.
+    referral_bonus: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
     # The full posting. Optional on a draft, required to publish.
     description: Mapped[str | None] = mapped_column(Text, default=None)

@@ -112,6 +112,10 @@ class RecommendationRead(BaseModel):
     recommendation: str | None
     # Only ever filled for the person who declined.
     decline_reason: str | None
+    # Referrals only (ADR 0032): the code to quote, once written, and whether
+    # the job's referral bonus applies, once it reached the company.
+    reference_code: str | None = None
+    bonus_eligible: bool | None = None
     # Whether the signed-in user withdrew it (the other side sees only "withdrawn").
     withdrawn_by_me: bool
     expires_at: datetime | None
@@ -122,6 +126,16 @@ class RecommendationRead(BaseModel):
 class RecommendationPage(BaseModel):
     items: list[RecommendationRead]
     total: int
+
+
+class ReferralOptions(BaseModel):
+    """What I can do about referrals for one open job (6.2, 6.3)."""
+
+    # Whether I can refer someone into this company: a verified work email on
+    # its domain, and the company allows referrals.
+    can_refer: bool
+    # My connections who can refer me for it. At most 50.
+    referrers: list[PersonSummary]
 
 
 class RecommendationDraft(BaseModel):

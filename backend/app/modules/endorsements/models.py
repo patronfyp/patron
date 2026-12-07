@@ -19,6 +19,8 @@ class EndorsementType(StrEnum):
     value here, with no migration."""
 
     RECOMMENDATION = "recommendation"
+    # From someone who works at the hiring company (Module 6, ADR 0032).
+    EMPLOYEE_REFERRAL = "employee_referral"
 
 
 class Initiator(StrEnum):
@@ -73,6 +75,8 @@ class Endorsement(Base):
         ),
         # "Requests waiting for me" and "ones I wrote".
         Index("ix_endorsements_endorser_id_status", "endorser_id", "status"),
+        # "Referrals I wrote this month", for the limit.
+        Index("ix_endorsements_endorser_id_vouched_at", "endorser_id", "vouched_at"),
         # "My recommendations", newest first.
         Index("ix_endorsements_candidate_id_created_at", "candidate_id", "created_at"),
         # A company's view of one job (#147).
@@ -92,6 +96,12 @@ class Endorsement(Base):
     candidate_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     endorser_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
 
+    # Referrals only (ADR 0032). When the referrer put their name to it, which
+    # the monthly limit counts, and the short code the three parties quote.
+    vouched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    reference_code: Mapped[str | None] = mapped_column(String(12), unique=True, default=None)
+    # Taken from the job when the referral reached the company.
+    bonus_eligible: Mapped[bool | None] = mapped_column(default=None)
     # The CV the candidate chose from the CV Builder for this request (#170). The
     # endorser reads it only while the request waits; with none (or once that CV
     # is deleted) the uploaded CV is used, as before.

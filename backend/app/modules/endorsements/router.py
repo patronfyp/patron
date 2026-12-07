@@ -1,5 +1,6 @@
-"""HTTP layer for recommendations (Module 5, ADR 0028). URL, validation,
-response shape - no business logic and no queries. STANDARDS.md §2.3."""
+"""HTTP layer for recommendations (Module 5, ADR 0028) and employee
+referrals (Module 6, ADR 0032). URL, validation, response shape - no business
+logic and no queries. STANDARDS.md §2.3."""
 
 import uuid
 from typing import Annotated
@@ -13,11 +14,14 @@ from app.core.email import EmailSender, get_email_sender
 from app.core.rate_limit import (
     RECOMMENDATION_REQUESTS_PER_USER,
     RECOMMENDATIONS_OFFERED_PER_USER,
+    REFERRAL_REQUESTS_PER_USER,
+    REFERRALS_OFFERED_PER_USER,
 )
 from app.core.storage import FileStorage, get_file_storage
-from app.core.uploads import CONTENT_TYPES
+from app.core.uploads import CONTENT_TYPES, FileKind
 
 from . import service
+from .kinds import REFERRAL
 from .schemas import (
     RecommendationDecline,
     RecommendationDraft,
@@ -27,6 +31,7 @@ from .schemas import (
     RecommendationRead,
     RecommendationRequestCreate,
     RecommendationSubmit,
+    ReferralOptions,
 )
 
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
@@ -41,6 +46,17 @@ _ANSWER = {
     **_NOT_YOURS,
     409: {"description": "Already answered, expired, or the job has closed"},
 }
+
+
+def _file(data: bytes, kind: FileKind, filename: str) -> Response:
+    return Response(
+        content=data,
+        media_type=CONTENT_TYPES[kind],
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.post(
@@ -148,14 +164,7 @@ async def download_candidate_cv(
     data, kind, filename = await service.read_candidate_cv(
         session, current_user, endorsement_id, storage, limiter
     )
-    return Response(
-        content=data,
-        media_type=CONTENT_TYPES[kind],
-        headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
-            "Cache-Control": "private, no-store",
-        },
-    )
+    return _file(data, kind, filename)
 
 
 @router.post(
@@ -246,3 +255,227 @@ async def withdraw_recommendation(
 ) -> RecommendationRead:
     """Either side, while it waits for an answer or is submitted (5C.5)."""
     return await service.withdraw_recommendation(session, current_user, endorsement_id)
+
+
+# --- employee referrals (Module 6, ADR 0032) -----------------------------------
+# The same flow as recommendations, for someone who works at the hiring company.
+# A referral is only reachable here, and a recommendation only above.
+
+referrals_router = APIRouter(prefix="/referrals", tags=["referrals"])
+
+_NOT_MY_REFERRAL = {404: {"description": "No such referral, or you aren't part of it"}}
+_REFERRAL_ANSWER = {
+    **_UNAUTHORIZED,
+    **_NOT_MY_REFERRAL,
+    409: {
+        "description": "Already answered or expired, the job closed, the monthly limit "
+        "is reached, or it can no longer be sent"
+    },
+}
+
+
+@referrals_router.get(
+    "/options",
+    response_model=ReferralOptions,
+    summary="Who can refer for a job",
+    responses={**_UNAUTHORIZED, 404: {"description": "No such open job"}},
+)
+async def referral_options(
+    job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> ReferralOptions:
+    """`referrers`: your connections who can refer you (at most 50).
+    `can_refer`: whether you can refer others to this job. Both are empty/false
+    when the company doesn't take referrals."""
+    return await service.referral_options(session, current_user, job_id)
+
+
+@referrals_router.post(
+    "/requests",
+    response_model=RecommendationRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ask a connection for a referral",
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "No such user, or no such open job"},
+        409: {"description": "Already asked for this job, or they declined before"},
+        422: {"description": "Not a connection, they can't refer for this job, or yourself"},
+        429: {"description": "Over 20 requests today"},
+    },
+)
+async def request_referral(
+    payload: RecommendationRequestCreate,
+    current_user: CurrentUser,
+    session: SessionDep,
+    sender: SenderDep,
+    limiter: LimiterDep,
+) -> RecommendationRead:
+    """From a connection with a verified work email on the hiring company's
+    domain (6.2). They get a notification and an email; it lapses after 7 days."""
+    await limiter.hit(REFERRAL_REQUESTS_PER_USER, str(current_user.id))
+    return await service.request_recommendation(session, current_user, payload, sender, REFERRAL)
+
+
+@referrals_router.post(
+    "",
+    response_model=RecommendationRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Refer a connection for a job at my company",
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "No such user, or no such open job"},
+        409: {"description": "Already one for this job, declined before, or monthly limit"},
+        422: {"description": "You can't refer for this job, not a connection, or bad length"},
+        429: {"description": "Over 20 today"},
+    },
+)
+async def refer_someone(
+    payload: RecommendationOffer,
+    current_user: CurrentUser,
+    session: SessionDep,
+    sender: SenderDep,
+    limiter: LimiterDep,
+) -> RecommendationRead:
+    """Unasked (6.3). It counts toward your monthly limit now, and reaches the
+    company only if the candidate accepts."""
+    await limiter.hit(REFERRALS_OFFERED_PER_USER, str(current_user.id))
+    return await service.recommend_someone(session, current_user, payload, sender, REFERRAL)
+
+
+@referrals_router.get(
+    "",
+    response_model=RecommendationPage,
+    summary="List my referrals",
+    responses={**_UNAUTHORIZED, 422: {"description": "`as` missing, or a bad status or page"}},
+)
+async def list_referrals(
+    current_user: CurrentUser,
+    session: SessionDep,
+    params: Annotated[RecommendationListParams, Query()],
+) -> RecommendationPage:
+    """`as=candidate`: about me. `as=endorser`: the ones I'm asked for or gave."""
+    return await service.list_recommendations(session, current_user, params, REFERRAL)
+
+
+@referrals_router.get(
+    "/{endorsement_id}",
+    response_model=RecommendationRead,
+    summary="One of my referrals",
+    responses={**_UNAUTHORIZED, **_NOT_MY_REFERRAL},
+)
+async def get_referral(
+    endorsement_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> RecommendationRead:
+    return await service.get_recommendation(session, current_user, endorsement_id, REFERRAL)
+
+
+@referrals_router.get(
+    "/{endorsement_id}/cv",
+    summary="The candidate's CV, while I review their request",
+    response_class=Response,
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "Not your request to answer, or no CV uploaded"},
+        409: {"description": "Already answered or expired"},
+        429: {"description": "Over 20 CV PDFs this hour"},
+    },
+)
+async def download_referral_cv(
+    endorsement_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    storage: StorageDep,
+    limiter: LimiterDep,
+) -> Response:
+    data, kind, filename = await service.read_candidate_cv(
+        session, current_user, endorsement_id, storage, limiter, REFERRAL
+    )
+    return _file(data, kind, filename)
+
+
+@referrals_router.post(
+    "/{endorsement_id}/ai/draft",
+    response_model=RecommendationDraft,
+    summary="Draft the referral with AI",
+    responses={
+        **_REFERRAL_ANSWER,
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def draft_referral(
+    endorsement_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RecommendationDraft:
+    return await service.draft_recommendation(
+        session, current_user, llm, limiter, endorsement_id, REFERRAL
+    )
+
+
+@referrals_router.post(
+    "/{endorsement_id}/submit",
+    response_model=RecommendationRead,
+    summary="Write and submit the referral",
+    responses={
+        **_REFERRAL_ANSWER,
+        422: {"description": "Bad length, or you can no longer refer for this job"},
+    },
+)
+async def submit_referral(
+    endorsement_id: uuid.UUID,
+    payload: RecommendationSubmit,
+    current_user: CurrentUser,
+    session: SessionDep,
+) -> RecommendationRead:
+    """The referrer only. It gets a reference code (6.6) and counts toward
+    their monthly limit."""
+    return await service.submit_recommendation(
+        session, current_user, endorsement_id, payload, REFERRAL
+    )
+
+
+@referrals_router.post(
+    "/{endorsement_id}/accept",
+    response_model=RecommendationRead,
+    summary="Agree to be referred",
+    responses=_REFERRAL_ANSWER,
+)
+async def accept_referral(
+    endorsement_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> RecommendationRead:
+    return await service.accept_recommendation(session, current_user, endorsement_id, REFERRAL)
+
+
+@referrals_router.post(
+    "/{endorsement_id}/decline",
+    response_model=RecommendationRead,
+    summary="Decline",
+    responses=_REFERRAL_ANSWER,
+)
+async def decline_referral(
+    endorsement_id: uuid.UUID,
+    payload: RecommendationDecline,
+    current_user: CurrentUser,
+    session: SessionDep,
+) -> RecommendationRead:
+    return await service.decline_recommendation(
+        session, current_user, endorsement_id, payload, REFERRAL
+    )
+
+
+@referrals_router.post(
+    "/{endorsement_id}/withdraw",
+    response_model=RecommendationRead,
+    summary="Withdraw the referral",
+    responses={
+        **_UNAUTHORIZED,
+        **_NOT_MY_REFERRAL,
+        409: {"description": "Not live: declined, withdrawn or expired"},
+    },
+)
+async def withdraw_referral(
+    endorsement_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> RecommendationRead:
+    return await service.withdraw_recommendation(session, current_user, endorsement_id, REFERRAL)

@@ -86,6 +86,8 @@ class JobCreate(_JobFields):
     salary_min: int | None = Field(default=None, ge=0, le=MAX_SALARY)
     salary_max: int | None = Field(default=None, ge=0, le=MAX_SALARY)
     openings: int = Field(default=1, ge=1, le=_MAX_OPENINGS)
+    # A referral for this job earns the referrer a bonus (ADR 0032).
+    referral_bonus: bool = False
 
     @field_validator("title", "location")
     @classmethod
@@ -116,6 +118,7 @@ class JobUpdate(_JobFields):
     salary_min: int | None = Field(default=None, ge=0, le=MAX_SALARY)
     salary_max: int | None = Field(default=None, ge=0, le=MAX_SALARY)
     openings: int | None = Field(default=None, ge=1, le=_MAX_OPENINGS)
+    referral_bonus: bool | None = None
 
 
 class JobPublish(BaseModel):
@@ -136,6 +139,7 @@ class JobRead(BaseModel):
     salary_min: int | None
     salary_max: int | None
     openings: int
+    referral_bonus: bool
     description: str | None
     requirements: str | None
     job_type: JobType | None
@@ -204,6 +208,7 @@ class JobCard(BaseModel):
     salary_min: int | None
     salary_max: int | None
     openings: int
+    referral_bonus: bool
     skills: list[str]
     published_at: datetime | None
     expires_at: datetime | None
