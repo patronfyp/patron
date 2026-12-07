@@ -140,3 +140,51 @@
   padding: 0;
   color: var(--patron-text-secondary);
 }
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reviewResult {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-lg);
+  background: var(--patron-bg-surface);
+}
+
+.atsScore {
+  margin: 0;
+  font: var(--patron-type-body-semibold);
+  letter-spacing: var(--patron-type-body-semibold-tracking);
+  color: var(--patron-text-primary);
+}
+
+.reviewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reviewLabel {
+  margin: 0;
+  font: var(--patron-type-caption-medium);
+  color: var(--patron-text-secondary);
+}
+
+.reviewList {
+  margin: 0;
+  padding-left: 18px;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-primary);
+}
+
+.reviewChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
