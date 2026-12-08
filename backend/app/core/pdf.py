@@ -37,3 +37,9 @@ def render_pdf(html: str) -> bytes:
 
 def page_count(pdf: bytes) -> int:
     return len(PdfReader(io.BytesIO(pdf)).pages)
+
+
+def extract_text(pdf: bytes) -> str:
+    """Every page's text, in order. Empty for a page with none (a scan, say)."""
+    reader = PdfReader(io.BytesIO(pdf))
+    return "\n\n".join(page.extract_text() or "" for page in reader.pages)

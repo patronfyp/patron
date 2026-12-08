@@ -4,8 +4,16 @@ fields - never ids, file keys or timestamps (STANDARDS.md §3.4)."""
 import re
 import uuid
 from datetime import UTC, date, datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+    field_validator,
+)
 
 from app.core.config import get_settings
 
@@ -42,6 +50,20 @@ def photo_url(photo_key: str | None) -> str | None:
         return None
     filename = photo_key.split("/", 1)[1]
     return f"{get_settings().api_v1_prefix}/profile/photos/{filename}"
+
+
+def _text(max_length: int) -> type[str]:
+    return Annotated[str, StringConstraints(strip_whitespace=True, max_length=max_length)]
+
+
+class CvReview(BaseModel):
+    """The AI's feedback on the uploaded CV (#149), cached per CV (ADR 0027)."""
+
+    ats_score: Annotated[int, Field(ge=0, le=100)]
+    weak_sections: Annotated[list[_text(100)], Field(max_length=10)] = []
+    missing_keywords: Annotated[list[_text(50)], Field(max_length=10)] = []
+    formatting_issues: Annotated[list[_text(100)], Field(max_length=10)] = []
+    suggested_skills: Annotated[list[_text(50)], Field(max_length=10)] = []
 
 
 class CvRead(BaseModel):

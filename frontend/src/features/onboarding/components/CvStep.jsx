@@ -3,12 +3,14 @@ import { useRef, useState } from 'react'
 import { App, Button } from 'antd'
 
 import fileIcon from '@/assets/icons/file-20.svg'
+import sparkleIcon from '@/assets/icons/sparkle-16.svg'
 import trashIcon from '@/assets/icons/trash.svg'
 import uploadIcon from '@/assets/icons/upload-22.svg'
+import { useAiStatus } from '@/features/ai'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 
-import { useRemoveCv, useUploadCv } from '../hooks/useProfile'
+import { useRemoveCv, useReviewCv, useUpdateProfile, useUploadCv } from '../hooks/useProfile'
 
 import styles from './CvStep.module.css'
 
@@ -17,9 +19,118 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+/** What a failed review call means, in plain words (#149, like TailorPanel's). */
+function reviewErrorMessage(error) {
+  const status = error?.response?.status
+  if (status === 429) return "You've reached the AI limit for now. Try again in a while."
+  if (status === 503) return 'AI is unavailable right now.'
+  return getApiErrorMessage(error, 'Could not review this CV. Please try again.')
+}
+
+/** The AI's feedback on the uploaded CV: weak sections, missing keywords,
+ * formatting issues, an ATS score, and skills to add - one tap each,
+ * nothing added silently (#149). */
+function ReviewPanel({ profile }) {
+  const { message } = App.useApp()
+  const review = useReviewCv()
+  const updateProfile = useUpdateProfile()
+  const [result, setResult] = useState(null)
+  const [added, setAdded] = useState([])
+
+  const run = () => {
+    review.mutate(undefined, {
+      onSuccess: (data) => {
+        setResult(data)
+        setAdded([])
+      },
+      onError: (error) => message.error(reviewErrorMessage(error)),
+    })
+  }
+
+  const addSkill = (skill) => {
+    updateProfile.mutate(
+      { skills: [...profile.skills, skill] },
+      {
+        // Only once it is saved: after a failure the button stays, to retry.
+        onSuccess: () => setAdded((now) => [...now, skill]),
+        onError: (error) =>
+          message.error(getApiErrorMessage(error, 'Could not add that skill. Please try again.')),
+      },
+    )
+  }
+
+  const toAdd = (result?.suggested_skills ?? []).filter((skill) => !added.includes(skill))
+
+  return (
+    <div className={styles.review}>
+      <Button icon={<Icon src={sparkleIcon} size={14} />} loading={review.isPending} onClick={run}>
+        {result ? 'Review again' : 'Get AI feedback'}
+      </Button>
+
+      {result ? (
+        <div className={styles.reviewResult} aria-live="polite">
+          <p className={styles.atsScore}>ATS score: {result.ats_score}/100</p>
+
+          {result.weak_sections.length > 0 ? (
+            <div className={styles.reviewSection}>
+              <p className={styles.reviewLabel}>Weak sections</p>
+              <ul className={styles.reviewList}>
+                {result.weak_sections.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {result.missing_keywords.length > 0 ? (
+            <div className={styles.reviewSection}>
+              <p className={styles.reviewLabel}>Missing keywords</p>
+              <ul className={styles.reviewList}>
+                {result.missing_keywords.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {result.formatting_issues.length > 0 ? (
+            <div className={styles.reviewSection}>
+              <p className={styles.reviewLabel}>Formatting</p>
+              <ul className={styles.reviewList}>
+                {result.formatting_issues.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {toAdd.length > 0 ? (
+            <div className={styles.reviewSection}>
+              <p className={styles.reviewLabel}>Skills found in your CV</p>
+              <div className={styles.reviewChips}>
+                {toAdd.map((skill) => (
+                  <Button
+                    key={skill}
+                    size="small"
+                    aria-label={`Add ${skill} to my skills`}
+                    loading={updateProfile.isPending}
+                    onClick={() => addSkill(skill)}
+                  >
+                    {`+ ${skill}`}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /**
- * Step 5 - upload a CV (Figma 65:354), saved as soon as it's picked.
- * The AI box waits for Module 9.
+ * Step 5 - upload a CV (Figma 65:354), saved as soon as it's picked, with
+ * optional AI feedback once it's a PDF (#149).
  *
  * @param {object} props
  * @param {import('../api/onboarding.api').Profile} props.profile
@@ -30,6 +141,7 @@ function CvStep({ profile }) {
   const [isDragging, setIsDragging] = useState(false)
   const uploadCv = useUploadCv()
   const removeCv = useRemoveCv()
+  const { data: aiAvailable } = useAiStatus()
   const cv = profile.cv
 
   function upload(file) {
@@ -106,6 +218,11 @@ function CvStep({ profile }) {
             <Icon src={trashIcon} size={14} />
           </Button>
         </div>
+      ) : null}
+
+      {/* Keyed by upload: feedback on a replaced CV must not stay up. */}
+      {cv && aiAvailable && cv.filename.toLowerCase().endsWith('.pdf') ? (
+        <ReviewPanel key={cv.uploaded_at} profile={profile} />
       ) : null}
     </div>
   )

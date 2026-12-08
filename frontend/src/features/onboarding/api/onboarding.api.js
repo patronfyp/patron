@@ -89,3 +89,23 @@ export async function removeCv() {
   const response = await api.delete('/api/v1/profile/me/cv')
   return response.data
 }
+
+/**
+ * @typedef {object} CvReview
+ * @property {number} ats_score - 0-100
+ * @property {string[]} weak_sections
+ * @property {string[]} missing_keywords
+ * @property {string[]} formatting_issues
+ * @property {string[]} suggested_skills - not already on the profile
+ */
+
+/**
+ * POST /api/v1/profile/me/cv/review (#149) - AI feedback on the uploaded CV,
+ * cached per CV. Nothing here is saved to the profile.
+ *
+ * @returns {Promise<CvReview>}
+ */
+export async function reviewCv() {
+  const response = await api.post('/api/v1/profile/me/cv/review')
+  return response.data
+}

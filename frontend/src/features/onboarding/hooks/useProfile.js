@@ -5,6 +5,7 @@ import {
   getProfile,
   removeCv,
   removePhoto,
+  reviewCv,
   updateProfile,
   uploadCv,
   uploadPhoto,
@@ -49,4 +50,9 @@ export function useUploadCv() {
 
 export function useRemoveCv() {
   return useProfileWrite(() => removeCv())
+}
+
+/** `mutate()` - AI feedback on the uploaded CV (#149). Nothing here is saved. */
+export function useReviewCv() {
+  return useMutation({ mutationFn: () => reviewCv() })
 }

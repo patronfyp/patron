@@ -1,14 +1,22 @@
 """Business rules for the profiles module."""
 
+import re
 import uuid
 from datetime import UTC, datetime
 
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.exceptions import NotFoundError, UnprocessableError
+from app.core.llm import LLMClient
+from app.core.pdf import extract_text, page_count
+from app.core.rate_limit import RateLimiter
 from app.core.storage import FileStorage
 from app.core.uploads import FileKind, read_upload
+from app.modules.ai.models import AiTaskKind
+from app.modules.ai.service import AiTask
+from app.modules.ai.service import ask as ai_ask
 from app.modules.auth import repository as auth_repository
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
@@ -22,7 +30,7 @@ from .models import (
     Profile,
     onboarding_step_count,
 )
-from .schemas import ProfileUpdate, PublicProfileRead, photo_url
+from .schemas import CvReview, ProfileUpdate, PublicProfileRead, photo_url
 
 _PHOTO_TYPES = {FileKind.JPEG, FileKind.PNG}
 _CV_TYPES = {FileKind.PDF, FileKind.DOCX}
@@ -260,3 +268,102 @@ async def get_profile(session: AsyncSession, user_id: uuid.UUID) -> Profile | No
     """A user's profile if they have one. Unlike `get_or_create_profile` this
     never writes, so a read-only request (the jobs board's match score) can use it."""
     return await repository.get_by_user_id(session, user_id)
+
+
+# --- AI: CV review and skill extraction (#149, Module 10.1/10.6, ADR 0027) --
+# Only the uploaded CV's own text goes to the model, and even that is
+# redacted first: a CV naturally opens with the one thing ADR 0027 says to
+# never send - the candidate's name, email and phone.
+
+MAX_CV_REVIEW_PAGES = 10
+_MAX_REVIEW_CHARS = 15_000
+
+_EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+# A run of digits with the usual separators, on one line.
+_PHONE_IN_TEXT_PATTERN = re.compile(r"\+?\d[\d\-() \t]{7,}\d")
+# Fewer digits than this is something else: "2019 - 2023" has eight.
+_MIN_PHONE_DIGITS = 9
+# Personal pages spell the name out in their address.
+_PROFILE_LINK_PATTERN = re.compile(
+    r"(?:https?://)?(?:www\.)?(?:linkedin|github)\.com/\S+", re.IGNORECASE
+)
+
+_REVIEW_TASK = AiTask(
+    kind=AiTaskKind.CV_REVIEW,
+    instructions=(
+        "You review a candidate's CV for a hiring platform. You are given its "
+        "text, with the name, email and phone already redacted. Find: weak "
+        "sections (vague, too short, or missing - e.g. no summary, no quantified "
+        "impact); missing keywords a recruiter would search for, given the roles "
+        "and skills the CV already shows; formatting issues (inconsistent dates, "
+        "no section headings, walls of text); and an ATS score from 0 to 100 for "
+        "how well an applicant-tracking system would parse and rank it. Also list "
+        "skills clearly shown in the text that are worth adding to the profile. "
+        "Never invent experience, employers or skills that are not in the text. "
+        "Keep each point short and specific, at most 10 of each. "
+        'Reply as JSON: {"ats_score": 0-100, "weak_sections": ["..."], '
+        '"missing_keywords": ["..."], "formatting_issues": ["..."], '
+        '"suggested_skills": ["..."]}.'
+    ),
+    output=CvReview,
+)
+
+
+def _phone_or_not(match: re.Match[str]) -> str:
+    found = match.group()
+    return "[phone]" if sum(c.isdigit() for c in found) >= _MIN_PHONE_DIGITS else found
+
+
+def _redact(text: str, user: User) -> str:
+    """Strips what a CV's header naturally has: email, phone, personal links and
+    the candidate's name - whole, split across lines, or one part of it, since a
+    CV rarely writes the name exactly as the account does."""
+    redacted = _EMAIL_PATTERN.sub("[email]", text)
+    redacted = _PROFILE_LINK_PATTERN.sub("[link]", redacted)
+    redacted = _PHONE_IN_TEXT_PATTERN.sub(_phone_or_not, redacted)
+    parts = user.full_name.split()
+    if parts:
+        whole = r"\s+".join(re.escape(part) for part in parts)
+        words = [rf"\b{re.escape(part)}\b" for part in parts if len(part) >= 3]
+        redacted = re.sub("|".join([whole, *words]), "[name]", redacted, flags=re.IGNORECASE)
+    return redacted
+
+
+async def review_cv(
+    session: AsyncSession, llm: LLMClient, limiter: RateLimiter, user: User, storage: FileStorage
+) -> CvReview:
+    """AI feedback on the candidate's own uploaded CV - weak sections, missing
+    keywords, formatting issues, an ATS score - and skills it suggests adding
+    to the profile. Nothing is added until the candidate confirms (#149)."""
+    profile = await get_or_create_profile(session, user)
+    data = await storage.read(profile.cv_key) if profile.cv_key else None
+    if data is None or profile.cv_key is None:
+        raise NotFoundError("You haven't uploaded a CV")
+
+    kind = FileKind(profile.cv_key.rsplit(".", 1)[-1])
+    if kind is not FileKind.PDF:
+        raise UnprocessableError("CV review works with a PDF CV right now. Upload yours as a PDF.")
+
+    unreadable = "Could not read this CV. Try re-uploading it."
+    try:
+        pages = await run_in_threadpool(page_count, data)
+    except Exception:
+        raise UnprocessableError(unreadable) from None
+    # Before reading the text: a huge file is refused without the work.
+    if pages > MAX_CV_REVIEW_PAGES:
+        raise UnprocessableError(
+            f"This CV runs past {MAX_CV_REVIEW_PAGES} pages. Shorten it first."
+        )
+    try:
+        text = await run_in_threadpool(extract_text, data)
+    except Exception:
+        raise UnprocessableError(unreadable) from None
+
+    redacted = _redact(text, user).strip()[:_MAX_REVIEW_CHARS]
+    if not redacted:
+        raise UnprocessableError("Could not read text from this CV. Try re-uploading it.")
+
+    review = await ai_ask(session, llm, limiter, user.id, _REVIEW_TASK, {"cv_text": redacted})
+    have = {skill.strip().lower() for skill in profile.skills}
+    new_skills = [skill for skill in review.suggested_skills if skill.strip().lower() not in have]
+    return review.model_copy(update={"suggested_skills": new_skills})
