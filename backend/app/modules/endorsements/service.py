@@ -36,10 +36,13 @@ from app.core.uploads import FileKind
 from app.modules.ai.models import AiTaskKind
 from app.modules.ai.service import AiTask
 from app.modules.ai.service import ask as ai_ask
+from app.modules.auth import repository as auth_repository
 from app.modules.auth.models import User
+from app.modules.companies import repository as companies_repository
 from app.modules.companies.models import Company
 from app.modules.connections import service as connections
 from app.modules.cvs import repository as cvs_repository
+from app.modules.jobs import repository as jobs_repository
 from app.modules.jobs.models import Job, JobStatus
 from app.modules.jobs.schemas import CompanyBrief
 from app.modules.notifications.service import notify
@@ -347,10 +350,10 @@ async def _vouch(session: AsyncSession, endorsement: Endorsement) -> None:
 async def referral_options(session: AsyncSession, user: User, job_id: uuid.UUID) -> ReferralOptions:
     """For one open job: can I refer someone to it, and which of my connections
     can refer me (6.2, 6.3)."""
-    job = await session.get(Job, job_id)
+    job = await jobs_repository.get_by_id(session, job_id)
     if job is None or not _job_open(job):
         raise NotFoundError("No such open job")
-    company = await session.get(Company, job.company_id)
+    company = await companies_repository.get(session, job.company_id)
     if not company.employees_can_refer:
         return ReferralOptions(accepts_referrals=False, can_refer=False, referrers=[])
     ids = await repository.connections_with_work_email(
@@ -414,11 +417,11 @@ async def _open_place(
             else f"You can only {kind.verb} your connections"
         )
 
-    job = await session.get(Job, job_id)
+    job = await jobs_repository.get_by_id(session, job_id)
     if job is None or not _job_open(job):
         raise NotFoundError("No such open job")
     if kind is REFERRAL:
-        company = await session.get(Company, job.company_id)
+        company = await companies_repository.get(session, job.company_id)
         await _check_can_refer(session, endorser_id, company, asking=asking)
 
     holding = await repository.get_holding_place(
@@ -495,8 +498,8 @@ async def request_recommendation(
         asking=True,
     )
 
-    company = await session.get(Company, job.company_id)
-    endorser = await session.get(User, endorsement.endorser_id)
+    company = await companies_repository.get(session, job.company_id)
+    endorser = await auth_repository.get_by_id(session, endorsement.endorser_id)
     link = _link(endorsement, kind)
     await notify(
         session,
@@ -542,8 +545,8 @@ async def recommend_someone(
         await _vouch(session, offer)
     endorsement = await _add(session, offer, kind, asking=False)
 
-    company = await session.get(Company, job.company_id)
-    candidate = await session.get(User, endorsement.candidate_id)
+    company = await companies_repository.get(session, job.company_id)
+    candidate = await auth_repository.get_by_id(session, endorsement.candidate_id)
     link = _link(endorsement, kind)
     await notify(
         session,

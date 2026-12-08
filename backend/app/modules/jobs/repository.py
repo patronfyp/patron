@@ -50,6 +50,11 @@ async def list_for_company(
     return list(rows), total or 0
 
 
+async def get_by_id(session: AsyncSession, job_id: uuid.UUID) -> Job | None:
+    """Whichever company's it is. The caller decides who may see it."""
+    return await session.get(Job, job_id)
+
+
 async def get(session: AsyncSession, company_id: uuid.UUID, job_id: uuid.UUID) -> Job | None:
     return await session.scalar(select(Job).where(Job.company_id == company_id, Job.id == job_id))
 
