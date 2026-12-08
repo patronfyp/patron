@@ -14,6 +14,12 @@ export const RECOMMENDATION = {
   viewSent: 'View your requests',
   viewOffered: 'View your recommendations',
   home: { to: '/recommendations', label: 'Back to your recommendations' },
+  tabReceived: 'Recommending',
+  tabSent: 'About me',
+  emptyReceived:
+    "Nothing here yet - requests to write one, and anyone you've recommended, show up here.",
+  emptySent:
+    "Nothing here yet - requests you've sent, and recommendations waiting on your consent, show up here.",
 }
 
 export const REFERRAL = {
@@ -22,10 +28,15 @@ export const REFERRAL = {
   past: 'referred',
   askTitle: 'Ask for a referral',
   offerTitle: 'Refer someone',
-  // No list page yet (#206), so these open the referral itself.
-  sentLink: (id) => `/referrals/${id}`,
+  sentLink: () => '/referrals?tab=sent',
   offeredLink: (id) => `/referrals/${id}`,
   viewSent: 'View your request',
   viewOffered: 'View the referral',
-  home: { to: '/jobs', label: 'Browse open jobs' },
+  home: { to: '/referrals', label: 'Back to your referrals' },
+  tabReceived: 'Referring',
+  tabSent: 'About me',
+  emptyReceived:
+    "Nothing here yet - requests to refer someone, and anyone you've referred, show up here.",
+  emptySent:
+    "Nothing here yet - requests you've sent, and referrals waiting on your consent, show up here.",
 }

@@ -34,3 +34,9 @@
   font: var(--patron-type-caption-medium);
   color: var(--patron-text-secondary);
 }
+
+.reference {
+  margin-top: 2px;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-tertiary);
+}

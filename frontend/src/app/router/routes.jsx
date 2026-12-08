@@ -24,6 +24,7 @@ import { AllSetPage, OnboardingPage, ResumeOnboardingRedirect } from '@/features
 import { EditProfilePage, ProfilePage } from '@/features/profile'
 import {
   MyRecommendationsPage,
+  MyReferralsPage,
   RecommendationDetailPage,
   ReferralDetailPage,
 } from '@/features/recommendations'
@@ -72,6 +73,11 @@ export const router = createBrowserRouter([
             path: 'recommendations/:recommendationId',
             element: <RecommendationDetailPage />,
             handle: { breadcrumb: ['Home', 'Recommendations', 'Review'], title: null },
+          },
+          {
+            path: 'referrals',
+            element: <MyReferralsPage />,
+            handle: { breadcrumb: ['Home', 'Referrals'], title: 'My referrals' },
           },
           {
             path: 'referrals/:recommendationId',
