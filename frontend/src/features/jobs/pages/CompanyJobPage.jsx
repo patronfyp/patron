@@ -14,7 +14,7 @@ function Message({ children }) {
 }
 
 /** The "Recommendations" section: loading, empty, error, or the list (5C.1). */
-function Recommendations({ jobId }) {
+function Recommendations({ jobId, canEdit }) {
   const { data, isPending, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useJobRecommendations(jobId)
 
@@ -37,7 +37,12 @@ function Recommendations({ jobId }) {
     <>
       <div className={styles.list}>
         {items.map((recommendation) => (
-          <RecommendationCard key={recommendation.id} recommendation={recommendation} />
+          <RecommendationCard
+            key={recommendation.id}
+            recommendation={recommendation}
+            jobId={jobId}
+            canEdit={canEdit}
+          />
         ))}
       </div>
       {hasNextPage ? (
@@ -113,7 +118,7 @@ function CompanyJobPage() {
         <h2 className={styles.cardTitle}>
           Recommendations{job.recommendation_count ? ` (${job.recommendation_count})` : ''}
         </h2>
-        <Recommendations jobId={jobId} />
+        <Recommendations jobId={jobId} canEdit={canEdit} />
       </section>
     </div>
   )

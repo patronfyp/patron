@@ -50,6 +50,10 @@ const recommendation = (id, overrides = {}) => ({
   relationship: 'professional',
   recommendation: 'Bob is a reliable engineer.',
   submitted_at: '2026-11-25T10:00:00Z',
+  type: 'recommendation',
+  reference_code: null,
+  bonus_eligible: null,
+  company_status: null,
   ...overrides,
 })
 
@@ -59,10 +63,11 @@ function setup({
   role = 'owner',
   recommendations = [],
   recStatus = 200,
+  answerStatus = 200,
 } = {}) {
   const calls = []
   fakeNetwork((config) => {
-    calls.push({ method: config.method, url: config.url })
+    calls.push({ method: config.method, url: config.url, data: config.data })
     if (config.url === '/api/v1/companies/me') {
       return ok(config, { id: 'c-1', name: 'Garner', my_role: role })
     }
@@ -85,6 +90,18 @@ function setup({
         items: recommendations.slice(offset, offset + limit),
         total: recommendations.length,
       })
+    }
+    if (config.url.match(/\/recommendations\/(.+)\/response$/) && config.method === 'put') {
+      if (answerStatus !== 200) {
+        const error = new Error('failed')
+        error.response = { status: answerStatus, data: {} }
+        throw error
+      }
+      const id = config.url.match(/\/recommendations\/(.+)\/response$/)[1]
+      const body = JSON.parse(config.data)
+      const item = recommendations.find((r) => r.id === id)
+      item.company_status = body.status
+      return ok(config, item)
     }
     return ok(config, {})
   })
@@ -188,6 +205,50 @@ describe('CompanyJobPage', () => {
     renderPage()
 
     expect(await screen.findByText('Could not load the recommendations.')).toBeInTheDocument()
+  })
+
+  it('shows a referral card with the verified-employee badge, bonus flag, and reference code', async () => {
+    setup({
+      recommendations: [
+        recommendation('r-1', {
+          type: 'employee_referral',
+          reference_code: 'REF-abc123',
+          bonus_eligible: true,
+        }),
+      ],
+    })
+    renderPage()
+
+    const card = await screen.findByText('Bob is a reliable engineer.')
+    const article = card.closest('article')
+    expect(within(article).getByText('Referral')).toBeInTheDocument()
+    expect(within(article).getByText('Verified employee')).toBeInTheDocument()
+    expect(within(article).getByText('Bonus eligible')).toBeInTheDocument()
+    expect(within(article).getByText('REF-abc123')).toBeInTheDocument()
+  })
+
+  it('answers a recommendation and shows the resulting status', async () => {
+    const user = userEvent.setup()
+    const calls = setup({ recommendations: [recommendation('r-1')] })
+    renderPage()
+
+    const article = (await screen.findByText('Sarah Chen')).closest('article')
+    await user.click(within(article).getByRole('button', { name: 'Shortlist' }))
+
+    expect(await within(article).findByText('Shortlisted')).toBeInTheDocument()
+    const answerCall = calls.find((call) => call.url === `${JOB_URL}/recommendations/r-1/response`)
+    expect(answerCall.method).toBe('put')
+    expect(JSON.parse(answerCall.data)).toEqual({ status: 'shortlisted' })
+  })
+
+  it('hides the response buttons from an interviewer', async () => {
+    setup({ role: 'interviewer', recommendations: [recommendation('r-1')] })
+    renderPage()
+
+    const article = (await screen.findByText('Sarah Chen')).closest('article')
+    expect(within(article).queryByRole('button', { name: 'Reviewed' })).not.toBeInTheDocument()
+    expect(within(article).queryByRole('button', { name: 'Shortlist' })).not.toBeInTheDocument()
+    expect(within(article).queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
   })
 
   it('shows a friendly message for a job that is not yours', async () => {

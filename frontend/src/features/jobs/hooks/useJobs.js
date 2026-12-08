@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
+  answerJobRecommendation,
   closeJob,
   createJob,
   deleteJob,
@@ -73,6 +74,16 @@ export function useJobRecommendations(jobId, { enabled = true } = {}) {
       return loaded < lastPage.total ? loaded : undefined
     },
     enabled: enabled && Boolean(jobId),
+  })
+}
+
+/** `mutate({ jobId, id, status })` - reviewed, shortlisted or rejected (#205). */
+export function useAnswerJobRecommendation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: answerJobRecommendation,
+    onSuccess: (_result, { jobId }) =>
+      queryClient.invalidateQueries({ queryKey: [...jobKeys.detail(jobId), 'recommendations'] }),
   })
 }
 
