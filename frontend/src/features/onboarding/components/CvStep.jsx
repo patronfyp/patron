@@ -51,11 +51,12 @@ function ReviewPanel({ profile }) {
     updateProfile.mutate(
       { skills: [...profile.skills, skill] },
       {
+        // Only once it is saved: after a failure the button stays, to retry.
+        onSuccess: () => setAdded((now) => [...now, skill]),
         onError: (error) =>
           message.error(getApiErrorMessage(error, 'Could not add that skill. Please try again.')),
       },
     )
-    setAdded((now) => [...now, skill])
   }
 
   const toAdd = (result?.suggested_skills ?? []).filter((skill) => !added.includes(skill))
@@ -219,8 +220,9 @@ function CvStep({ profile }) {
         </div>
       ) : null}
 
+      {/* Keyed by upload: feedback on a replaced CV must not stay up. */}
       {cv && aiAvailable && cv.filename.toLowerCase().endsWith('.pdf') ? (
-        <ReviewPanel profile={profile} />
+        <ReviewPanel key={cv.uploaded_at} profile={profile} />
       ) : null}
     </div>
   )

@@ -279,7 +279,14 @@ MAX_CV_REVIEW_PAGES = 10
 _MAX_REVIEW_CHARS = 15_000
 
 _EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-_PHONE_IN_TEXT_PATTERN = re.compile(r"\+?\d[\d\-\s()]{7,}\d")
+# A run of digits with the usual separators, on one line.
+_PHONE_IN_TEXT_PATTERN = re.compile(r"\+?\d[\d\-() \t]{7,}\d")
+# Fewer digits than this is something else: "2019 - 2023" has eight.
+_MIN_PHONE_DIGITS = 9
+# Personal pages spell the name out in their address.
+_PROFILE_LINK_PATTERN = re.compile(
+    r"(?:https?://)?(?:www\.)?(?:linkedin|github)\.com/\S+", re.IGNORECASE
+)
 
 _REVIEW_TASK = AiTask(
     kind=AiTaskKind.CV_REVIEW,
@@ -302,13 +309,23 @@ _REVIEW_TASK = AiTask(
 )
 
 
+def _phone_or_not(match: re.Match[str]) -> str:
+    found = match.group()
+    return "[phone]" if sum(c.isdigit() for c in found) >= _MIN_PHONE_DIGITS else found
+
+
 def _redact(text: str, user: User) -> str:
-    """Strips what a CV's header naturally has: an email, a phone number, and
-    the candidate's own name."""
+    """Strips what a CV's header naturally has: email, phone, personal links and
+    the candidate's name - whole, split across lines, or one part of it, since a
+    CV rarely writes the name exactly as the account does."""
     redacted = _EMAIL_PATTERN.sub("[email]", text)
-    redacted = _PHONE_IN_TEXT_PATTERN.sub("[phone]", redacted)
-    if user.full_name:
-        redacted = re.sub(re.escape(user.full_name), "[name]", redacted, flags=re.IGNORECASE)
+    redacted = _PROFILE_LINK_PATTERN.sub("[link]", redacted)
+    redacted = _PHONE_IN_TEXT_PATTERN.sub(_phone_or_not, redacted)
+    parts = user.full_name.split()
+    if parts:
+        whole = r"\s+".join(re.escape(part) for part in parts)
+        words = [rf"\b{re.escape(part)}\b" for part in parts if len(part) >= 3]
+        redacted = re.sub("|".join([whole, *words]), "[name]", redacted, flags=re.IGNORECASE)
     return redacted
 
 
@@ -327,15 +344,20 @@ async def review_cv(
     if kind is not FileKind.PDF:
         raise UnprocessableError("CV review works with a PDF CV right now. Upload yours as a PDF.")
 
+    unreadable = "Could not read this CV. Try re-uploading it."
     try:
         pages = await run_in_threadpool(page_count, data)
-        text = await run_in_threadpool(extract_text, data)
     except Exception:
-        raise UnprocessableError("Could not read this CV. Try re-uploading it.") from None
+        raise UnprocessableError(unreadable) from None
+    # Before reading the text: a huge file is refused without the work.
     if pages > MAX_CV_REVIEW_PAGES:
         raise UnprocessableError(
             f"This CV runs past {MAX_CV_REVIEW_PAGES} pages. Shorten it first."
         )
+    try:
+        text = await run_in_threadpool(extract_text, data)
+    except Exception:
+        raise UnprocessableError(unreadable) from None
 
     redacted = _redact(text, user).strip()[:_MAX_REVIEW_CHARS]
     if not redacted:

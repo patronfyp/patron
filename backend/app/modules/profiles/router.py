@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, LimiterDep, LLMDep
 from app.core.database import get_session
+from app.core.rate_limit import CV_REVIEWS_PER_USER
 from app.core.storage import FileStorage, get_file_storage
 from app.core.uploads import CONTENT_TYPES
 
@@ -148,7 +149,7 @@ async def upload_cv(
         **_UNAUTHORIZED,
         404: {"description": "No CV uploaded"},
         422: {"description": "Not a PDF, past the page limit, or no text could be read from it"},
-        429: {"description": "Over the AI limit"},
+        429: {"description": "Over 20 reviews this hour, or over the AI limit"},
         503: {"description": "AI is unavailable right now"},
     },
 )
@@ -163,6 +164,7 @@ async def review_cv(
     the candidate's own uploaded CV, plus skills it suggests adding to their
     profile. Cached per CV; nothing is added to the profile until they
     confirm."""
+    await limiter.hit(CV_REVIEWS_PER_USER, str(current_user.id))
     return await service.review_cv(session, llm, limiter, current_user, storage)
 
 

@@ -24,7 +24,12 @@ const REVIEW = {
   suggested_skills: ['React', 'SQL'],
 }
 
-function setup({ aiAvailable = true, profile = PROFILE, reviewStatus = 200 } = {}) {
+function setup({
+  aiAvailable = true,
+  profile = PROFILE,
+  reviewStatus = 200,
+  saveStatus = 200,
+} = {}) {
   const calls = []
   fakeNetwork((config) => {
     calls.push({ method: config.method, url: config.url, data: config.data })
@@ -40,6 +45,11 @@ function setup({ aiAvailable = true, profile = PROFILE, reviewStatus = 200 } = {
       return ok(config, REVIEW)
     }
     if (config.url === PROFILE_URL && config.method === 'patch') {
+      if (saveStatus !== 200) {
+        const error = new Error('failed')
+        error.response = { status: saveStatus, data: {} }
+        throw error
+      }
       const body = JSON.parse(config.data)
       return ok(config, { ...profile, ...body })
     }
@@ -102,6 +112,19 @@ describe('CvStep', () => {
     const patch = calls.find((call) => call.url === PROFILE_URL && call.method === 'patch')
     expect(JSON.parse(patch.data)).toEqual({ skills: ['Python', 'React'] })
     expect(screen.queryByRole('button', { name: 'Add React to my skills' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a suggested skill on offer when saving it fails', async () => {
+    setup({ saveStatus: 500 })
+    renderStep()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Get AI feedback' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add React to my skills' }))
+
+    expect(
+      await screen.findByText('Could not add that skill. Please try again.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Add React to my skills/ })).toBeInTheDocument()
   })
 
   it('shows a friendly message when the AI limit is hit', async () => {

@@ -6,6 +6,7 @@ from httpx import AsyncClient
 
 from app.core.llm import UnconfiguredLLM, get_llm_client
 from app.core.pdf import render_pdf
+from app.core.rate_limit import CV_REVIEWS_PER_USER, RateLimiter
 from app.main import app
 from tests.fakes import FakeLLM, MemoryStorage
 
@@ -95,6 +96,42 @@ async def test_redacts_the_email_and_phone_before_asking(
     sent = llm.calls[0]["user"]
     assert "review@example.com" not in sent
     assert "1234567" not in sent
+
+
+async def test_keeps_dates_but_not_the_name_however_the_cv_writes_it(
+    client: AsyncClient, clean_users_table: None, storage: MemoryStorage, llm: FakeLLM
+) -> None:
+    headers = await _sign_in(client)
+    await _upload_cv(
+        client,
+        headers,
+        "<p>SANA</p><p>KHAN</p><p>github.com/sanakhan</p><p>Ph: 0300-1234567</p>"
+        "<p>Engineer 2019 - 2023, BS 2015-2019</p>",
+    )
+    llm.reply(REVIEW)
+
+    await client.post(REVIEW_URL, headers=headers)
+
+    sent = llm.calls[0]["user"].lower()
+    assert "sana" not in sent
+    assert "khan" not in sent
+    assert "1234567" not in sent
+    # Years are not phone numbers: without them the feedback would be wrong.
+    assert "2019 - 2023" in sent
+    assert "2015-2019" in sent
+
+
+async def test_reviews_are_rate_limited(
+    client: AsyncClient, clean_users_table: None, storage: MemoryStorage, limiter: RateLimiter
+) -> None:
+    headers = await _sign_in(client)
+    me = (await client.get("/api/v1/auth/me", headers=headers)).json()["id"]
+    for _ in range(CV_REVIEWS_PER_USER.max_attempts):
+        await limiter.hit(CV_REVIEWS_PER_USER, me)
+
+    response = await client.post(REVIEW_URL, headers=headers)
+
+    assert response.status_code == 429
 
 
 async def test_needs_a_cv(
