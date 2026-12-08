@@ -331,6 +331,16 @@ async def are_connected(session: AsyncSession, one: uuid.UUID, other: uuid.UUID)
     return await repository.get_connection(session, one, other) is not None
 
 
+async def shared_verifications(
+    session: AsyncSession, one: uuid.UUID, other: uuid.UUID
+) -> set[VerificationKind]:
+    """Where both have a verified email at the same place: a university, an
+    employer. Unlike the connection type, empty when there is nothing."""
+    domains = await _domains(session, [one, other])
+    mine, theirs = domains.get(one, {}), domains.get(other, {})
+    return {kind for kind in mine if mine[kind] & theirs.get(kind, set())}
+
+
 async def pair_types(
     session: AsyncSession, pairs: list[tuple[uuid.UUID, uuid.UUID]]
 ) -> dict[tuple[uuid.UUID, uuid.UUID], ConnectionType]:

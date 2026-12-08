@@ -1,5 +1,7 @@
 """Tests for POST /recommendations/{id}/ai/draft (#146): "Draft with AI"."""
 
+import json
+
 import pytest
 from httpx import AsyncClient
 
@@ -61,6 +63,48 @@ async def test_drafts_from_the_candidates_profile_and_the_jobs_requirements(
     assert "distributed systems" in prompt
     # No contact details went in.
     assert "ali@example.com" not in prompt
+
+
+async def test_the_note_goes_in_without_names_or_contact_details(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender, llm: FakeLLM
+) -> None:
+    owner = await garner_owner(client, sender)
+    posting = {**POSTING, "skills": ["Python", "Kafka"]}
+    job = (await client.post(JOBS_URL, headers=owner, json=posting)).json()
+    await client.post(f"{JOBS_URL}/{job['id']}/publish", headers=owner, json={})
+    ali = await user(
+        client, "ali", bio="Mail ali@example.com or call 0300 1234567.", skills=["python"]
+    )
+    sara = await user(client, "sara")
+    await connect(client, ali, sara)
+    request = await client.post(
+        REQUESTS_URL,
+        headers=ali[0],
+        json={
+            "job_id": job["id"],
+            "endorser_id": sara[1],
+            "note": "Sara, we built the payments API. - ali@example.com",
+        },
+    )
+    llm.reply({"recommendation": "I recommend CANDIDATE_NAME. They know Python."})
+
+    response = await client.post(
+        f"/api/v1/recommendations/{request.json()['id']}/ai/draft", headers=sara[0]
+    )
+
+    profile = (await client.get(f"/api/v1/profile/{ali[1]}", headers=sara[0])).json()
+    data = json.loads(llm.calls[0]["user"].removeprefix("<data>").removesuffix("</data>"))
+    assert "we built the payments API" in data["candidate_note"]
+    assert data["matched_skills"] == ["Python"]
+    # Nothing verified in common, so nothing is claimed about how they know each other.
+    assert data["verified_in_common"] == []
+    prompt = llm.calls[0]["user"]
+    for private in ("ali@example.com", "0300 1234567", "Sara", profile["full_name"]):
+        assert private not in prompt
+    # The name is put into the draft afterwards.
+    assert response.json() == {
+        "recommendation": f"I recommend {profile['full_name']}. They know Python."
+    }
 
 
 async def test_only_the_endorser_can_draft_it(

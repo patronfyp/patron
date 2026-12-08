@@ -1,6 +1,5 @@
 """Business rules for the profiles module."""
 
-import re
 import uuid
 from datetime import UTC, datetime
 
@@ -12,6 +11,7 @@ from app.core.exceptions import NotFoundError, UnprocessableError
 from app.core.llm import LLMClient
 from app.core.pdf import extract_text, page_count
 from app.core.rate_limit import RateLimiter
+from app.core.redaction import redact
 from app.core.storage import FileStorage
 from app.core.uploads import FileKind, read_upload
 from app.modules.ai.models import AiTaskKind
@@ -278,16 +278,6 @@ async def get_profile(session: AsyncSession, user_id: uuid.UUID) -> Profile | No
 MAX_CV_REVIEW_PAGES = 10
 _MAX_REVIEW_CHARS = 15_000
 
-_EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-# A run of digits with the usual separators, on one line.
-_PHONE_IN_TEXT_PATTERN = re.compile(r"\+?\d[\d\-() \t]{7,}\d")
-# Fewer digits than this is something else: "2019 - 2023" has eight.
-_MIN_PHONE_DIGITS = 9
-# Personal pages spell the name out in their address.
-_PROFILE_LINK_PATTERN = re.compile(
-    r"(?:https?://)?(?:www\.)?(?:linkedin|github)\.com/\S+", re.IGNORECASE
-)
-
 _REVIEW_TASK = AiTask(
     kind=AiTaskKind.CV_REVIEW,
     instructions=(
@@ -307,26 +297,6 @@ _REVIEW_TASK = AiTask(
     ),
     output=CvReview,
 )
-
-
-def _phone_or_not(match: re.Match[str]) -> str:
-    found = match.group()
-    return "[phone]" if sum(c.isdigit() for c in found) >= _MIN_PHONE_DIGITS else found
-
-
-def _redact(text: str, user: User) -> str:
-    """Strips what a CV's header naturally has: email, phone, personal links and
-    the candidate's name - whole, split across lines, or one part of it, since a
-    CV rarely writes the name exactly as the account does."""
-    redacted = _EMAIL_PATTERN.sub("[email]", text)
-    redacted = _PROFILE_LINK_PATTERN.sub("[link]", redacted)
-    redacted = _PHONE_IN_TEXT_PATTERN.sub(_phone_or_not, redacted)
-    parts = user.full_name.split()
-    if parts:
-        whole = r"\s+".join(re.escape(part) for part in parts)
-        words = [rf"\b{re.escape(part)}\b" for part in parts if len(part) >= 3]
-        redacted = re.sub("|".join([whole, *words]), "[name]", redacted, flags=re.IGNORECASE)
-    return redacted
 
 
 async def review_cv(
@@ -359,7 +329,7 @@ async def review_cv(
     except Exception:
         raise UnprocessableError(unreadable) from None
 
-    redacted = _redact(text, user).strip()[:_MAX_REVIEW_CHARS]
+    redacted = redact(text, user.full_name).strip()[:_MAX_REVIEW_CHARS]
     if not redacted:
         raise UnprocessableError("Could not read text from this CV. Try re-uploading it.")
 
