@@ -19,7 +19,6 @@ REVIEW_URL = "/api/v1/profile/me/cv/review"
 _PASSWORD = "secret123"
 
 REVIEW = {
-    "ats_score": 72,
     "weak_sections": ["No professional summary"],
     "missing_keywords": ["Docker"],
     "formatting_issues": ["Dates aren't consistent"],
@@ -61,7 +60,9 @@ async def test_reviews_the_uploaded_cv(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["ats_score"] == 72
+    # The score is ours, from fixed rules, and adds up to what it lists.
+    assert body["ats_score"] == sum(check["points"] for check in body["ats_checks"])
+    assert sum(check["max_points"] for check in body["ats_checks"]) == 100
     assert body["weak_sections"] == ["No professional summary"]
     assert sorted(body["suggested_skills"]) == ["Python", "React"]
     # The CV's own text reached the model, but never the candidate's name.

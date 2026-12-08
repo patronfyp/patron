@@ -24,13 +24,20 @@ from app.modules.skills import service as skills_service
 from app.modules.verification import repository as verification_repository
 from app.modules.verification.models import DocumentStatus, VerificationKind
 
-from . import repository
+from . import ats, repository
 from .models import (
     REFERRER_ONBOARDING_STEP_COUNT,
     Profile,
     onboarding_step_count,
 )
-from .schemas import CvReview, ProfileUpdate, PublicProfileRead, photo_url
+from .schemas import (
+    AtsCheck,
+    CvFeedback,
+    CvReview,
+    ProfileUpdate,
+    PublicProfileRead,
+    photo_url,
+)
 
 _PHOTO_TYPES = {FileKind.JPEG, FileKind.PNG}
 _CV_TYPES = {FileKind.PDF, FileKind.DOCX}
@@ -281,21 +288,27 @@ _MAX_REVIEW_CHARS = 15_000
 _REVIEW_TASK = AiTask(
     kind=AiTaskKind.CV_REVIEW,
     instructions=(
-        "You review a candidate's CV for a hiring platform. You are given its "
-        "text, with the name, email and phone already redacted. Find: weak "
-        "sections (vague, too short, or missing - e.g. no summary, no quantified "
-        "impact); missing keywords a recruiter would search for, given the roles "
-        "and skills the CV already shows; formatting issues (inconsistent dates, "
-        "no section headings, walls of text); and an ATS score from 0 to 100 for "
-        "how well an applicant-tracking system would parse and rank it. Also list "
-        "skills clearly shown in the text that are worth adding to the profile. "
-        "Never invent experience, employers or skills that are not in the text. "
-        "Keep each point short and specific, at most 10 of each. "
-        'Reply as JSON: {"ats_score": 0-100, "weak_sections": ["..."], '
-        '"missing_keywords": ["..."], "formatting_issues": ["..."], '
-        '"suggested_skills": ["..."]}.'
+        "You review a candidate's CV for a hiring platform, as a recruiter who "
+        "wants them to improve it. You are given the text read from their PDF. "
+        "[name], [email], [phone] and [link] mark details we removed: they are "
+        "not problems. A separate score already checks section headings, bullet "
+        "points, length and contact details, so spend your points on the "
+        "content. weak_sections: the weakest parts, each naming the section or "
+        "quoting a few words of the line, saying what is wrong and how to fix "
+        "it. missing_keywords: single skills or terms a recruiter would search "
+        "for, for the kind of role this CV aims at, that the text never mentions; "
+        "the candidate adds only those they really have. formatting_issues: only "
+        "what the text itself shows, such as mixed date styles, spelling "
+        "mistakes or long paragraphs; you cannot see layout, fonts or colours. "
+        "suggested_skills: skills the text clearly shows. "
+        "Never invent experience, employers or skills. Do not repeat a point. "
+        "At most 6 per list, most important first; each point one sentence "
+        "under 150 characters. An empty list is fine when there is nothing "
+        "worth saying. "
+        'Reply as JSON: {"weak_sections": ["..."], "missing_keywords": ["..."], '
+        '"formatting_issues": ["..."], "suggested_skills": ["..."]}.'
     ),
-    output=CvReview,
+    output=CvFeedback,
 )
 
 
@@ -303,8 +316,9 @@ async def review_cv(
     session: AsyncSession, llm: LLMClient, limiter: RateLimiter, user: User, storage: FileStorage
 ) -> CvReview:
     """AI feedback on the candidate's own uploaded CV - weak sections, missing
-    keywords, formatting issues, an ATS score - and skills it suggests adding
-    to the profile. Nothing is added until the candidate confirms (#149)."""
+    keywords, formatting issues - and skills it suggests adding to the profile,
+    with a rule-based ATS score. Nothing is added until the candidate confirms
+    (#149)."""
     profile = await get_or_create_profile(session, user)
     data = await storage.read(profile.cv_key) if profile.cv_key else None
     if data is None or profile.cv_key is None:
@@ -333,7 +347,14 @@ async def review_cv(
     if not redacted:
         raise UnprocessableError("Could not read text from this CV. Try re-uploading it.")
 
-    review = await ai_ask(session, llm, limiter, user.id, _REVIEW_TASK, {"cv_text": redacted})
+    feedback = await ai_ask(session, llm, limiter, user.id, _REVIEW_TASK, {"cv_text": redacted})
     have = {skill.strip().lower() for skill in profile.skills}
-    new_skills = [skill for skill in review.suggested_skills if skill.strip().lower() not in have]
-    return review.model_copy(update={"suggested_skills": new_skills})
+    new_skills = [skill for skill in feedback.suggested_skills if skill.strip().lower() not in have]
+    # Scored here, on the unredacted text, which never leaves the server.
+    checks = ats.checks(text)
+    return CvReview(
+        **feedback.model_dump(exclude={"suggested_skills"}),
+        suggested_skills=new_skills,
+        ats_score=sum(check.points for check in checks),
+        ats_checks=[AtsCheck.model_validate(check) for check in checks],
+    )

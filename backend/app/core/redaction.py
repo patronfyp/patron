@@ -19,6 +19,14 @@ def _phone_or_not(match: re.Match[str]) -> str:
     return "[phone]" if sum(c.isdigit() for c in found) >= _MIN_PHONE_DIGITS else found
 
 
+def has_email(text: str) -> bool:
+    return _EMAIL_PATTERN.search(text) is not None
+
+
+def has_phone(text: str) -> bool:
+    return any(_phone_or_not(match) == "[phone]" for match in _PHONE_IN_TEXT_PATTERN.finditer(text))
+
+
 def redact(text: str, *full_names: str) -> str:
     """Strips email, phone, personal links and these people's names - whole,
     split across lines, or one part of it, since people rarely write a name

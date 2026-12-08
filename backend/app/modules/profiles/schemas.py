@@ -56,14 +56,31 @@ def _text(max_length: int) -> type[str]:
     return Annotated[str, StringConstraints(strip_whitespace=True, max_length=max_length)]
 
 
-class CvReview(BaseModel):
-    """The AI's feedback on the uploaded CV (#149), cached per CV (ADR 0027)."""
+class CvFeedback(BaseModel):
+    """What the model says about the uploaded CV (#149), cached per CV (ADR 0027)."""
+
+    weak_sections: Annotated[list[_text(200)], Field(max_length=10)] = []
+    missing_keywords: Annotated[list[_text(50)], Field(max_length=10)] = []
+    formatting_issues: Annotated[list[_text(200)], Field(max_length=10)] = []
+    suggested_skills: Annotated[list[_text(50)], Field(max_length=10)] = []
+
+
+class AtsCheck(BaseModel):
+    """One rule behind the ATS score; `tip` only where points were lost."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    label: str
+    points: int
+    max_points: int
+    tip: str | None
+
+
+class CvReview(CvFeedback):
+    """The feedback, with the score our own rules gave (see ats.py)."""
 
     ats_score: Annotated[int, Field(ge=0, le=100)]
-    weak_sections: Annotated[list[_text(100)], Field(max_length=10)] = []
-    missing_keywords: Annotated[list[_text(50)], Field(max_length=10)] = []
-    formatting_issues: Annotated[list[_text(100)], Field(max_length=10)] = []
-    suggested_skills: Annotated[list[_text(50)], Field(max_length=10)] = []
+    ats_checks: list[AtsCheck]
 
 
 class CvRead(BaseModel):

@@ -164,6 +164,28 @@
   color: var(--patron-text-primary);
 }
 
+.atsChecks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-primary);
+}
+
+.atsRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.atsTip {
+  display: block;
+  color: var(--patron-text-secondary);
+}
+
 .reviewSection {
   display: flex;
   flex-direction: column;
