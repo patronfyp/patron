@@ -40,3 +40,9 @@
   font: var(--patron-type-caption);
   color: var(--patron-text-tertiary);
 }
+
+.answer {
+  margin-top: 4px;
+  font: var(--patron-type-caption-medium);
+  color: var(--patron-accent-text);
+}

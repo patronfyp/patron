@@ -4,14 +4,14 @@ import { personSubline } from '@/features/connections'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
 import { RECOMMENDATION } from '../lib/kinds'
-import { forJob } from '../lib/recommendationOptions'
+import { COMPANY_ANSWERS, forJob } from '../lib/recommendationOptions'
 
 import styles from './RecommendationRow.module.css'
 import RecommendationStatusChip from './RecommendationStatusChip'
 
 /**
- * One recommendation, in "My recommendations": the other person, the job,
- * its status.
+ * One recommendation or referral in my list: the other person, the job, its
+ * status, and the company's answer once there is one.
  *
  * @param {object} props
  * @param {import('../api/recommendations.api').Recommendation} props.recommendation
@@ -28,6 +28,11 @@ function RecommendationRow({ recommendation, kind = RECOMMENDATION }) {
         <span className={styles.job}>{forJob(recommendation.job)}</span>
         {recommendation.reference_code ? (
           <span className={styles.reference}>{recommendation.reference_code}</span>
+        ) : null}
+        {recommendation.company_status ? (
+          <span className={styles.answer}>
+            {`${recommendation.job.company.name} ${COMPANY_ANSWERS[recommendation.company_status]}`}
+          </span>
         ) : null}
       </span>
       <RecommendationStatusChip status={recommendation.status} />
