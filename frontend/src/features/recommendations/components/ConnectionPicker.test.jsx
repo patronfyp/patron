@@ -50,17 +50,34 @@ describe('ConnectionPicker', () => {
       ...extra,
     })
 
-    function setupSuggestions(items) {
+    const EXPLAIN = '/api/v1/recommendations/suggestions/explain'
+
+    function setupSuggestions(items, { aiAvailable = false, explain } = {}) {
       const calls = []
       fakeNetwork((config) => {
         calls.push({ url: config.url, params: config.params })
         if (config.url === '/api/v1/recommendations/suggestions') {
           return ok(config, { items, total: items.length })
         }
+        if (config.url === '/api/v1/ai/status') return ok(config, { available: aiAvailable })
+        if (config.url === EXPLAIN) {
+          if (!explain) {
+            const error = new Error('down')
+            error.response = { status: 503, data: {} }
+            throw error
+          }
+          return ok(config, { items: explain })
+        }
         return ok(config, {})
       })
       return calls
     }
+
+    const FIT = suggestion('u-1', 'Sarah Chen', {
+      score: 80,
+      best_fit: true,
+      reasons: ['Verified at the same employer as you'],
+    })
 
     it('asks for the ranking of this job and shows the tag and the reasons', async () => {
       const calls = setupSuggestions([
@@ -86,6 +103,36 @@ describe('ConnectionPicker', () => {
       const asked = calls.find((call) => call.url === '/api/v1/recommendations/suggestions')
       expect(asked.params.job_id).toBe('job-1')
       expect(calls.some((call) => call.url === '/api/v1/connections')).toBe(false)
+    })
+
+    it('swaps in the AI sentence for the best fit, when AI is available', async () => {
+      setupSuggestions([FIT, suggestion('u-2', 'Bob Khan')], {
+        aiAvailable: true,
+        explain: [{ user_id: 'u-1', reason: 'They work in your field and share your employer.' }],
+      })
+      renderPicker(vi.fn(), 'job-1')
+
+      expect(
+        await screen.findByText('They work in your field and share your employer.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Verified at the same employer as you')).not.toBeInTheDocument()
+    })
+
+    it('keeps the plain reasons when the AI fails', async () => {
+      const calls = setupSuggestions([FIT], { aiAvailable: true })
+      renderPicker(vi.fn(), 'job-1')
+
+      expect(await screen.findByText('Verified at the same employer as you')).toBeInTheDocument()
+      await vi.waitFor(() => expect(calls.some((call) => call.url === EXPLAIN)).toBe(true))
+      expect(screen.getByText('Verified at the same employer as you')).toBeInTheDocument()
+    })
+
+    it('does not ask the AI when it is unavailable or nobody is tagged', async () => {
+      const calls = setupSuggestions([FIT], { aiAvailable: false })
+      renderPicker(vi.fn(), 'job-1')
+      await screen.findByText('Verified at the same employer as you')
+
+      expect(calls.some((call) => call.url === EXPLAIN)).toBe(false)
     })
 
     it('still picks a person with a click', async () => {

@@ -56,6 +56,11 @@
   margin-left: 8px;
 }
 
+.sparkle {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
 .reasons {
   margin-top: 2px;
   font: var(--patron-type-caption);

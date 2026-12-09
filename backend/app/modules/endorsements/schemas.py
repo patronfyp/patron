@@ -159,6 +159,30 @@ class RecommenderSuggestionPage(BaseModel):
     total: int
 
 
+class _ReasonLine(BaseModel):
+    n: int
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+
+class RecommenderReasonsDraft(BaseModel):
+    """What the model must answer: one sentence for each person it was given,
+    by the number they were given under."""
+
+    reasons: list[_ReasonLine]
+
+
+class RecommenderReason(BaseModel):
+    user_id: uuid.UUID
+    reason: str
+
+
+class RecommenderReasons(BaseModel):
+    """The AI's sentence for each of the best-fit connections (Module 10.8). A
+    connection with no sentence here keeps the plain reasons."""
+
+    items: list[RecommenderReason]
+
+
 class RecommendationDraft(BaseModel):
     """An AI-drafted recommendation (#146) - the endorser edits before submitting."""
 

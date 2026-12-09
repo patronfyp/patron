@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react'
 import { Input, Tag } from 'antd'
 
 import searchIcon from '@/assets/icons/search-16.svg'
+import sparkleIcon from '@/assets/icons/sparkle-16.svg'
+import { useAiStatus } from '@/features/ai'
 import { personSubline, useConnections } from '@/features/connections'
 import Icon from '@/shared/components/Icon/Icon'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
-import { useRecommenderSuggestions } from '../hooks/useRecommendations'
+import { useRecommenderReasons, useRecommenderSuggestions } from '../hooks/useRecommendations'
 
 import styles from './ConnectionPicker.module.css'
 
@@ -43,6 +45,14 @@ function ConnectionPicker({ onPick, jobId }) {
   const suggestions = useRecommenderSuggestions({ ...params, jobId }, { enabled: Boolean(jobId) })
   const { data, isPending, isError } = jobId ? suggestions : connections
   const items = data?.items ?? NO_ITEMS
+
+  // The AI words the reasons for the best few, once there is a list and only
+  // when someone is tagged: no tag, nothing to say.
+  const { data: aiAvailable } = useAiStatus()
+  const hasBestFit = items.some((item) => item.best_fit)
+  const { data: aiReasons } = useRecommenderReasons(jobId, {
+    enabled: Boolean(aiAvailable) && hasBestFit && !query,
+  })
 
   // The highlight belongs to one list of results: a new search starts at
   // the top, and it never points past the end of a shorter list.
@@ -101,7 +111,12 @@ function ConnectionPicker({ onPick, jobId }) {
                   ) : null}
                 </span>
                 <span className={styles.subline}>{personSubline(person)}</span>
-                {reasons?.length ? (
+                {aiReasons?.[person.user_id] ? (
+                  <span className={styles.reasons}>
+                    <Icon src={sparkleIcon} size={12} className={styles.sparkle} />
+                    {aiReasons[person.user_id]}
+                  </span>
+                ) : reasons?.length ? (
                   <span className={styles.reasons}>{reasons.join(' · ')}</span>
                 ) : null}
               </span>

@@ -27,6 +27,7 @@ class AiTaskKind(StrEnum):
     CV_IMPROVE = "cv_improve"
     CV_TAILOR = "cv_tailor"
     CV_REVIEW = "cv_review"
+    RECOMMENDER_REASONS = "recommender_reasons"
 
 
 class AiResult(Base):

@@ -63,6 +63,9 @@ from .schemas import (
     RecommendationRead,
     RecommendationRequestCreate,
     RecommendationSubmit,
+    RecommenderReason,
+    RecommenderReasons,
+    RecommenderReasonsDraft,
     RecommenderSuggestion,
     RecommenderSuggestionPage,
     ReferralOptions,
@@ -375,17 +378,12 @@ _BEST_FIT_COUNT = 3
 _BEST_FIT_SCORE = 40
 
 
-async def suggest_recommenders(
-    session: AsyncSession,
-    user: User,
-    job_id: uuid.UUID,
-    *,
-    query: str | None,
-    limit: int,
-) -> RecommenderSuggestionPage:
-    """My connections, ordered by how well each could recommend me for this
-    open job (see fit.py). Four queries however many connections: the people,
-    their skills, what each shares with me, and the job."""
+async def _rank_connections(
+    session: AsyncSession, user: User, job_id: uuid.UUID, *, query: str | None
+) -> tuple[Job, list[tuple[connections.PersonSummary, fit.Fit]]]:
+    """The open job, and my connections best-fit first. Four queries however
+    many connections: the people, their skills, what each shares with me, and
+    the job."""
     job = await session.get(Job, job_id)
     if job is None or not _job_open(job):
         raise NotFoundError("No such open job")
@@ -409,6 +407,20 @@ async def suggest_recommenders(
     ]
     # Stable: the same score keeps the newest connection first.
     scored.sort(key=lambda pair: -pair[1].score)
+    return job, scored
+
+
+async def suggest_recommenders(
+    session: AsyncSession,
+    user: User,
+    job_id: uuid.UUID,
+    *,
+    query: str | None,
+    limit: int,
+) -> RecommenderSuggestionPage:
+    """My connections, ordered by how well each could recommend me for this
+    open job (see fit.py)."""
+    _, scored = await _rank_connections(session, user, job_id, query=query)
     items = [
         RecommenderSuggestion(
             person=person,
@@ -419,6 +431,71 @@ async def suggest_recommenders(
         for rank, (person, found) in enumerate(scored[:limit])
     ]
     return RecommenderSuggestionPage(items=items, total=len(scored))
+
+
+_REASONS_TASK = AiTask(
+    kind=AiTaskKind.RECOMMENDER_REASONS,
+    instructions=(
+        "You help a job seeker choose which of their connections to ask for a "
+        "recommendation for a job. The data has the job's title and skills, and "
+        "people, each with a number n and the facts a fixed rule found about "
+        "them: which of the job's skills they list, what they do, and what they "
+        "share with the job seeker. For each person write one sentence of at "
+        "most 140 characters, to the job seeker as 'you', saying why this person "
+        "is a good one to ask for this job. Use only the facts given: never "
+        "invent employers, projects, years or how well they know each other. "
+        '"Verified at the same employer" only means both have a verified work '
+        "email there. Say 'they' for the person, never a name, and do not rank "
+        "or compare people. "
+        'Reply as JSON: {"reasons": [{"n": 1, "reason": "..."}]}, one entry for '
+        "each person."
+    ),
+    output=RecommenderReasonsDraft,
+)
+
+
+def _fact_for_model(reason: str) -> str:
+    """A reason as the model may see it. The rest are fixed wording and the
+    job's own skills; their job title is their own text, so it stays out."""
+    if reason.startswith("Works as "):
+        return "Has a job title like this role's"
+    return reason
+
+
+async def explain_recommenders(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    job_id: uuid.UUID,
+) -> RecommenderReasons:
+    """One sentence from the AI for each of the best-fit connections, in a
+    single call. Only the facts the rules found go in, under a number: no name,
+    email or phone. The ranking itself stays with the rules."""
+    job, scored = await _rank_connections(session, user, job_id, query=None)
+    best = [
+        (person, found)
+        for person, found in scored[:_BEST_FIT_COUNT]
+        if found.score >= _BEST_FIT_SCORE
+    ]
+    if not best:
+        return RecommenderReasons(items=[])
+    data = {
+        "job": {"title": job.title, "skills": job.skills},
+        "people": [
+            {"n": number, "facts": [_fact_for_model(fact) for fact in found.reasons]}
+            for number, (_, found) in enumerate(best, start=1)
+        ],
+    }
+    answer = await ai_ask(session, llm, limiter, user.id, _REASONS_TASK, data)
+    said = {line.n: line.reason for line in answer.reasons if line.reason}
+    return RecommenderReasons(
+        items=[
+            RecommenderReason(user_id=person.user_id, reason=said[number])
+            for number, (person, _) in enumerate(best, start=1)
+            if number in said
+        ]
+    )
 
 
 # --- starting one -------------------------------------------------------------

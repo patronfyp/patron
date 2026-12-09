@@ -31,6 +31,7 @@ from .schemas import (
     RecommendationRead,
     RecommendationRequestCreate,
     RecommendationSubmit,
+    RecommenderReasons,
     RecommenderSuggestionPage,
     ReferralOptions,
 )
@@ -151,6 +152,31 @@ async def suggest_recommenders(
     return await service.suggest_recommenders(
         session, current_user, job_id, query=(q or "").strip() or None, limit=limit
     )
+
+
+@router.post(
+    "/suggestions/explain",
+    response_model=RecommenderReasons,
+    summary="Why these connections fit, in the AI's words",
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "No such open job"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def explain_recommenders(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RecommenderReasons:
+    """One sentence for each of the best-fit connections from `/suggestions`
+    (at most three), written by the AI from the facts the rules found. The
+    order and the tags never depend on it: a failure only means the plain
+    reasons stay. Answers are cached, so the same list costs no further call."""
+    return await service.explain_recommenders(session, current_user, llm, limiter, job_id)
 
 
 @router.get(
