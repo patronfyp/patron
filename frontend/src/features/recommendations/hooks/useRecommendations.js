@@ -11,6 +11,7 @@ import {
   declineRecommendation,
   draftRecommendation,
   getRecommendation,
+  getRecommenderSuggestions,
   getReferralOptions,
   listRecommendations,
   recommendSomeone,
@@ -131,6 +132,15 @@ export const useWithdrawRecommendation = (kind = RECOMMENDATION) =>
 /** `mutate(id)` - a draft only, nothing is saved (#146). */
 export function useDraftRecommendation(kind = RECOMMENDATION) {
   return useMutation({ mutationFn: (id) => draftRecommendation(id, kind) })
+}
+
+/** My connections for this job, the likeliest recommenders first (Module 10.8). */
+export function useRecommenderSuggestions(params, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['recommendations', 'suggestions', params],
+    queryFn: () => getRecommenderSuggestions(params),
+    enabled: enabled && Boolean(params.jobId),
+  })
 }
 
 /** Who can refer for this job, and whether I can. */

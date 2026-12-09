@@ -65,6 +65,15 @@ function setup({
     if (config.url === '/api/v1/connections' && config.method === 'get') {
       return ok(config, { items: connections, total: connections.length })
     }
+    if (config.url === '/api/v1/recommendations/suggestions' && config.method === 'get') {
+      const items = connections.map((entry) => ({
+        ...entry,
+        score: 0,
+        best_fit: false,
+        reasons: [],
+      }))
+      return ok(config, { items, total: items.length })
+    }
     if (config.url === '/api/v1/recommendations/requests' && config.method === 'post') {
       return ok(config, { id: 'r-1' })
     }

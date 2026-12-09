@@ -52,6 +52,16 @@
   color: var(--patron-text-primary);
 }
 
+.tag {
+  margin-left: 8px;
+}
+
+.reasons {
+  margin-top: 2px;
+  font: var(--patron-type-caption);
+  color: var(--patron-accent-text);
+}
+
 .subline {
   font: var(--patron-type-caption);
   color: var(--patron-text-tertiary);

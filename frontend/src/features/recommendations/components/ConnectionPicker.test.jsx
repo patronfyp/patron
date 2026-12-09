@@ -28,11 +28,11 @@ function setup(people) {
   })
 }
 
-function renderPicker(onPick = vi.fn()) {
+function renderPicker(onPick = vi.fn(), jobId = undefined) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
-      <ConnectionPicker onPick={onPick} />
+      <ConnectionPicker onPick={onPick} jobId={jobId} />
     </QueryClientProvider>,
   )
   return onPick
@@ -40,6 +40,63 @@ function renderPicker(onPick = vi.fn()) {
 
 describe('ConnectionPicker', () => {
   afterEach(() => restoreNetwork())
+
+  describe('for a job', () => {
+    const suggestion = (id, name, extra = {}) => ({
+      person: person(id, name),
+      score: 0,
+      best_fit: false,
+      reasons: [],
+      ...extra,
+    })
+
+    function setupSuggestions(items) {
+      const calls = []
+      fakeNetwork((config) => {
+        calls.push({ url: config.url, params: config.params })
+        if (config.url === '/api/v1/recommendations/suggestions') {
+          return ok(config, { items, total: items.length })
+        }
+        return ok(config, {})
+      })
+      return calls
+    }
+
+    it('asks for the ranking of this job and shows the tag and the reasons', async () => {
+      const calls = setupSuggestions([
+        suggestion('u-1', 'Sarah Chen', {
+          score: 80,
+          best_fit: true,
+          reasons: [
+            'Lists 2 of the job’s skills: Python, FastAPI',
+            'Verified at the same employer as you',
+          ],
+        }),
+        suggestion('u-2', 'Bob Khan'),
+      ])
+      renderPicker(vi.fn(), 'job-1')
+
+      const options = await screen.findAllByRole('option')
+
+      expect(options[0]).toHaveTextContent('Sarah Chen')
+      expect(options[0]).toHaveTextContent('Best fit')
+      expect(options[0]).toHaveTextContent('Lists 2 of the job’s skills: Python, FastAPI')
+      expect(options[0]).toHaveTextContent('Verified at the same employer as you')
+      expect(options[1]).not.toHaveTextContent('Best fit')
+      const asked = calls.find((call) => call.url === '/api/v1/recommendations/suggestions')
+      expect(asked.params.job_id).toBe('job-1')
+      expect(calls.some((call) => call.url === '/api/v1/connections')).toBe(false)
+    })
+
+    it('still picks a person with a click', async () => {
+      setupSuggestions([suggestion('u-1', 'Sarah Chen', { best_fit: true })])
+      const onPick = renderPicker(vi.fn(), 'job-1')
+
+      await userEvent.click(await screen.findByRole('button', { name: /Sarah Chen/ }))
+
+      expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'u-1' }))
+    })
+  })
 
   it('marks options for assistive tech and moves the highlight with the arrow keys', async () => {
     const user = userEvent.setup()

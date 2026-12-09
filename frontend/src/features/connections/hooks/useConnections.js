@@ -25,10 +25,11 @@ export const connectionKeys = {
 }
 
 /** One page of my connections: `{ items, total }`. */
-export function useConnections(params = {}) {
+export function useConnections(params = {}, { enabled = true } = {}) {
   return useQuery({
     queryKey: connectionKeys.list(params),
     queryFn: () => listConnections(params),
+    enabled,
   })
 }
 

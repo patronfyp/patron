@@ -31,8 +31,11 @@ const cv = (id, name, isDefault = false) => ({
 function setup({ cvs = [], cvsFail = false } = {}) {
   const log = { cvListAsked: 0, requests: [] }
   fakeNetwork((config) => {
-    if (config.method === 'get' && config.url === '/api/v1/connections') {
-      return ok(config, { items: [{ person: SARA, connection_type: 'connection' }], total: 1 })
+    if (config.method === 'get' && config.url === '/api/v1/recommendations/suggestions') {
+      return ok(config, {
+        items: [{ person: SARA, score: 0, best_fit: false, reasons: [] }],
+        total: 1,
+      })
     }
     if (config.method === 'get' && config.url === '/api/v1/cvs') {
       log.cvListAsked += 1

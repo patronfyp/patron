@@ -144,6 +144,21 @@ export async function downloadCandidateCv(id, kind = RECOMMENDATION) {
 }
 
 /**
+ * GET /api/v1/recommendations/suggestions (Module 10.8) - my connections for one
+ * open job, the likeliest recommenders first. Worked out by fixed rules, not AI.
+ *
+ * @param {{ jobId: string, q?: string, limit?: number }} params
+ * @returns {Promise<{ items: { person: import('@/features/connections/api/connections.api').PersonSummary,
+ *   score: number, best_fit: boolean, reasons: string[] }[], total: number }>}
+ */
+export async function getRecommenderSuggestions({ jobId, q, limit }) {
+  const response = await api.get('/api/v1/recommendations/suggestions', {
+    params: { job_id: jobId, q, limit },
+  })
+  return response.data
+}
+
+/**
  * GET /api/v1/referrals/options - for one open job: which of my connections
  * can refer me, and whether I can refer others.
  *

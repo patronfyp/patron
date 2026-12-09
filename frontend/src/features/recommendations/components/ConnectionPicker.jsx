@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 
-import { Input } from 'antd'
+import { Input, Tag } from 'antd'
 
 import searchIcon from '@/assets/icons/search-16.svg'
 import { personSubline, useConnections } from '@/features/connections'
 import Icon from '@/shared/components/Icon/Icon'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
+
+import { useRecommenderSuggestions } from '../hooks/useRecommendations'
 
 import styles from './ConnectionPicker.module.css'
 
@@ -19,10 +21,14 @@ const NO_ITEMS = []
  * Pick one of my connections - only a connection can be asked for a
  * recommendation (the backend rejects anyone else, 422).
  *
+ * With a `jobId` the list is ordered by who could recommend me best for that
+ * job, the best few tagged "Best fit", each with the reasons (Module 10.8).
+ *
  * @param {object} props
  * @param {(person: import('@/features/connections/api/connections.api').PersonSummary) => void} props.onPick
+ * @param {string} [props.jobId]
  */
-function ConnectionPicker({ onPick }) {
+function ConnectionPicker({ onPick, jobId }) {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -32,7 +38,10 @@ function ConnectionPicker({ onPick }) {
     return () => clearTimeout(timer)
   }, [text])
 
-  const { data, isPending, isError } = useConnections({ q: query || undefined, limit: 50 })
+  const params = { q: query || undefined, limit: 50 }
+  const connections = useConnections(params, { enabled: !jobId })
+  const suggestions = useRecommenderSuggestions({ ...params, jobId }, { enabled: Boolean(jobId) })
+  const { data, isPending, isError } = jobId ? suggestions : connections
   const items = data?.items ?? NO_ITEMS
 
   // The highlight belongs to one list of results: a new search starts at
@@ -73,7 +82,7 @@ function ConnectionPicker({ onPick }) {
   } else {
     body = (
       <ul className={styles.list} role="listbox" aria-label="Your connections">
-        {items.map(({ person }, index) => (
+        {items.map(({ person, best_fit: bestFit, reasons }, index) => (
           <li key={person.user_id} role="option" aria-selected={index === active}>
             <button
               type="button"
@@ -83,8 +92,18 @@ function ConnectionPicker({ onPick }) {
             >
               <PersonAvatar person={person} />
               <span className={styles.text}>
-                <span className={styles.name}>{person.full_name}</span>
+                <span className={styles.name}>
+                  {person.full_name}
+                  {bestFit ? (
+                    <Tag color="success" className={styles.tag}>
+                      Best fit
+                    </Tag>
+                  ) : null}
+                </span>
                 <span className={styles.subline}>{personSubline(person)}</span>
+                {reasons?.length ? (
+                  <span className={styles.reasons}>{reasons.join(' · ')}</span>
+                ) : null}
               </span>
             </button>
           </li>
