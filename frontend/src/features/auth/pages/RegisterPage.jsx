@@ -244,6 +244,15 @@ function RegisterPage() {
             I agree to the Terms of Service and Privacy Policy
           </Checkbox>
         </Form.Item>
+        <p className={styles.legalLinks}>
+          <Link to="/terms" target="_blank" rel="noopener noreferrer">
+            Terms of Service
+          </Link>
+          {' · '}
+          <Link to="/privacy" target="_blank" rel="noopener noreferrer">
+            Privacy Policy
+          </Link>
+        </p>
 
         <Button type="primary" htmlType="submit" size="large" loading={isPending} block>
           Create account

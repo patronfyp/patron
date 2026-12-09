@@ -1,5 +1,5 @@
 import { Dropdown } from 'antd'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 
 import patronMark from '@/assets/brand/patron-mark.svg'
 import awardIcon from '@/assets/icons/award-20.svg'
@@ -136,6 +136,11 @@ function Sidebar({ onSearch }) {
           })}
         </ul>
       </nav>
+
+      <footer className={styles.footer}>
+        <Link to="/terms">Terms</Link>
+        <Link to="/privacy">Privacy</Link>
+      </footer>
 
       <Dropdown menu={menu} trigger={['click']} placement="topLeft">
         <button type="button" className={styles.account} aria-label="Account menu">
