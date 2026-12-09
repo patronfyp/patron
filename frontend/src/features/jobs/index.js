@@ -1,3 +1,4 @@
+export { default as RecommendedJobs } from './components/RecommendedJobs'
 export { useJobSearch } from './hooks/useBoard'
 export {
   JOBS_KEY,

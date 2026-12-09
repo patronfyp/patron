@@ -15,6 +15,7 @@ export const BOARD_KEY = ['jobs']
 export const boardKeys = {
   search: (filters) => [...BOARD_KEY, 'search', filters],
   saved: () => [...BOARD_KEY, 'saved'],
+  recommended: (limit) => [...BOARD_KEY, 'recommended', limit],
   detail: (id) => [...BOARD_KEY, 'detail', id],
 }
 
@@ -38,6 +39,19 @@ export function useJobSearch(filters) {
       searchJobs({ ...filters, limit: BOARD_PAGE_SIZE, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
+  })
+}
+
+/**
+ * The jobs that fit me best, the first few only: those listing a skill on my
+ * profile, best match first (Module 10.7). Empty for a profile with no skills.
+ *
+ * @param {number} limit
+ */
+export function useRecommendedJobs(limit = 4) {
+  return useQuery({
+    queryKey: boardKeys.recommended(limit),
+    queryFn: () => searchJobs({ for_you: true, limit }),
   })
 }
 
@@ -69,6 +83,12 @@ export function useJobMatch() {
 /** `job` with `saved` set, wherever it appears in a cached page or detail. */
 function markSaved(data, id, saved) {
   if (!data) return data
+  if (data.items) {
+    return {
+      ...data,
+      items: data.items.map((item) => (item.id === id ? { ...item, saved } : item)),
+    }
+  }
   if (data.pages) {
     return {
       ...data,

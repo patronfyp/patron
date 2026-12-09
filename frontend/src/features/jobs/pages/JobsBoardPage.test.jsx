@@ -5,6 +5,7 @@ import { App as AntApp } from 'antd'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { useAuthStore } from '@/features/auth'
 import { fakeNetwork, ok, restoreNetwork } from '@/test/fakeNetwork'
 
 import JobsBoardPage from './JobsBoardPage'
@@ -38,12 +39,15 @@ function sentParams(config) {
 }
 
 /** A fake API: the board filters by q and work_mode, pages, and saves. */
-function setup({ jobs = [], saved = [], failSave = false } = {}) {
+function setup({ jobs = [], forYouJobs = [], saved = [], failSave = false } = {}) {
   const calls = []
   fakeNetwork((config) => {
     calls.push({ method: config.method, url: config.url, params: sentParams(config) })
     if (config.url === '/api/v1/jobs' && config.method === 'get') {
       const params = sentParams(config)
+      if (params.get('for_you') === 'true') {
+        return ok(config, { items: forYouJobs, total: forYouJobs.length })
+      }
       const q = params.get('q')?.toLowerCase()
       const modes = params.getAll('work_mode')
       const matching = jobs.filter(
@@ -223,6 +227,66 @@ describe('JobsBoardPage', () => {
     expect(within(closed).getByText('Closed')).toBeInTheDocument()
     expect(screen.getByText('2 saved')).toBeInTheDocument()
     expect(screen.queryByRole('complementary', { name: 'Filters' })).not.toBeInTheDocument()
+  })
+
+  describe('For you', () => {
+    afterEach(() => useAuthStore.setState({ user: null }))
+
+    const signIn = (roles) => useAuthStore.setState({ user: { id: 'u-1', roles } })
+    const forYouCall = (calls) =>
+      calls.find((call) => call.url === '/api/v1/jobs' && call.params.get('for_you') === 'true')
+
+    it('offers it to a candidate, and asks the backend for the jobs that fit', async () => {
+      signIn(['candidate'])
+      const calls = setup({
+        jobs: [card('j-1', 'Other role')],
+        forYouJobs: [card('j-2', 'Best fit role', { match: 91 })],
+      })
+      renderPage()
+      await screen.findByText('Other role')
+
+      await userEvent.click(screen.getByRole('button', { name: 'For you' }))
+
+      expect(await screen.findByText('Best fit role')).toBeInTheDocument()
+      expect(screen.queryByText('Other role')).not.toBeInTheDocument()
+      expect(screen.getByText('1 job for you')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'For you' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      expect(forYouCall(calls)).toBeDefined()
+    })
+
+    it('opens from the link on the home page, and keeps the filters', async () => {
+      signIn(['candidate'])
+      const calls = setup({ forYouJobs: [card('j-2', 'Best fit role')] })
+      renderPage('/jobs?view=for_you&work_mode=remote')
+
+      expect(await screen.findByText('Best fit role')).toBeInTheDocument()
+
+      expect(forYouCall(calls).params.getAll('work_mode')).toEqual(['remote'])
+    })
+
+    it('points to the profile when no job fits yet', async () => {
+      signIn(['candidate'])
+      setup()
+      renderPage('/jobs?view=for_you')
+
+      const link = await screen.findByRole('link', { name: 'Add skills to your profile' })
+
+      expect(link).toHaveAttribute('href', '/profile/edit')
+    })
+
+    it('is not offered to someone with no skills to match, such as a recruiter', async () => {
+      signIn(['recruiter'])
+      const calls = setup({ jobs: [card('j-1', 'Other role')] })
+      renderPage('/jobs?view=for_you')
+
+      expect(await screen.findByText('Other role')).toBeInTheDocument()
+
+      expect(screen.queryByRole('button', { name: 'For you' })).not.toBeInTheDocument()
+      expect(forYouCall(calls)).toBeUndefined()
+    })
   })
 
   it('loads more a page at a time', async () => {

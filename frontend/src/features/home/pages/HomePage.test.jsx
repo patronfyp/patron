@@ -12,6 +12,25 @@ import HomePage from './HomePage'
 
 const candidate = { id: 'u-1', full_name: 'Abdul Rafay', roles: ['candidate'] }
 
+const job = (id, title) => ({
+  id,
+  title,
+  location: 'Lahore',
+  work_mode: 'hybrid',
+  job_type: 'full_time',
+  level: 'mid',
+  salary_min: null,
+  salary_max: null,
+  openings: 1,
+  skills: ['React'],
+  published_at: new Date().toISOString(),
+  expires_at: '2027-01-01T00:00:00Z',
+  company: { id: 'c-1', name: 'Garner', domain: 'garner.com', logo_url: null },
+  saved: false,
+  status: 'open',
+  match: 88,
+})
+
 function renderHome(data) {
   fakeNetwork(appResponder(data))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -131,6 +150,37 @@ describe('HomePage', () => {
       await within(activity).findByRole('link', { name: /Bilal wants to connect/ }),
     ).toHaveAttribute('href', '/connections')
     expect(within(activity).getByText('abdul@lums.edu.pk is now verified')).toBeInTheDocument()
+  })
+
+  it('recommends the jobs that fit, with a link to see them all', async () => {
+    renderHome({ jobs: { items: [job('j-1', 'React Engineer')], total: 1 } })
+
+    const section = await screen.findByRole('region', { name: 'Recommended for you' })
+
+    expect(await within(section).findByText('React Engineer')).toBeInTheDocument()
+    expect(within(section).getByRole('link', { name: 'See all' })).toHaveAttribute(
+      'href',
+      '/jobs?view=for_you',
+    )
+  })
+
+  it('points to the profile when no job fits yet', async () => {
+    renderHome()
+
+    const section = await screen.findByRole('region', { name: 'Recommended for you' })
+
+    expect(
+      await within(section).findByRole('link', { name: 'Add skills to your profile' }),
+    ).toHaveAttribute('href', '/profile/edit')
+    expect(within(section).queryByRole('link', { name: 'See all' })).not.toBeInTheDocument()
+  })
+
+  it('shows no recommendations to a user who is not a candidate', async () => {
+    useAuthStore.setState({ user: { ...candidate, roles: ['referrer'] } })
+    renderHome()
+
+    expect(await screen.findByText('12')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Recommended for you' })).not.toBeInTheDocument()
   })
 
   it('says when there is no activity yet', async () => {
