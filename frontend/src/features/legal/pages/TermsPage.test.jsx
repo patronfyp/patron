@@ -23,10 +23,7 @@ describe('TermsPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Terms of Service' })).toBeInTheDocument()
     expect(screen.getByText(/Patron does not pay this bonus\./)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
-      'href',
-      '/privacy',
-    )
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy')
   })
 
   it('has a link back home', () => {
@@ -41,8 +38,6 @@ describe('PrivacyPage', () => {
     renderAt('/privacy')
 
     expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeInTheDocument()
-    expect(
-      screen.getByText(/never your name, email address, or phone number/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/never your name, email address, or phone number/)).toBeInTheDocument()
   })
 })
