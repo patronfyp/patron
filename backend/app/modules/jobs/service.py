@@ -159,7 +159,7 @@ async def answer_job_recommendation(
     """The company's owner or a recruiter answers; interviewers only read."""
     company_id = await _company_id(session, user, write=True)
     job = await _get(session, company_id, job_id)
-    company = await session.get(Company, company_id)
+    company = await companies_repository.get(session, company_id)
     return await endorsements.answer(session, job, company, endorsement_id, status)
 
 

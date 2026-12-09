@@ -59,6 +59,12 @@ Then open `backend/.env` and fill in two values:
 | `SECRET_KEY` | run `uv run python -c "import secrets; print(secrets.token_urlsafe(32))"` and paste the output |
 | `DATABASE_URL` | replace `YOUR_PASSWORD` with your postgres password |
 
+Create the tables, once and after every pull that adds a migration:
+
+```powershell
+cd backend ; uv run alembic upgrade head
+```
+
 Run it — **two terminals**:
 
 ```powershell
@@ -66,7 +72,8 @@ cd backend  ; uv run uvicorn app.main:app --reload    # → http://localhost:800
 cd frontend ; npm run dev                          # → http://localhost:5173
 ```
 
-You should see a green **"Backend connected"** box at `localhost:5173`.
+Open `localhost:5173` and register. Verification codes and reset links are not
+emailed in development: they are printed in the backend terminal.
 
 Missing a tool, or something broke? Full walkthrough in
 **[First-time setup](#first-time-setup)** below.
@@ -95,8 +102,9 @@ patron/
 │   ├── app/
 │   │   ├── main.py   app, middleware, routers, /health
 │   │   ├── api/      shared dependencies (CurrentUser)
-│   │   ├── core/     config, database, logging, security, email, storage
-│   │   └── modules/  one folder per domain: auth, profiles, verification, ...
+│   │   ├── core/     config, database, security, email, storage, AI, PDF, limits
+│   │   └── modules/  auth, profiles, verification, companies, jobs, connections,
+│   │                 endorsements, cvs, skills, notifications, ai
 │   ├── migrations/   Alembic migration scripts
 │   └── tests/        pytest suite, one folder per module
 ├── docs/         standards, git workflow, agile plan, documentation, testing
@@ -527,14 +535,23 @@ becomes a single readable commit.
 
 ## Project status
 
+As of December 2026 (end of Sprint 9). Everything below runs locally; Patron is
+not deployed yet.
+
 | Area | State |
 |---|---|
-| Repo, branching, branch rules | done |
-| Frontend scaffold + tooling | done |
-| Backend scaffold + tooling | done |
-| Frontend ↔ backend integration | done |
-| PostgreSQL + SQLAlchemy + Alembic | done — configured, no models yet |
-| Feature modules | not started |
+| Accounts: email and LinkedIn sign-in, four roles, onboarding | done |
+| University and work email verification | done |
+| Profiles, photo and CV upload, AI feedback on the CV | done |
+| Companies, team invites, job posting, job board, match score | done |
+| Connections and people search | done |
+| **Recommendations** (ask, offer, consent, company's answer) | done |
+| **Employee Referrals** (verified employees, reference code, bonus flag) | done |
+| CV Builder: templates, versions, verified marks, PDF, AI help | done |
+| In-app notifications | done |
+| **Alumni Referrals** | Sprints 10-11 |
+| Recruiter dashboard | Sprint 12 |
+| Cloud uploads, email delivery, deployment | not started |
 
 Phase 1 (MVP) scope is Modules 1–10 (the core loop) from the feature
 specification — see `docs/AGILE_PLAN.md`'s MoSCoW table for the full

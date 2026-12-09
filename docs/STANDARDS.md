@@ -215,9 +215,17 @@ models.py        the table
 Never upward. `repository.py` does not call `service.py`. `router.py` does not
 touch the database.
 
-**One extra file is allowed:** code that talks to an outside service lives next
-to the five, named after the service — `auth/linkedin.py`. Nothing else goes in
-a module folder.
+**A sixth file is allowed only when the code is none of the five** and would
+bury the rules in `service.py`. It is named after what it holds:
+
+| Kind of code | Examples |
+|---|---|
+| talking to an outside service | `auth/linkedin.py` |
+| a calculation with no database in it | `jobs/matching.py` (match score) |
+| building a document | `cvs/pdf.py` (the CV's layout) |
+| a self-contained part of the rules | `cvs/marks.py` (verified marks), `endorsements/kinds.py` (what differs between a recommendation and a referral) |
+
+Queries never go in one of these; they stay in `repository.py`.
 
 #### What belongs in each file
 
