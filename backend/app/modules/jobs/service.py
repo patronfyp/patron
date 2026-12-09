@@ -29,6 +29,9 @@ from app.modules.ai.service import ask as ai_ask
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
 from app.modules.companies.models import Company, MemberRole
+from app.modules.cvs import repository as cvs_repository
+from app.modules.cvs.experience import years_of_experience
+from app.modules.cvs.schemas import CvData
 from app.modules.endorsements import service as endorsements
 from app.modules.endorsements.models import CompanyStatus
 from app.modules.endorsements.schemas import (
@@ -265,9 +268,25 @@ def _card[Card: JobCard](
     )
 
 
+async def _years_of_experience(session: AsyncSession, user_id: uuid.UUID) -> float | None:
+    """From the dates on their most recently edited CV, if it has any."""
+    stored = await cvs_repository.latest_data(session, user_id)
+    if stored is None:
+        return None
+    try:
+        data = CvData.model_validate(stored)
+    except ValueError:
+        return None
+    return years_of_experience(data, datetime.now(UTC).date())
+
+
 async def _candidate(session: AsyncSession, user: User) -> matching.Candidate | None:
-    """The user as a match candidate: one lookup for a whole page of cards."""
-    return matching.candidate_from(await profiles.get_profile(session, user.id))
+    """The user as a match candidate: one profile and one CV lookup for a whole
+    page of cards."""
+    profile = await profiles.get_profile(session, user.id)
+    if profile is None or not profile.skills:
+        return None  # nothing can be scored, so the CV is not read
+    return matching.candidate_from(profile, await _years_of_experience(session, user.id))
 
 
 def _visible(job: Job) -> bool:

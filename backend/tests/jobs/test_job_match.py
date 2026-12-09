@@ -150,6 +150,37 @@ async def test_an_unknown_sort_is_refused(
     assert response.status_code == 422
 
 
+# --- years of experience, from the candidate's CV -----------------------------
+
+
+async def _score_for(client: AsyncClient, candidate: dict, job_id: str) -> int:
+    return (await client.get(f"{BOARD_URL}/{job_id}", headers=candidate)).json()["match"]
+
+
+async def test_the_dates_on_their_cv_move_the_score_for_a_senior_job(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    owner = await garner_owner(client, sender)
+    senior = await _open_job(client, owner, level="senior", skills=["Python"])
+    candidate = await _candidate(client, PROFILE)
+    without_cv = await _score_for(client, candidate, senior["id"])
+
+    cv = (
+        await client.post("/api/v1/cvs", headers=candidate, json={"name": "CV", "prefill": False})
+    ).json()
+    job = {"title": "Dev", "organisation": "Acme", "start": "2023-01", "end": "2024-01"}
+    await client.put(
+        f"/api/v1/cvs/{cv['id']}",
+        headers=candidate,
+        json={"version": 1, "data": {**cv["data"], "experience": [job]}},
+    )
+    one_year = await _score_for(client, candidate, senior["id"])
+
+    # No CV says nothing about years, so that part was left out; one year
+    # against the five a senior job asks for counts as a miss.
+    assert one_year < without_cv
+
+
 # --- on the cards -------------------------------------------------------------
 
 
@@ -229,7 +260,9 @@ async def test_the_match_explains_itself_and_is_kept(
 
     assert first.status_code == 200
     body = first.json()
-    assert body["score"] == 67
+    # Skills 30 of 60, place 15, work mode 15, and the headline says "backend
+    # developer" for a "Backend Engineer" job: 15 of 15 on the title.
+    assert body["score"] == 71
     assert body["matched_skills"] == ["Python"]
     assert body["missing_skills"] == ["FastAPI"]
     assert body["explanation"]["summary"] == EXPLANATION["summary"]
