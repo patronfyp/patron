@@ -6,7 +6,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Query, status
 
 from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
-from app.core.rate_limit import COMPANY_ANSWERS_PER_USER, JOB_SEARCH_PER_USER
+from app.core.rate_limit import (
+    COMPANY_ANSWERS_PER_USER,
+    JOB_CREATES_PER_USER,
+    JOB_PUBLISHES_PER_USER,
+    JOB_SEARCH_PER_USER,
+)
 from app.modules.endorsements.schemas import (
     CompanyRecommendation,
     CompanyRecommendationPage,
@@ -129,8 +134,11 @@ async def answer_job_recommendation(
         422: {"description": "Invalid fields, or minimum salary above maximum"},
     },
 )
-async def create_job(payload: JobCreate, current_user: CurrentUser, session: SessionDep) -> JobRead:
+async def create_job(
+    payload: JobCreate, current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
+) -> JobRead:
     """Add a role your company is hiring for. It starts as a draft."""
+    await limiter.hit(JOB_CREATES_PER_USER, str(current_user.id))
     return await service.create_job(session, current_user, payload)
 
 
@@ -201,9 +209,14 @@ async def update_job(
     },
 )
 async def publish_job(
-    job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep, payload: PublishBody
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    payload: PublishBody,
+    limiter: LimiterDep,
 ) -> JobRead:
     """Open the job for `open_days` (7-90, default 30). After that it shows as expired."""
+    await limiter.hit(JOB_PUBLISHES_PER_USER, str(current_user.id))
     return await service.publish_job(session, current_user, job_id, payload)
 
 

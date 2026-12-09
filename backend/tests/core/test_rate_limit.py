@@ -7,10 +7,11 @@ import pytest
 from fakeredis.aioredis import FakeRedis
 from redis.asyncio import Redis
 
-from app.core.exceptions import TooManyRequestsError
+from app.core.exceptions import ServiceUnavailableError, TooManyRequestsError
 from app.core.rate_limit import Limit, RateLimiter
 
 THREE_PER_MINUTE = Limit("test", 3, timedelta(minutes=1))
+STRICT_THREE = Limit("test-strict", 3, timedelta(minutes=1), strict=True)
 
 
 async def test_allows_up_to_the_limit_then_refuses(limiter: RateLimiter) -> None:
@@ -81,3 +82,26 @@ async def test_a_missing_redis_lets_requests_through() -> None:
         await limiter.clear(THREE_PER_MINUTE, "x")
     finally:
         await down.aclose()
+
+
+async def test_a_strict_limit_refuses_when_redis_is_down() -> None:
+    """ADR 0033: what guards a password must not vanish quietly in an outage."""
+    down = Redis.from_url("redis://127.0.0.1:1/0", socket_connect_timeout=0.2)
+    limiter = RateLimiter(down)
+    try:
+        with pytest.raises(ServiceUnavailableError):
+            await limiter.hit(STRICT_THREE, "x")
+        with pytest.raises(ServiceUnavailableError):
+            await limiter.check(STRICT_THREE, "x")
+        # Starting over after a success is never worth failing the request for.
+        await limiter.clear(STRICT_THREE, "x")
+    finally:
+        await down.aclose()
+
+
+async def test_a_strict_limit_is_off_when_there_is_no_redis_configured() -> None:
+    """No REDIS_URL means limits are off on purpose (development, tests)."""
+    limiter = RateLimiter(None)
+
+    await limiter.hit(STRICT_THREE, "x")
+    await limiter.check(STRICT_THREE, "x")

@@ -41,3 +41,4 @@ Numbers are never reused — see the numbering note on ADR 0010 for why 0010,
 | [0030](0030-cv-builder-data-versions-and-pdf.md) | CV Builder - data shape, versions, auto-save and PDF | Rafay |
 | [0031](0031-skills-suggestions-from-our-own-data.md) | Skills suggestions from what people already write | Rafay |
 | [0032](0032-employee-referral-rules.md) | Employee referral rules, and the company's response | Rafay |
+| [0033](0033-rate-limits-fail-closed-and-default-for-writes.md) | Rate limits that refuse when Redis is down, and a default for every write | Rafay |

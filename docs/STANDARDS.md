@@ -1202,7 +1202,7 @@ Non-negotiable, in a product handling identity and employment verification.
 | 6 | Short-lived access tokens, long-lived refresh | ~15 min / ~7 days |
 | 7 | Never return internal fields | separate `Read` schemas — never serialise a model directly |
 | 8 | Explicit CORS origins | never `allow_origins=["*"]` with credentials |
-| 9 | Rate-limit auth and endorsement endpoints | Modules 14.1–14.3. `limiter: LimiterDep` + a `Limit` in `app/core/rate_limit.py` (ADR 0021) |
+| 9 | Rate-limit every write, and anything that sends email or stores files | Modules 14.1–14.3. The default covers every signed-in write; add a `Limit` in `app/core/rate_limit.py` (ADR 0021, 0033). Table in 6.1 |
 | 10 | Generic auth errors | "Invalid email or password" — never say which one was wrong |
 | 11 | Validate uploads | type, size, and never trust the client-supplied filename |
 | 12 | Log events, never secrets | no passwords, tokens or full request bodies in logs |
@@ -1215,6 +1215,57 @@ Two that are specific to Patron:
 - **Consent is mandatory.** A candidate must accept before a referral or
   recommendation reaches a company (Modules 5B.4, 6.5). This is enforced in the
   service layer, not the UI.
+
+### 6.1 Rate limits
+
+Every change a signed-in user makes (`POST`, `PUT`, `PATCH`, `DELETE`) is counted
+against the default `write-user` limit in `get_current_user`, so an endpoint
+added tomorrow is limited without anyone remembering to. Anything that sends an
+email, stores a file, creates rows others see, or guards a password also has a
+`Limit` of its own, hit at the top of the route (`limiter: LimiterDep`). A
+public write needs its own limit by address. `tests/core/test_write_limits.py`
+fails if a route is neither.
+
+When Redis is down, **refuse** means a `strict` limit answers 503 instead of
+letting the request through; **allow** means it is skipped with a warning (ADR
+0033). With no `REDIS_URL` limits are off, for development and tests only.
+
+| Scope | Limit | What it stops | Redis down |
+|---|---|---|---|
+| `login-email` | 5 per 15 minutes | Wrong passwords for one account; a correct login starts it over | refuse |
+| `login-ip` | 30 per 15 minutes | Login attempts from one address (a campus shares one) | refuse |
+| `register-ip` | 5 per hour | Sign-ups from one address | refuse |
+| `reset-email` | 3 per hour | Reset emails for one account | refuse |
+| `reset-ip` | 20 per hour | Reset emails from one address | refuse |
+| `reset-confirm-ip` | 10 per 15 minutes | Guessing a reset link; only stops floods | refuse |
+| `code-send-user` | 10 per hour | New verification codes (each code also locks after 5 wrong tries) | refuse |
+| `connect-user` | 50 per day | Connection requests | allow |
+| `search-user` | 60 per minute | People search (stops scraping the member list) | allow |
+| `job-search-user` | 60 per minute | Job board pages (stops scraping) | allow |
+| `rec-request-user` | 20 per day | Recommendations a candidate asks for | allow |
+| `rec-offer-user` | 20 per day | Recommendations written unasked | allow |
+| `ref-request-user` | 20 per day | Referrals a candidate asks for | allow |
+| `ref-offer-user` | 20 per day | Referrals written unasked (the referrer's monthly limit is a separate rule) | allow |
+| `company-answer-user` | 100 per hour | A company's answers to recommendations and referrals | allow |
+| `cv-review-user` | 20 per hour | AI reviews of an uploaded CV (each reads the whole PDF) | allow |
+| `ai-user` | 30 per hour | Calls that reach the AI model; cached answers do not count | allow |
+| `cv-save-user` | 120 per minute | CV editor saves | allow |
+| `skill-search-user` | 120 per minute | Skill suggestions while typing | allow |
+| `cv-pdf-user` | 20 per hour | CV PDFs rendered on the server | allow |
+| `invite-user` | 20 per day | Team invites one account sends (each is an email) | refuse |
+| `invite-address` | 3 per day | Invites to one address, from anyone | refuse |
+| `invite-token-ip` | 30 per 15 minutes | Guessing an invite link; only stops floods | allow |
+| `company-create-user` | 3 per day | Companies created or joined | refuse |
+| `job-create-user` | 30 per day | Jobs added | allow |
+| `job-publish-user` | 30 per day | Jobs published | allow |
+| `upload-user` | 30 per hour | Photo, CV, company logo and verification documents together | refuse |
+| `profile-update-user` | 100 per hour | Profile saves | allow |
+| `password-change-user` | 5 per 15 minutes | Password changes; the current password must be right | refuse |
+| `refresh-ip` | 120 per 15 minutes | Session refreshes from one address | allow |
+| `write-user` | 300 per minute | **Every** other change by a signed-in user (the default) | allow |
+
+Numbers come from real use, with room: the comment above each `Limit` in
+`app/core/rate_limit.py` says why. Change a number there and here together.
 
 ---
 

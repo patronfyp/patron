@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, LimiterDep, LLMDep
 from app.core.database import get_session
-from app.core.rate_limit import CV_REVIEWS_PER_USER
+from app.core.rate_limit import CV_REVIEWS_PER_USER, PROFILE_UPDATES_PER_USER, UPLOADS_PER_USER
 from app.core.storage import FileStorage, get_file_storage
 from app.core.uploads import CONTENT_TYPES
 
@@ -53,10 +53,11 @@ async def get_my_profile(current_user: CurrentUser, session: SessionDep) -> Prof
     },
 )
 async def update_my_profile(
-    payload: ProfileUpdate, current_user: CurrentUser, session: SessionDep
+    payload: ProfileUpdate, current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
 ) -> ProfileRead:
     """Change only the fields sent. `onboarding_step` moves back freely but
     forward by one at most, so the wizard can't be skipped."""
+    await limiter.hit(PROFILE_UPDATES_PER_USER, str(current_user.id))
     profile = await service.update_profile(session, current_user, payload)
     return ProfileRead.model_validate(profile)
 
@@ -84,10 +85,12 @@ async def upload_photo(
     current_user: CurrentUser,
     session: SessionDep,
     storage: StorageDep,
+    limiter: LimiterDep,
     file: Annotated[UploadFile, File(description="A JPG or PNG image, up to 5 MB")],
 ) -> ProfileRead:
     """Replace the profile photo. The type is checked from the file itself,
     not its name. The old photo is deleted."""
+    await limiter.hit(UPLOADS_PER_USER, str(current_user.id))
     profile = await service.upload_photo(session, current_user, file, storage)
     return ProfileRead.model_validate(profile)
 
@@ -133,10 +136,12 @@ async def upload_cv(
     current_user: CurrentUser,
     session: SessionDep,
     storage: StorageDep,
+    limiter: LimiterDep,
     file: Annotated[UploadFile, File(description="A PDF or DOCX file, up to 5 MB")],
 ) -> ProfileRead:
     """Replace the CV. The type is checked from the file itself, not its name.
     The old CV is deleted."""
+    await limiter.hit(UPLOADS_PER_USER, str(current_user.id))
     profile = await service.upload_cv(session, current_user, file, storage)
     return ProfileRead.model_validate(profile)
 

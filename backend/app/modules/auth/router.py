@@ -16,9 +16,11 @@ from app.core.exceptions import AppError, UnauthorizedError
 from app.core.rate_limit import (
     LOGIN_PER_EMAIL,
     LOGIN_PER_IP,
+    PASSWORD_CHANGE_PER_USER,
     PASSWORD_RESET_CONFIRM_PER_IP,
     PASSWORD_RESET_PER_EMAIL,
     PASSWORD_RESET_PER_IP,
+    REFRESH_PER_IP,
     REGISTER_PER_IP,
     client_ip,
 )
@@ -101,10 +103,14 @@ async def login(
     summary="Exchange a refresh token for a new access token",
     responses={
         401: {"description": "Invalid or expired refresh token"},
+        429: {"description": "Too many refreshes from this IP"},
     },
 )
-async def refresh(payload: RefreshRequest, session: SessionDep) -> AccessTokenResponse:
+async def refresh(
+    payload: RefreshRequest, request: Request, session: SessionDep, limiter: LimiterDep
+) -> AccessTokenResponse:
     """A new access token, so the user stays signed in (Module 1.13)."""
+    await limiter.hit(REFRESH_PER_IP, client_ip(request))
     return await service.refresh_access_token(session, payload.refresh_token)
 
 
@@ -221,16 +227,24 @@ async def add_role(
         },
         401: {"description": "Missing, invalid or expired access token"},
         422: {"description": "New password is shorter than 8 or longer than 72 characters"},
+        429: {"description": "Five tries in 15 minutes"},
     },
 )
 async def change_password(
-    payload: PasswordChangeRequest, current_user: CurrentUser, session: SessionDep
+    payload: PasswordChangeRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    limiter: LimiterDep,
 ) -> TokenPair:
     """Change your password (Module 1.8). Signs out every other session; store
-    the returned tokens in place of the old ones."""
-    return await service.change_password(
+    the returned tokens in place of the old ones. Wrong current passwords are
+    limited like a login's."""
+    await limiter.hit(PASSWORD_CHANGE_PER_USER, str(current_user.id))
+    tokens = await service.change_password(
         session, current_user, payload.current_password, payload.new_password
     )
+    await limiter.clear(PASSWORD_CHANGE_PER_USER, str(current_user.id))
+    return tokens
 
 
 @router.post(

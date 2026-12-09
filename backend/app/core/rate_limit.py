@@ -2,8 +2,14 @@
 
 Each limit is a counter in Redis that lives for one window: the first attempt
 creates it with an expiry, later attempts add to it, and when it expires the
-person starts again from zero. If Redis is down we let the request through and
-log a warning (fail open), so a cache outage never locks everyone out.
+person starts again from zero.
+
+If Redis is down, an ordinary limit lets the request through and logs a
+warning (fail open), so a cache outage never locks everyone out. A `strict`
+limit refuses with 503 instead (ADR 0033): it guards passwords, or an action
+that sends email or stores files for someone, and without it anyone could
+run that action without end. With no REDIS_URL at all, limits are off on
+purpose (development and tests), and production refuses to start that way.
 """
 
 import hashlib
@@ -17,7 +23,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.config import get_settings
-from app.core.exceptions import TooManyRequestsError
+from app.core.exceptions import ServiceUnavailableError, TooManyRequestsError
 from app.core.redis import get_redis
 
 logger = logging.getLogger(__name__)
@@ -25,23 +31,27 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Limit:
-    """At most `max_attempts` per `window`, counted separately per `scope`."""
+    """At most `max_attempts` per `window`, counted separately per `scope`.
+
+    `strict`: refuse (503) when Redis can't be reached, instead of allowing it.
+    """
 
     scope: str
     max_attempts: int
     window: timedelta
+    strict: bool = False
 
 
 # Wrong passwords for one account. Loose per IP, since a campus or office shares one.
-LOGIN_PER_EMAIL = Limit("login-email", 5, timedelta(minutes=15))
-LOGIN_PER_IP = Limit("login-ip", 30, timedelta(minutes=15))
-REGISTER_PER_IP = Limit("register-ip", 5, timedelta(hours=1))
-PASSWORD_RESET_PER_EMAIL = Limit("reset-email", 3, timedelta(hours=1))
-PASSWORD_RESET_PER_IP = Limit("reset-ip", 20, timedelta(hours=1))
+LOGIN_PER_EMAIL = Limit("login-email", 5, timedelta(minutes=15), strict=True)
+LOGIN_PER_IP = Limit("login-ip", 30, timedelta(minutes=15), strict=True)
+REGISTER_PER_IP = Limit("register-ip", 5, timedelta(hours=1), strict=True)
+PASSWORD_RESET_PER_EMAIL = Limit("reset-email", 3, timedelta(hours=1), strict=True)
+PASSWORD_RESET_PER_IP = Limit("reset-ip", 20, timedelta(hours=1), strict=True)
 # Guessing a reset token, which is long and random - this only stops floods.
-PASSWORD_RESET_CONFIRM_PER_IP = Limit("reset-confirm-ip", 10, timedelta(minutes=15))
+PASSWORD_RESET_CONFIRM_PER_IP = Limit("reset-confirm-ip", 10, timedelta(minutes=15), strict=True)
 # Each code locks after 5 wrong tries; this caps how many new codes, and so guesses.
-VERIFICATION_SEND_PER_USER = Limit("code-send-user", 10, timedelta(hours=1))
+VERIFICATION_SEND_PER_USER = Limit("code-send-user", 10, timedelta(hours=1), strict=True)
 # Stops one account spamming connection requests.
 CONNECTION_REQUESTS_PER_USER = Limit("connect-user", 50, timedelta(days=1))
 # Plenty for typing in a search box (one request per pause); stops scraping
@@ -73,6 +83,33 @@ SKILL_SEARCH_PER_USER = Limit("skill-search-user", 120, timedelta(minutes=1))
 # PDFs are rendered on the server, which costs CPU (ADR 0030).
 CV_PDFS_PER_USER = Limit("cv-pdf-user", 20, timedelta(hours=1))
 
+# --- What had no limit (#220, ADR 0033) ---
+# Each invite emails someone outside the company: a team is a handful of people.
+COMPANY_INVITES_PER_USER = Limit("invite-user", 20, timedelta(days=1), strict=True)
+# ...and one address must not be mail-bombed by several accounts.
+COMPANY_INVITES_PER_ADDRESS = Limit("invite-address", 3, timedelta(days=1), strict=True)
+# Guessing an invite link, which is long and random - this only stops floods.
+INVITE_TOKEN_PER_IP = Limit("invite-token-ip", 30, timedelta(minutes=15))
+# Setting up a company is a one-off; making several is how fake ones are made.
+COMPANY_CREATES_PER_USER = Limit("company-create-user", 3, timedelta(days=1), strict=True)
+# Real postings are a few a day.
+JOB_CREATES_PER_USER = Limit("job-create-user", 30, timedelta(days=1))
+JOB_PUBLISHES_PER_USER = Limit("job-publish-user", 30, timedelta(days=1))
+# Photo, CV, company logo and verification documents together. Each is up to
+# 5 MB and kept on disk, so this caps what one account can store in an hour.
+UPLOADS_PER_USER = Limit("upload-user", 30, timedelta(hours=1), strict=True)
+# Onboarding saves one step at a time and the edit page saves once: far above real use.
+PROFILE_UPDATES_PER_USER = Limit("profile-update-user", 100, timedelta(hours=1))
+# The current password must be right. With a stolen access token this is the
+# way to guess it, so it is limited like a login.
+PASSWORD_CHANGE_PER_USER = Limit("password-change-user", 5, timedelta(minutes=15), strict=True)
+# A browser refreshes about every 15 minutes, and a campus shares one IP.
+REFRESH_PER_IP = Limit("refresh-ip", 120, timedelta(minutes=15))
+# Every other change a signed-in user makes (accept, decline, mark read,
+# withdraw, ...), so a new endpoint is never left unlimited. Above the busiest
+# real one, CV auto-save (120 a minute); it only stops a script hammering.
+WRITES_PER_USER = Limit("write-user", 300, timedelta(minutes=1))
+
 
 def client_ip(request: Request) -> str:
     """The caller's IP. Behind a proxy this needs uvicorn's --proxy-headers (#114)."""
@@ -98,6 +135,14 @@ class RateLimiter:
         digest = hashlib.sha256(identity.strip().lower().encode()).hexdigest()[:32]
         return f"rl:{limit.scope}:{digest}"
 
+    @staticmethod
+    def _unavailable(limit: Limit) -> None:
+        """Redis can't be reached: refuse a strict limit, let the rest through."""
+        if limit.strict:
+            logger.error("Rate limiting unavailable, refusing", extra={"scope": limit.scope})
+            raise ServiceUnavailableError("Please try again in a moment.")
+        logger.warning("Rate limiting skipped: Redis unavailable", extra={"scope": limit.scope})
+
     def _refuse(self, seconds_left: int) -> TooManyRequestsError:
         seconds_left = max(seconds_left, 1)
         return TooManyRequestsError(
@@ -119,7 +164,7 @@ class RateLimiter:
                 pipe.ttl(key)
                 count, _, seconds_left = await pipe.execute()
         except RedisError:
-            logger.warning("Rate limiting skipped: Redis unavailable", extra={"scope": limit.scope})
+            self._unavailable(limit)
             return
         if count > limit.max_attempts:
             raise self._refuse(seconds_left)
@@ -135,7 +180,7 @@ class RateLimiter:
                 pipe.ttl(key)
                 count, seconds_left = await pipe.execute()
         except RedisError:
-            logger.warning("Rate limiting skipped: Redis unavailable", extra={"scope": limit.scope})
+            self._unavailable(limit)
             return
         if count is not None and int(count) >= limit.max_attempts:
             raise self._refuse(seconds_left)
