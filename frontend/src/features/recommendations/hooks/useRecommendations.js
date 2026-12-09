@@ -12,6 +12,7 @@ import {
   draftRecommendation,
   getRecommendation,
   explainRecommenders,
+  explainReferrers,
   getRecommenderSuggestions,
   getReferralOptions,
   listRecommendations,
@@ -153,6 +154,18 @@ export function useRecommenderReasons(jobId, { enabled = true } = {}) {
   return useQuery({
     queryKey: ['recommendations', 'suggestions', 'explain', jobId],
     queryFn: () => explainRecommenders(jobId),
+    enabled: enabled && Boolean(jobId),
+    select: (data) => Object.fromEntries(data.items.map((item) => [item.user_id, item.reason])),
+    retry: false,
+    staleTime: Infinity,
+  })
+}
+
+/** The same for the people who can refer me for this job (Module 10.9). */
+export function useReferrerReasons(jobId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['referrals', 'options', 'explain', jobId],
+    queryFn: () => explainReferrers(jobId),
     enabled: enabled && Boolean(jobId),
     select: (data) => Object.fromEntries(data.items.map((item) => [item.user_id, item.reason])),
     retry: false,

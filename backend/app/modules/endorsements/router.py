@@ -340,6 +340,30 @@ async def referral_options(
 
 
 @referrals_router.post(
+    "/options/explain",
+    response_model=RecommenderReasons,
+    summary="Why these referrers fit, in the AI's words",
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "No such open job"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def explain_referrers(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RecommenderReasons:
+    """One sentence for each of the best-fit `referrers` from `/options` (at
+    most three), written by the AI from the facts the rules found. The order
+    and the tags never depend on it. Answers are cached."""
+    return await service.explain_referrers(session, current_user, llm, limiter, job_id)
+
+
+@referrals_router.post(
     "/requests",
     response_model=RecommendationRead,
     status_code=status.HTTP_201_CREATED,

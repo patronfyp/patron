@@ -159,6 +159,21 @@ export async function getRecommenderSuggestions({ jobId, q, limit }) {
 }
 
 /**
+ * POST /api/v1/referrals/options/explain (Module 10.9) - the AI's sentence for
+ * each of the best-fit referrers of one job. Cached on the server; fails with
+ * 503 when AI is down.
+ *
+ * @param {string} jobId
+ * @returns {Promise<{ items: { user_id: string, reason: string }[] }>}
+ */
+export async function explainReferrers(jobId) {
+  const response = await api.post('/api/v1/referrals/options/explain', null, {
+    params: { job_id: jobId },
+  })
+  return response.data
+}
+
+/**
  * POST /api/v1/recommendations/suggestions/explain (Module 10.8) - the AI's
  * sentence for each of the best-fit connections of one job. Cached on the
  * server; it may be missing for some, and fails with 503 when AI is down.

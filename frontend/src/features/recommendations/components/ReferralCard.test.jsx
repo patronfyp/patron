@@ -22,9 +22,21 @@ const SARA = {
 const JOB = { id: 'j-1', title: 'Backend Engineer', company: { name: 'Garner' } }
 const NOBODY = { accepts_referrals: true, can_refer: false, referrers: [] }
 
-function setup(options, { status = 200 } = {}) {
-  const log = { asked: 0, requests: [] }
+const EXPLAIN = '/api/v1/referrals/options/explain'
+
+function setup(options, { status = 200, aiAvailable = false, explain } = {}) {
+  const log = { asked: 0, requests: [], explained: 0 }
   fakeNetwork((config) => {
+    if (config.url === '/api/v1/ai/status') return ok(config, { available: aiAvailable })
+    if (config.url === EXPLAIN) {
+      log.explained += 1
+      if (!explain) {
+        const error = new Error('down')
+        error.response = { status: 503, data: {}, config }
+        throw error
+      }
+      return ok(config, { items: explain })
+    }
     if (config.url === '/api/v1/referrals/options') {
       log.asked += 1
       if (status !== 200) {
@@ -72,6 +84,53 @@ describe('ReferralCard', () => {
     expect(await screen.findByText('Request sent')).toBeInTheDocument()
     expect(log.requests).toEqual([{ job_id: 'j-1', endorser_id: 'u-sara', note: null }])
     expect(screen.queryByRole('button', { name: 'Refer someone' })).not.toBeInTheDocument()
+  })
+
+  describe('best fit', () => {
+    const BILAL = { ...SARA, user_id: 'u-bilal', full_name: 'Bilal Khan' }
+    const FIT = {
+      ...SARA,
+      best_fit: true,
+      reasons: ['Lists 2 of the job’s skills: Python, FastAPI'],
+    }
+
+    it('tags the best fit and says why', async () => {
+      const log = setup({ ...NOBODY, referrers: [FIT, BILAL] })
+      renderCard()
+
+      const sara = (await screen.findByText('Sara Ahmed')).closest('li')
+      expect(sara).toHaveTextContent('Best fit')
+      expect(sara).toHaveTextContent('Lists 2 of the job’s skills: Python, FastAPI')
+      expect(screen.getByText('Bilal Khan').closest('li')).not.toHaveTextContent('Best fit')
+      expect(log.explained).toBe(0)
+    })
+
+    it('swaps in the AI sentence when AI is available', async () => {
+      setup(
+        { ...NOBODY, referrers: [FIT, BILAL] },
+        {
+          aiAvailable: true,
+          explain: [{ user_id: 'u-sara', reason: 'They work there and share your stack.' }],
+        },
+      )
+      renderCard()
+
+      expect(await screen.findByText('They work there and share your stack.')).toBeInTheDocument()
+      expect(
+        screen.queryByText('Lists 2 of the job’s skills: Python, FastAPI'),
+      ).not.toBeInTheDocument()
+    })
+
+    it('keeps the plain reasons when the AI fails', async () => {
+      const log = setup({ ...NOBODY, referrers: [FIT] }, { aiAvailable: true })
+      renderCard()
+
+      expect(
+        await screen.findByText('Lists 2 of the job’s skills: Python, FastAPI'),
+      ).toBeInTheDocument()
+      await waitFor(() => expect(log.explained).toBe(1))
+      expect(screen.getByText('Lists 2 of the job’s skills: Python, FastAPI')).toBeInTheDocument()
+    })
   })
 
   it('says when nobody I know works there, and mentions the bonus', async () => {

@@ -131,6 +131,14 @@ class RecommendationPage(BaseModel):
     total: int
 
 
+class Referrer(PersonSummary):
+    """A connection who can refer me, with how well they fit this job (Module
+    10.9): `best_fit` for the best few, and the plain-words `reasons`."""
+
+    best_fit: bool = False
+    reasons: list[str] = Field(default_factory=list)
+
+
 class ReferralOptions(BaseModel):
     """What I can do about referrals for one open job (6.2, 6.3)."""
 
@@ -138,8 +146,8 @@ class ReferralOptions(BaseModel):
     # its domain, and the company allows referrals.
     accepts_referrals: bool
     can_refer: bool
-    # My connections who can refer me for it. At most 50.
-    referrers: list[PersonSummary]
+    # My connections who can refer me for it, the best fit first. At most 50.
+    referrers: list[Referrer]
 
 
 class RecommenderSuggestion(BaseModel):
