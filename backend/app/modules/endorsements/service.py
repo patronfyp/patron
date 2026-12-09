@@ -47,7 +47,7 @@ from app.modules.profiles import service as profiles
 from app.modules.verification import repository as verification_repository
 from app.modules.verification.models import VerificationKind
 
-from . import repository
+from . import fit, repository
 from .kinds import RECOMMENDATION, REFERRAL, Kind
 from .models import WAITING, CompanyStatus, Endorsement, EndorsementStatus, Initiator
 from .schemas import (
@@ -63,6 +63,8 @@ from .schemas import (
     RecommendationRead,
     RecommendationRequestCreate,
     RecommendationSubmit,
+    RecommenderSuggestion,
+    RecommenderSuggestionPage,
     ReferralOptions,
 )
 
@@ -362,6 +364,61 @@ async def referral_options(session: AsyncSession, user: User, job_id: uuid.UUID)
         can_refer=await _works_at(session, user.id, company),
         referrers=sorted(people.values(), key=lambda person: person.full_name.lower()),
     )
+
+
+# --- who to ask (Module 10.8) -------------------------------------------------
+
+# Connections ranked, newest first; the rest of a very long list is not looked at.
+_SUGGEST_POOL = 200
+# The tag goes to the few best, and only when they are a real fit.
+_BEST_FIT_COUNT = 3
+_BEST_FIT_SCORE = 40
+
+
+async def suggest_recommenders(
+    session: AsyncSession,
+    user: User,
+    job_id: uuid.UUID,
+    *,
+    query: str | None,
+    limit: int,
+) -> RecommenderSuggestionPage:
+    """My connections, ordered by how well each could recommend me for this
+    open job (see fit.py). Four queries however many connections: the people,
+    their skills, what each shares with me, and the job."""
+    job = await session.get(Job, job_id)
+    if job is None or not _job_open(job):
+        raise NotFoundError("No such open job")
+    people = await connections.connected_people(session, user, query=query, limit=_SUGGEST_POOL)
+    ids = [person.user_id for person in people]
+    skills = await profiles.skills_of(session, ids)
+    shared = await connections.shared_verifications_with(session, user.id, ids)
+
+    scored = [
+        (
+            person,
+            fit.fit(
+                job_title=job.title,
+                job_skills=job.skills,
+                skills=skills.get(person.user_id, []),
+                title=person.job_title,
+                shared=shared.get(person.user_id, set()),
+            ),
+        )
+        for person in people
+    ]
+    # Stable: the same score keeps the newest connection first.
+    scored.sort(key=lambda pair: -pair[1].score)
+    items = [
+        RecommenderSuggestion(
+            person=person,
+            score=found.score,
+            best_fit=rank < _BEST_FIT_COUNT and found.score >= _BEST_FIT_SCORE,
+            reasons=found.reasons,
+        )
+        for rank, (person, found) in enumerate(scored[:limit])
+    ]
+    return RecommenderSuggestionPage(items=items, total=len(scored))
 
 
 # --- starting one -------------------------------------------------------------

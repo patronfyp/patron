@@ -142,6 +142,23 @@ class ReferralOptions(BaseModel):
     referrers: list[PersonSummary]
 
 
+class RecommenderSuggestion(BaseModel):
+    """One connection, as someone to ask for a recommendation (Module 10.8)."""
+
+    person: PersonSummary
+    # 0-100, only to order them: the screen shows the tag and the reasons.
+    score: int
+    best_fit: bool
+    reasons: list[str]
+
+
+class RecommenderSuggestionPage(BaseModel):
+    """My connections, the likeliest recommenders first."""
+
+    items: list[RecommenderSuggestion]
+    total: int
+
+
 class RecommendationDraft(BaseModel):
     """An AI-drafted recommendation (#146) - the endorser edits before submitting."""
 

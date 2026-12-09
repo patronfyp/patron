@@ -31,6 +31,7 @@ from .schemas import (
     RecommendationRead,
     RecommendationRequestCreate,
     RecommendationSubmit,
+    RecommenderSuggestionPage,
     ReferralOptions,
 )
 
@@ -127,6 +128,29 @@ async def list_recommendations(
     """`as=candidate`: about me. `as=endorser`: the ones I'm asked to write.
     Newest first, 20 at a time (at most 50), optionally by `status`."""
     return await service.list_recommendations(session, current_user, params)
+
+
+@router.get(
+    "/suggestions",
+    response_model=RecommenderSuggestionPage,
+    summary="Who to ask for a recommendation",
+    responses={**_UNAUTHORIZED, 404: {"description": "No such open job"}},
+)
+async def suggest_recommenders(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    q: Annotated[str | None, Query(max_length=100, description="Part of a name")] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+) -> RecommenderSuggestionPage:
+    """Your connections for this open job, the likeliest recommenders first:
+    each with a `best_fit` tag for the best few and the plain-words `reasons`
+    behind the order (verified employer or university in common, the job's
+    skills on their profile, a similar job title). Worked out by fixed rules,
+    not AI (ADR 0029)."""
+    return await service.suggest_recommenders(
+        session, current_user, job_id, query=(q or "").strip() or None, limit=limit
+    )
 
 
 @router.get(

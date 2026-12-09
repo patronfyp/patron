@@ -277,12 +277,17 @@ def _salary_fit(job: Job, candidate: Candidate) -> float | None:
     return 0.0 if too_low or too_high else 1.0
 
 
-def _title_fit(job: Job, candidate: Candidate) -> float | None:
-    """The share of the job title's words found in one of their titles."""
-    wanted = _title_words(job.title)
-    if not wanted or not candidate.titles:
+def title_overlap(job_title: str, titles: tuple[str, ...] | list[str]) -> float | None:
+    """The share of the job title's words found in the best of `titles`, or
+    None when either side has no words to compare."""
+    wanted = _title_words(job_title)
+    if not wanted or not titles:
         return None
-    return max(len(wanted & _title_words(title)) / len(wanted) for title in candidate.titles)
+    return max(len(wanted & _title_words(title)) / len(wanted) for title in titles)
+
+
+def _title_fit(job: Job, candidate: Candidate) -> float | None:
+    return title_overlap(job.title, candidate.titles)
 
 
 def _experience_fit(job: Job, candidate: Candidate) -> float | None:
