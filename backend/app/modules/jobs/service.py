@@ -274,16 +274,48 @@ def _visible(job: Job) -> bool:
     return job.status == JobStatus.OPEN and not job.is_expired
 
 
+# Ranking by match scores jobs here, not in SQL (ADR 0029: plain arithmetic on
+# the profile), so only this many of the newest matching jobs are ranked.
+_RANKED_JOBS = 300
+
+
 async def search_board(
-    session: AsyncSession, user: User, search: JobSearch, *, limit: int, offset: int
+    session: AsyncSession,
+    user: User,
+    search: JobSearch,
+    *,
+    limit: int,
+    offset: int,
+    best_match_first: bool = False,
+    for_you: bool = False,
 ) -> JobCardPage:
     """Open jobs matching every filter, newest first. Three queries per page:
-    the count, the rows, and the user's profile for the match score."""
-    rows, total = await repository.search_board(
-        session, user.id, search, now=datetime.now(UTC), limit=limit, offset=offset
-    )
+    the count, the rows, and the user's profile for the match score.
+
+    `best_match_first` puts the best fit at the top; `for_you` keeps only jobs
+    that list at least one skill the user has, best first. Both rank the newest
+    300 matching jobs, so `total` never counts past that. Without skills on the
+    profile nothing can be scored: the order stays newest first, and "for you"
+    is empty."""
     candidate = await _candidate(session, user)
-    return JobCardPage(items=[_card(JobCard, *row, candidate) for row in rows], total=total)
+    if not (best_match_first or for_you):
+        rows, total = await repository.search_board(
+            session, user.id, search, now=datetime.now(UTC), limit=limit, offset=offset
+        )
+        return JobCardPage(items=[_card(JobCard, *row, candidate) for row in rows], total=total)
+
+    pool, _ = await repository.search_board(
+        session, user.id, search, now=datetime.now(UTC), limit=_RANKED_JOBS, offset=0
+    )
+    scored = [(row, matching.match(row[0], candidate)) for row in pool]
+    if for_you:
+        scored = [(row, found) for row, found in scored if found and found.matched_skills]
+    # Stable: jobs with the same score (or none) keep their newest-first order.
+    scored.sort(key=lambda pair: -(pair[1].score if pair[1] else -1))
+    page = scored[offset : offset + limit]
+    return JobCardPage(
+        items=[_card(JobCard, *row, candidate) for row, _ in page], total=len(scored)
+    )
 
 
 async def _board_row(

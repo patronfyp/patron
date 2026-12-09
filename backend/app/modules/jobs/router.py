@@ -289,13 +289,22 @@ async def search_jobs(
         list[str] | None,
         Query(max_length=MAX_FILTER_SKILLS, description="Jobs with any of these skills"),
     ] = None,
+    sort: Annotated[
+        Literal["newest", "best_match"],
+        Query(description="best_match puts the jobs that fit you best first"),
+    ] = "newest",
+    for_you: Annotated[
+        bool, Query(description="Only jobs that list a skill you have, best match first")
+    ] = False,
     limit: Limit = BOARD_PAGE_SIZE,
     offset: Offset = 0,
 ) -> JobCardPage:
     """Open jobs, newest first, each with its company and whether you saved
     it. Every filter is optional and they combine; repeat `work_mode`,
     `job_type`, `level` or `skills` to match any of several values. A salary filter keeps only
-    jobs whose range overlaps it, so jobs with no salary drop out."""
+    jobs whose range overlaps it, so jobs with no salary drop out. `sort` and
+    `for_you` rank the newest 300 matching jobs by how well they fit your
+    profile (ADR 0029); with no skills on it, nothing can be scored."""
     await limiter.hit(JOB_SEARCH_PER_USER, str(current_user.id))
     query = (q or "").strip()
     search = JobSearch(
@@ -311,7 +320,15 @@ async def search_jobs(
         salary_max=salary_max,
         skills=sorted({s.strip().lower() for s in skills or [] if s.strip()}),
     )
-    return await service.search_board(session, current_user, search, limit=limit, offset=offset)
+    return await service.search_board(
+        session,
+        current_user,
+        search,
+        limit=limit,
+        offset=offset,
+        best_match_first=sort == "best_match",
+        for_you=for_you,
+    )
 
 
 @board_router.get(
