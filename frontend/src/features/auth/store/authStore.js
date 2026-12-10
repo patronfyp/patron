@@ -38,27 +38,28 @@ const sessionAwareStorage = {
 }
 
 /**
- * Session store. The access token stays in memory; user and refresh token are
- * persisted so a refresh keeps you signed in (ADR 0009).
+ * Session store. The access token stays in memory. There is no refresh token
+ * here at all: it is an httpOnly cookie the browser keeps (ADR 0034). Only who is
+ * signed in, and whether to keep them, is remembered, so a reload knows to ask
+ * the server for the session.
  */
 export const useAuthStore = create(
   persist(
     (set) => ({
       user: null,
       accessToken: null,
-      refreshToken: null,
       keepSignedIn: true,
 
       // Only LoginPage's checkbox ever passes false.
-      setSession: ({ user, accessToken, refreshToken, keepSignedIn = true }) =>
-        set({ user, accessToken, refreshToken, keepSignedIn }),
+      setSession: ({ user, accessToken, keepSignedIn = true }) =>
+        set({ user, accessToken, keepSignedIn }),
       // Used after a silent refresh, where only a new access token comes back.
       setAccessToken: (accessToken) => set({ accessToken }),
       // Used after POST /auth/role - only the user record changed, not the tokens.
       setUser: (user) => set({ user }),
       // persist never removes its key, so clear it explicitly.
       clearSession: () => {
-        set({ user: null, accessToken: null, refreshToken: null, keepSignedIn: true })
+        set({ user: null, accessToken: null, keepSignedIn: true })
         useAuthStore.persist.clearStorage()
       },
     }),
@@ -67,7 +68,6 @@ export const useAuthStore = create(
       storage: sessionAwareStorage,
       partialize: (state) => ({
         user: state.user,
-        refreshToken: state.refreshToken,
         keepSignedIn: state.keepSignedIn,
       }),
     },

@@ -1199,7 +1199,7 @@ Non-negotiable, in a product handling identity and employment verification.
 | 3 | Validate every input server-side | Pydantic schemas at the boundary. Client validation is UX only |
 | 4 | Use the ORM / bound parameters | never f-string user input into SQL |
 | 5 | Authorise on **every** endpoint | "is this person allowed?" — hiding a button is not security |
-| 6 | Short-lived access tokens, long-lived refresh | ~15 min / ~7 days |
+| 6 | Short-lived access tokens in memory; the refresh token in an httpOnly cookie, used once | ~15 min / ~7 days. ADR 0034 |
 | 7 | Never return internal fields | separate `Read` schemas — never serialise a model directly |
 | 8 | Explicit CORS origins | never `allow_origins=["*"]` with credentials |
 | 9 | Rate-limit every write, and anything that sends email or stores files | Modules 14.1–14.3. The default covers every signed-in write; add a `Limit` in `app/core/rate_limit.py` (ADR 0021, 0033). Table in 6.1 |
@@ -1261,7 +1261,7 @@ letting the request through; **allow** means it is skipped with a warning (ADR
 | `upload-user` | 30 per hour | Photo, CV, company logo and verification documents together | refuse |
 | `profile-update-user` | 100 per hour | Profile saves | allow |
 | `password-change-user` | 5 per 15 minutes | Password changes; the current password must be right | refuse |
-| `refresh-ip` | 120 per 15 minutes | Session refreshes from one address | allow |
+| `refresh-ip` | 120 per 15 minutes | Session refreshes and sign-outs from one address | allow |
 | `write-user` | 300 per minute | **Every** other change by a signed-in user (the default) | allow |
 
 Numbers come from real use, with room: the comment above each `Limit` in

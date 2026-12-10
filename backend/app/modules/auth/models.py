@@ -198,3 +198,38 @@ class PasswordResetToken(Base):
 
     def __repr__(self) -> str:
         return f"<PasswordResetToken id={self.id} user_id={self.user_id}>"
+
+
+class RefreshToken(Base):
+    """One refresh token (ADR 0034). Only its hash is stored. A token is used
+    once: refreshing marks it `rotated_at` and issues the next one in the same
+    family, which is one sign-in. An old token shown again ends the whole family."""
+
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_refresh_tokens_token_hash"),
+        # "Sign out everywhere", and clearing a user's expired rows.
+        Index("ix_refresh_tokens_user_id", "user_id"),
+        # Ending one sign-in: every token of its family.
+        Index("ix_refresh_tokens_family_id", "family_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    family_id: Mapped[uuid.UUID] = mapped_column()
+
+    # SHA-256 of the token in the cookie.
+    token_hash: Mapped[str] = mapped_column(String(64))
+    # "Keep me signed in": a cookie that survives the browser closing, or not.
+    persistent: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Set when it was exchanged for the next token.
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Set when its sign-in was ended: sign-out, a reused token, a password change.
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+    def __repr__(self) -> str:
+        return f"<RefreshToken id={self.id} user_id={self.user_id} family_id={self.family_id}>"

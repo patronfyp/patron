@@ -9,7 +9,9 @@ import {
   getCurrentUser,
   linkedinAuthorize,
   login,
-  refreshAccessToken,
+  logout,
+  logoutEverywhere,
+  refreshSession,
   register,
   requestPasswordReset,
   setRole,
@@ -25,25 +27,25 @@ export function useRegister() {
   return useMutation({
     mutationFn: async (payload) => {
       const user = await register(payload)
-      const { access_token: accessToken, refresh_token: refreshToken } = await login({
+      const { access_token: accessToken } = await login({
         email: payload.email,
         password: payload.password,
       })
-      setSession({ user, accessToken, refreshToken })
+      setSession({ user, accessToken })
     },
   })
 }
 
-// Login returns only tokens, so the user is fetched after. `keepSignedIn` stays
-// in the browser (authStore.js).
+// Login returns only the access token, so the user is fetched after. `keepSignedIn`
+// goes to the server (a persistent or a session cookie) and stays in the browser too.
 export function useLogin() {
   const setSession = useAuthStore((state) => state.setSession)
 
   return useMutation({
     mutationFn: async ({ keepSignedIn, ...payload }) => {
-      const { access_token: accessToken, refresh_token: refreshToken } = await login(payload)
+      const { access_token: accessToken } = await login({ ...payload, keepSignedIn })
       const user = await getCurrentUser(accessToken)
-      setSession({ user, accessToken, refreshToken, keepSignedIn })
+      setSession({ user, accessToken, keepSignedIn })
     },
   })
 }
@@ -59,7 +61,7 @@ export function useLinkedInAuthorize() {
   })
 }
 
-// Adds a role - a LinkedIn sign-up's first one. Tokens are unchanged.
+// Adds a role - a LinkedIn sign-up's first one. The session is unchanged.
 export function useSetRole() {
   const setUser = useAuthStore((state) => state.setUser)
 
@@ -81,37 +83,57 @@ export function useConfirmPasswordReset() {
   return useMutation({ mutationFn: confirmPasswordReset })
 }
 
-// A password change returns new tokens; only those are swapped in.
+// A password change ends every sign-in and starts a new one here: the new access
+// token is swapped in, and the cookie was replaced by the answer itself.
 export function useChangePassword() {
-  const setSession = useAuthStore((state) => state.setSession)
+  const setAccessToken = useAuthStore((state) => state.setAccessToken)
 
   return useMutation({
     mutationFn: (payload) => changePassword(payload),
-    onSuccess: ({ access_token: accessToken, refresh_token: refreshToken }) => {
-      setSession({ user: useAuthStore.getState().user, accessToken, refreshToken })
-    },
+    onSuccess: ({ access_token: accessToken }) => setAccessToken(accessToken),
   })
 }
 
-// Logout is local only - the backend has no session to invalidate (stateless JWTs).
+// Ends this browser's sign-in on the server, then here. If the server cannot be
+// reached the user is still signed out of this browser.
 export function useLogout() {
   const clearSession = useAuthStore((state) => state.clearSession)
   const navigate = useNavigate()
 
-  return () => {
+  return async () => {
+    try {
+      await logout()
+    } catch {
+      // The browser forgets the session either way.
+    }
     clearSession()
     navigate('/login', { replace: true })
   }
 }
 
+// "Log out everywhere": every device, this one included. Unlike logout this must
+// reach the server, so a failure is reported and the user stays signed in.
+export function useLogoutEverywhere() {
+  const clearSession = useAuthStore((state) => state.clearSession)
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: logoutEverywhere,
+    onSuccess: () => {
+      clearSession()
+      navigate('/login', { replace: true })
+    },
+  })
+}
+
 /**
- * On app load, trade a saved refresh token for an access token (ADR 0009).
- * Returns false until that's done.
+ * On app load, ask the server for the session (ADR 0034): the browser sends the
+ * refresh cookie and gets an access token back. Returns false until that's done.
  */
 export function useSessionBootstrap() {
-  // No refresh token at all means there is nothing to wait for - decide that
+  // Nobody remembered means there is nothing to restore - decide that
   // synchronously so the effect below only ever runs for the async case.
-  const [isReady, setIsReady] = useState(() => !useAuthStore.getState().refreshToken)
+  const [isReady, setIsReady] = useState(() => !useAuthStore.getState().user)
 
   // A ref, so StrictMode's second effect run doesn't refresh twice.
   const hasStarted = useRef(false)
@@ -120,9 +142,9 @@ export function useSessionBootstrap() {
     if (isReady || hasStarted.current) return
     hasStarted.current = true
 
-    const { refreshToken, setAccessToken, clearSession } = useAuthStore.getState()
+    const { setAccessToken, clearSession } = useAuthStore.getState()
 
-    refreshAccessToken(refreshToken)
+    refreshSession()
       .then(({ access_token: accessToken }) => setAccessToken(accessToken))
       .catch(() => clearSession())
       .finally(() => setIsReady(true))
