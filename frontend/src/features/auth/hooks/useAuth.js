@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom'
 import {
   changePassword,
   confirmPasswordReset,
+  deleteMyAccount,
+  exportMyData,
   getCurrentUser,
   linkedinAuthorize,
   login,
@@ -119,6 +121,26 @@ export function useLogoutEverywhere() {
 
   return useMutation({
     mutationFn: logoutEverywhere,
+    onSuccess: () => {
+      clearSession()
+      navigate('/login', { replace: true })
+    },
+  })
+}
+
+/** `mutate()` - everything Patron holds, downloaded as a file (#225). */
+export function useExportMyData() {
+  return useMutation({ mutationFn: () => exportMyData() })
+}
+
+// Deleting the account ends every session server-side (the response clears the
+// refresh cookie), so the caller just forgets the session here and leaves.
+export function useDeleteMyAccount() {
+  const clearSession = useAuthStore((state) => state.clearSession)
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: (payload) => deleteMyAccount(payload),
     onSuccess: () => {
       clearSession()
       navigate('/login', { replace: true })

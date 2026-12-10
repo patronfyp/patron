@@ -1,4 +1,5 @@
 import { api } from '@/shared/api/client'
+import { filenameFrom } from '@/shared/lib/saveBlob'
 
 // Sent on every call that uses the refresh cookie (ADR 0034): a form on another
 // site cannot add a custom header, so the backend can tell it is us.
@@ -100,4 +101,28 @@ export async function changePassword({ currentPassword, newPassword }) {
     new_password: newPassword,
   })
   return response.data
+}
+
+/**
+ * GET /api/v1/profile/me/export - everything Patron holds about the
+ * signed-in user, as one JSON file ready to save (#225).
+ *
+ * @returns {Promise<{ blob: Blob, filename: string }>}
+ */
+export async function exportMyData() {
+  const response = await api.get('/api/v1/profile/me/export', { responseType: 'blob' })
+  return {
+    blob: response.data,
+    filename: filenameFrom(response.headers['content-disposition'], 'patron-data.json'),
+  }
+}
+
+/**
+ * DELETE /api/v1/profile/me - permanent. Asks for the password again - or,
+ * with no password (a LinkedIn-only account), the account's own email (#225).
+ *
+ * @param {{ password?: string, email?: string }} payload
+ */
+export async function deleteMyAccount(payload) {
+  await api.delete('/api/v1/profile/me', { data: payload })
 }

@@ -1,8 +1,16 @@
-import { App, Button, Card, Divider, Flex, Form, Input, Typography } from 'antd'
+import { useState } from 'react'
+
+import { App, Button, Card, Divider, Flex, Form, Input, Modal, Typography } from 'antd'
 
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
+import { saveBlob } from '@/shared/lib/saveBlob'
 
-import { useChangePassword, useLogoutEverywhere } from '../hooks/useAuth'
+import {
+  useChangePassword,
+  useDeleteMyAccount,
+  useExportMyData,
+  useLogoutEverywhere,
+} from '../hooks/useAuth'
 
 import styles from './SettingsPage.module.css'
 
@@ -103,6 +111,106 @@ function LogOutEverywhere() {
   )
 }
 
+/** "Download my data" (#225): one JSON file with everything Patron holds. */
+function DownloadMyData() {
+  const { message } = App.useApp()
+  const { mutate, isPending } = useExportMyData()
+
+  const onClick = () => {
+    mutate(undefined, {
+      onSuccess: ({ blob, filename }) => saveBlob(blob, filename),
+      onError: (error) =>
+        message.error(getApiErrorMessage(error, 'Could not download your data. Please try again.')),
+    })
+  }
+
+  return (
+    <>
+      <Title level={5}>Download my data</Title>
+      <Paragraph type="secondary">
+        Your profile, CVs, and the recommendations and referrals you wrote or received, as one file.
+      </Paragraph>
+      <Button loading={isPending} onClick={onClick}>
+        Download my data
+      </Button>
+    </>
+  )
+}
+
+/** Asks for the password again (or, with no password, the account's own email). */
+function DeleteAccountModal({ open, onClose }) {
+  const { message } = App.useApp()
+  const [form] = Form.useForm()
+  const deleteAccount = useDeleteMyAccount()
+
+  const onFinish = ({ confirm }) => {
+    deleteAccount.mutate(
+      { password: confirm, email: confirm },
+      {
+        onError: (error) => {
+          message.error(
+            getApiErrorMessage(error, 'Could not delete your account. Please try again.'),
+          )
+          form.resetFields()
+        },
+      },
+    )
+  }
+
+  return (
+    <Modal
+      open={open}
+      title="Delete your account?"
+      onCancel={onClose}
+      footer={null}
+      destroyOnHidden
+    >
+      <Paragraph>
+        This is permanent. Your profile, CV, photo and verification documents are deleted, and every
+        recommendation or referral you wrote or received goes with it. If you own a company, the
+        longest-standing recruiter takes it over; with nobody left, the company and its jobs are
+        deleted too.
+      </Paragraph>
+      <Form
+        form={form}
+        layout="vertical"
+        onFinish={onFinish}
+        disabled={deleteAccount.isPending}
+        autoComplete="off"
+      >
+        <Form.Item
+          name="confirm"
+          label="Password (or your account email, if you signed up with LinkedIn)"
+          rules={[{ required: true, message: 'Enter your password or email to confirm' }]}
+        >
+          <Input.Password placeholder="Your password" />
+        </Form.Item>
+        <Button danger type="primary" htmlType="submit" loading={deleteAccount.isPending} block>
+          Delete my account
+        </Button>
+      </Form>
+    </Modal>
+  )
+}
+
+/** "Delete my account" (#225): a clear warning before the password-confirmed modal. */
+function DeleteAccountSection() {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <>
+      <Title level={5}>Delete my account</Title>
+      <Paragraph type="secondary">
+        Permanently deletes your account and everything it holds. This cannot be undone.
+      </Paragraph>
+      <Button danger onClick={() => setOpen(true)}>
+        Delete my account
+      </Button>
+      <DeleteAccountModal open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
 function SettingsPage() {
   return (
     <Flex justify="center" className={styles.page}>
@@ -118,6 +226,12 @@ function SettingsPage() {
 
         <Divider />
         <LogOutEverywhere />
+
+        <Divider />
+        <DownloadMyData />
+
+        <Divider />
+        <DeleteAccountSection />
       </Card>
     </Flex>
   )
