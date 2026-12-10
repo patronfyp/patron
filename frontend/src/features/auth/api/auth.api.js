@@ -1,5 +1,9 @@
 import { api } from '@/shared/api/client'
 
+// Sent on every call that uses the refresh cookie (ADR 0034): a form on another
+// site cannot add a custom header, so the backend can tell it is us.
+const FROM_THE_APP = { 'X-Requested-With': 'patron' }
+
 /** POST /api/v1/auth/register - creates the account. Returns the new user, no tokens. */
 export async function register({ fullName, email, password, role }) {
   const response = await api.post('/api/v1/auth/register', {
@@ -11,16 +15,37 @@ export async function register({ fullName, email, password, role }) {
   return response.data
 }
 
-/** POST /api/v1/auth/login - exchanges credentials for an access + refresh token pair. */
-export async function login({ email, password }) {
-  const response = await api.post('/api/v1/auth/login', { email, password })
+/**
+ * POST /api/v1/auth/login - returns the access token. The refresh token is not in
+ * the answer: the browser keeps it in an httpOnly cookie (ADR 0034).
+ * `keepSignedIn` false makes it a session cookie, gone when the browser closes.
+ */
+export async function login({ email, password, keepSignedIn = true }) {
+  const response = await api.post('/api/v1/auth/login', {
+    email,
+    password,
+    keep_signed_in: keepSignedIn,
+  })
   return response.data
 }
 
-/** POST /api/v1/auth/refresh - exchanges the refresh token for a new access token. */
-export async function refreshAccessToken(refreshToken) {
-  const response = await api.post('/api/v1/auth/refresh', { refresh_token: refreshToken })
+/**
+ * POST /api/v1/auth/refresh - the browser sends the refresh cookie and gets a new
+ * one back. Returns a new access token. 401 means there is no sign-in left.
+ */
+export async function refreshSession() {
+  const response = await api.post('/api/v1/auth/refresh', undefined, { headers: FROM_THE_APP })
   return response.data
+}
+
+/** POST /api/v1/auth/logout - ends this browser's sign-in on the server. */
+export async function logout() {
+  await api.post('/api/v1/auth/logout', undefined, { headers: FROM_THE_APP })
+}
+
+/** POST /api/v1/auth/logout-all - ends every sign-in of the account, on every device. */
+export async function logoutEverywhere() {
+  await api.post('/api/v1/auth/logout-all')
 }
 
 /**
@@ -66,7 +91,8 @@ export async function confirmPasswordReset({ token, newPassword }) {
 }
 
 /**
- * POST /api/v1/auth/password/change. Returns new tokens - the old ones stop working.
+ * POST /api/v1/auth/password/change. Ends every sign-in, this one included, and
+ * starts a new one: returns the new access token, and the cookie is replaced.
  */
 export async function changePassword({ currentPassword, newPassword }) {
   const response = await api.post('/api/v1/auth/password/change', {

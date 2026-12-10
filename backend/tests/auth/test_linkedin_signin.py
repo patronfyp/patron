@@ -83,7 +83,9 @@ async def test_callback_creates_a_new_user_and_identity(
     assert location.startswith(f"{get_settings().frontend_url}/auth/linkedin/callback#")
     tokens = _tokens_from_redirect(location)
     assert "access_token" in tokens
-    assert "refresh_token" in tokens
+    # The refresh token is in the cookie, never in the address (ADR 0034).
+    assert "refresh_token" not in tokens
+    assert client.cookies.get("patron_refresh")
 
     me = await client.get(ME_URL, headers={"Authorization": f"Bearer {tokens['access_token']}"})
     assert me.status_code == 200

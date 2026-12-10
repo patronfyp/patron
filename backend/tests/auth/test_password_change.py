@@ -68,7 +68,9 @@ async def test_the_returned_tokens_keep_this_session_signed_in(
 
     me = await client.get(ME_URL, headers={"Authorization": f"Bearer {tokens['access_token']}"})
     assert me.status_code == 200
-    assert tokens["refresh_token"]
+    # The refresh token is in the cookie, never in the body (ADR 0034).
+    assert "refresh_token" not in tokens
+    assert client.cookies.get("patron_refresh")
 
 
 async def test_older_sessions_are_signed_out(client: AsyncClient, clean_users_table: None) -> None:

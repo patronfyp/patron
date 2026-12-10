@@ -43,13 +43,12 @@ describe('SettingsPage', () => {
     useAuthStore.setState({
       user: { id: 1, email: 'jane@example.com' },
       accessToken: 'a',
-      refreshToken: 'r',
     })
   })
 
   it('changes the password and clears the form on success', async () => {
     const user = userEvent.setup()
-    changePassword.mockResolvedValue({ access_token: 'new-a', refresh_token: 'new-r' })
+    changePassword.mockResolvedValue({ access_token: 'new-a' })
     renderPage()
 
     await fillAndSubmit(user)

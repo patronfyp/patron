@@ -3,30 +3,22 @@
 import hashlib
 import logging
 import secrets
+import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.email import EmailDeliveryError, EmailSender
 from app.core.email_layout import compose
 from app.core.exceptions import BadRequestError, ConflictError, UnauthorizedError
-from app.core.security import (
-    TokenType,
-    create_access_token,
-    create_refresh_token,
-    decode_token,
-    hash_password,
-    issued_before,
-    token_user_id,
-    verify_password,
-)
+from app.core.security import create_access_token, hash_password, verify_password
 
 from . import repository
 from .linkedin import LinkedInAccount
-from .models import AuthProvider, User
-from .schemas import AccessTokenResponse, RegisterRequest, TokenPair
+from .models import AuthProvider, RefreshToken, User
+from .schemas import RegisterRequest
 
 logger = logging.getLogger(__name__)
 
@@ -47,12 +39,108 @@ async def register_user(session: AsyncSession, payload: RegisterRequest) -> User
     return await repository.create_user(session, payload, password_hash)
 
 
-def create_session(user: User) -> TokenPair:
-    """A fresh token pair for a user already authenticated - by password or LinkedIn."""
-    return TokenPair(
-        access_token=create_access_token(user.id),
-        refresh_token=create_refresh_token(user.id),
+# --- Sessions (ADR 0034) ----------------------------------------------------
+
+# A token used again within this long of being replaced is two requests from one
+# browser sent at once (two tabs), not theft.
+REFRESH_REUSE_LEEWAY = timedelta(seconds=10)
+_INVALID_REFRESH = "Invalid or expired refresh token"
+
+
+@dataclass(frozen=True)
+class IssuedSession:
+    """A signed-in session: the access token goes in the response body, the
+    refresh token only in the cookie."""
+
+    access_token: str
+    refresh_token: str
+    persistent: bool
+
+
+def _hash_refresh_token(token: str) -> str:
+    """Plain SHA-256 is enough: the token is 256 random bits."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def _issue(
+    session: AsyncSession,
+    user: User,
+    *,
+    family_id: uuid.UUID,
+    persistent: bool,
+    replaces: RefreshToken | None = None,
+) -> IssuedSession:
+    now = datetime.now(UTC)
+    refresh_token = secrets.token_urlsafe(32)
+    await repository.add_refresh_token(
+        session,
+        user_id=user.id,
+        family_id=family_id,
+        token_hash=_hash_refresh_token(refresh_token),
+        persistent=persistent,
+        expires_at=now + timedelta(days=get_settings().refresh_token_expire_days),
+        now=now,
+        replaces=replaces,
     )
+    return IssuedSession(create_access_token(user.id), refresh_token, persistent)
+
+
+async def create_session(
+    session: AsyncSession, user: User, *, persistent: bool = True
+) -> IssuedSession:
+    """A new sign-in for a user already authenticated - by password or LinkedIn."""
+    return await _issue(session, user, family_id=uuid.uuid4(), persistent=persistent)
+
+
+async def refresh_session(session: AsyncSession, refresh_token: str) -> IssuedSession:
+    """Exchange a refresh token for a new access token and the next refresh token.
+
+    A token works once. Shown again after it was replaced, it means a copy is
+    out there, so the whole sign-in ends and the real user signs in again. The
+    user is checked again, so a deactivated account stops here.
+    """
+    now = datetime.now(UTC)
+    row = await repository.get_refresh_token(session, _hash_refresh_token(refresh_token), lock=True)
+    if row is None or row.revoked_at is not None or row.expires_at <= now:
+        raise UnauthorizedError(_INVALID_REFRESH)
+
+    replaces: RefreshToken | None = row
+    if row.rotated_at is not None:
+        if now - row.rotated_at > REFRESH_REUSE_LEEWAY:
+            await repository.revoke_family(session, row.family_id, now)
+            logger.warning("A used refresh token was shown again; its sign-in was ended")
+            raise UnauthorizedError(_INVALID_REFRESH)
+        # Two tabs at once: this one gets its own next token, the first is left alone.
+        replaces = None
+
+    user = await repository.get_by_id(session, row.user_id)
+    if user is None or not user.is_active:
+        raise UnauthorizedError(_INVALID_REFRESH)
+    return await _issue(
+        session, user, family_id=row.family_id, persistent=row.persistent, replaces=replaces
+    )
+
+
+async def session_is_persistent(session: AsyncSession, refresh_token: str | None) -> bool:
+    """Whether the sign-in behind this cookie is a "keep me signed in" one. With
+    no cookie, or one we do not know, the usual answer: yes."""
+    if not refresh_token:
+        return True
+    row = await repository.get_refresh_token(session, _hash_refresh_token(refresh_token))
+    return row.persistent if row is not None else True
+
+
+async def end_session(session: AsyncSession, refresh_token: str) -> None:
+    """Sign out this browser: its whole sign-in stops working. An unknown token
+    is not an error - there is nothing left to end."""
+    row = await repository.get_refresh_token(session, _hash_refresh_token(refresh_token))
+    if row is not None:
+        await repository.revoke_family(session, row.family_id, datetime.now(UTC))
+
+
+async def end_all_sessions(session: AsyncSession, user: User) -> None:
+    """Sign out everywhere. Access tokens already out last until they expire (15 minutes)."""
+    await repository.revoke_all_refresh_tokens(session, user.id, datetime.now(UTC))
 
 
 async def authenticate_user(session: AsyncSession, email: str, password: str) -> User:
@@ -120,34 +208,19 @@ async def add_user_role(session: AsyncSession, user: User, role: str) -> User:
     return await repository.add_role(session, user, role)
 
 
-async def refresh_access_token(session: AsyncSession, refresh_token: str) -> AccessTokenResponse:
-    """A new access token for a valid refresh token.
-
-    Re-checks the user, so a banned account can't keep minting tokens.
-    """
-    try:
-        payload = decode_token(refresh_token, expected_type=TokenType.REFRESH)
-        user_id = token_user_id(payload)
-    except jwt.PyJWTError as exc:
-        raise UnauthorizedError("Invalid or expired refresh token") from exc
-
-    user = await repository.get_by_id(session, user_id)
-    if user is None or not user.is_active:
-        raise UnauthorizedError("Invalid or expired refresh token")
-    # Tokens aren't stored, so a password change revokes them by date.
-    if issued_before(payload, user.password_changed_at):
-        raise UnauthorizedError("Invalid or expired refresh token")
-
-    return AccessTokenResponse(access_token=create_access_token(user.id))
-
-
 # --- Password change - Module 1.8 -------------------------------------------
 
 
 async def change_password(
-    session: AsyncSession, user: User, current_password: str, new_password: str
-) -> TokenPair:
-    """Change the password, sign out every other session, return new tokens.
+    session: AsyncSession,
+    user: User,
+    current_password: str,
+    new_password: str,
+    *,
+    persistent: bool = True,
+) -> IssuedSession:
+    """Change the password, sign out every session (the refresh tokens are ended
+    in the same commit), and start a new one for this browser.
 
     A wrong current password is 400, not 401 - a 401 would trigger a token refresh.
     """
@@ -161,7 +234,7 @@ async def change_password(
         raise BadRequestError("Choose a new password that's different from your current one.")
 
     await repository.set_password(session, user, hash_password(new_password), datetime.now(UTC))
-    return create_session(user)
+    return await create_session(session, user, persistent=persistent)
 
 
 # --- Password reset - Module 1.12 -------------------------------------------

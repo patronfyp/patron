@@ -33,10 +33,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 class TokenType(StrEnum):
-    """The JWT `type` claim - stops an access token being used as a refresh token."""
+    """The JWT `type` claim - stops any other signed token being used as an access token.
+
+    Refresh tokens are not JWTs: they are random strings kept, hashed, in the
+    database (ADR 0034).
+    """
 
     ACCESS = "access"
-    REFRESH = "refresh"
 
 
 def _create_token(user_id: uuid.UUID, token_type: TokenType, expires_delta: timedelta) -> str:
@@ -55,12 +58,6 @@ def create_access_token(user_id: uuid.UUID) -> str:
     settings = get_settings()
     delta = timedelta(minutes=settings.access_token_expire_minutes)
     return _create_token(user_id, TokenType.ACCESS, delta)
-
-
-def create_refresh_token(user_id: uuid.UUID) -> str:
-    settings = get_settings()
-    delta = timedelta(days=settings.refresh_token_expire_days)
-    return _create_token(user_id, TokenType.REFRESH, delta)
 
 
 def decode_token(token: str, *, expected_type: TokenType) -> dict[str, Any]:

@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # Module 1.13.
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
+    # Which sites' requests carry the refresh cookie (ADR 0034). `lax` is right
+    # when the app and the API share a site (app.patron.pk and api.patron.pk,
+    # or localhost on two ports). Hosts on different sites need `none`.
+    refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
     # LinkedIn OAuth (Module 1.1). Empty by default so the rest of the API
     # still starts without them.
@@ -104,6 +108,14 @@ class Settings(BaseSettings):
         # The console backend logs working codes and reset links.
         if self.app_env == "production" and self.email_backend == "console":
             raise ValueError("EMAIL_BACKEND=console is not allowed when APP_ENV=production")
+        return self
+
+    @model_validator(mode="after")
+    def _samesite_none_needs_https(self) -> "Settings":
+        # Browsers drop a SameSite=None cookie that is not Secure, and the cookie
+        # is only Secure in production: elsewhere it would just never arrive.
+        if self.refresh_cookie_samesite == "none" and self.app_env != "production":
+            raise ValueError("REFRESH_COOKIE_SAMESITE=none needs https, so APP_ENV=production")
         return self
 
     @model_validator(mode="after")

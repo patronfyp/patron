@@ -1,8 +1,8 @@
-import { App, Button, Card, Flex, Form, Input, Typography } from 'antd'
+import { App, Button, Card, Divider, Flex, Form, Input, Typography } from 'antd'
 
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 
-import { useChangePassword } from '../hooks/useAuth'
+import { useChangePassword, useLogoutEverywhere } from '../hooks/useAuth'
 
 import styles from './SettingsPage.module.css'
 
@@ -77,6 +77,32 @@ function ChangePasswordForm() {
   )
 }
 
+// Ends every sign-in of the account (ADR 0034), for a lost phone or a shared computer.
+function LogOutEverywhere() {
+  const { message } = App.useApp()
+  const { mutate, isPending } = useLogoutEverywhere()
+
+  const onClick = () => {
+    mutate(undefined, {
+      onError: (error) =>
+        message.error(getApiErrorMessage(error, 'Could not sign you out. Please try again.')),
+    })
+  }
+
+  return (
+    <>
+      <Title level={5}>Sign out everywhere</Title>
+      <Paragraph type="secondary">
+        Ends your sign-in on every device, including this one. Anyone using your account on another
+        device has to sign in again.
+      </Paragraph>
+      <Button danger loading={isPending} onClick={onClick}>
+        Log out everywhere
+      </Button>
+    </>
+  )
+}
+
 function SettingsPage() {
   return (
     <Flex justify="center" className={styles.page}>
@@ -85,10 +111,13 @@ function SettingsPage() {
           Account settings
         </Title>
         <Paragraph type="secondary" className={styles.subtitle}>
-          Change the password you sign in with.
+          Change the password you sign in with, or sign out of every device.
         </Paragraph>
 
         <ChangePasswordForm />
+
+        <Divider />
+        <LogOutEverywhere />
       </Card>
     </Flex>
   )

@@ -124,7 +124,9 @@ async def test_refreshing_a_session_cannot_be_hammered(
 ) -> None:
     enable_limits()
     statuses = [
-        (await client.post(f"{API}/auth/refresh", json={"refresh_token": "nope"})).status_code
+        (
+            await client.post(f"{API}/auth/refresh", headers={"X-Requested-With": "patron"})
+        ).status_code
         for _ in range(REFRESH_PER_IP.max_attempts + 1)
     ]
 
@@ -313,6 +315,7 @@ PUBLIC_WRITES = {
     ("POST", "/auth/register"),
     ("POST", "/auth/login"),
     ("POST", "/auth/refresh"),
+    ("POST", "/auth/logout"),
     ("POST", "/auth/password-reset/request"),
     ("POST", "/auth/password-reset/confirm"),
     ("POST", "/companies/invites/preview"),

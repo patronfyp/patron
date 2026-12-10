@@ -13,7 +13,7 @@ beforeEach(() => {
 
 afterEach(() => {
   restoreNetwork()
-  useAuthStore.setState({ user: null, accessToken: null, refreshToken: null })
+  useAuthStore.setState({ user: null, accessToken: null })
 })
 
 describe('setupAuthClient', () => {
@@ -26,8 +26,8 @@ describe('setupAuthClient', () => {
     expect(requests[0].authorization).toBe('Bearer token-from-store')
   })
 
-  it('swaps the stored refresh token for a new access token when a request gets a 401', async () => {
-    useAuthStore.setState({ accessToken: 'stale', refreshToken: 'refresh-1' })
+  it('asks for a new access token when a request gets a 401, and retries it', async () => {
+    useAuthStore.setState({ accessToken: 'stale' })
     const requests = fakeNetwork((config) => {
       if (config.url === '/api/v1/auth/refresh') return ok(config, { access_token: 'fresh' })
       if (config.headers.get('Authorization') === 'Bearer fresh') return ok(config, { done: true })
@@ -45,34 +45,33 @@ describe('setupAuthClient', () => {
     ])
   })
 
-  it('does not call the refresh endpoint when there is no refresh token', async () => {
-    useAuthStore.setState({ accessToken: 'stale', refreshToken: null })
-    const requests = fakeNetwork((config) => {
+  it('refreshes with the cookie, and the header that proves the call is ours', async () => {
+    useAuthStore.setState({ accessToken: 'stale' })
+    let refreshConfig
+    fakeNetwork((config) => {
+      if (config.url === '/api/v1/auth/refresh') {
+        refreshConfig = config
+        return ok(config, { access_token: 'fresh' })
+      }
+      if (config.headers.get('Authorization') === 'Bearer fresh') return ok(config, {})
       throw unauthorized(config)
     })
 
-    await expect(api.get('/api/v1/jobs')).rejects.toMatchObject({ response: { status: 401 } })
+    await api.get('/api/v1/jobs')
 
-    expect(requests).toHaveLength(1)
-    expect(useAuthStore.getState().accessToken).toBeNull()
+    expect(refreshConfig.withCredentials).toBe(true)
+    expect(refreshConfig.headers.get('X-Requested-With')).toBe('patron')
+    expect(refreshConfig.data).toBeUndefined()
   })
 
-  it('clears the session when the refresh token is rejected', async () => {
-    useAuthStore.setState({
-      user: { id: 1 },
-      accessToken: 'stale',
-      refreshToken: 'expired-refresh',
-    })
+  it('clears the session when there is no sign-in left to refresh', async () => {
+    useAuthStore.setState({ user: { id: 1 }, accessToken: 'stale' })
     fakeNetwork((config) => {
       throw unauthorized(config)
     })
 
     await expect(api.get('/api/v1/jobs')).rejects.toMatchObject({ response: { status: 401 } })
 
-    expect(useAuthStore.getState()).toMatchObject({
-      user: null,
-      accessToken: null,
-      refreshToken: null,
-    })
+    expect(useAuthStore.getState()).toMatchObject({ user: null, accessToken: null })
   })
 })

@@ -11,8 +11,9 @@ const { Paragraph } = Typography
 const GENERIC_FAILURE = 'Could not sign in with LinkedIn. Please try again.'
 
 /**
- * Where the backend's LinkedIn callback lands; the tokens are in the URL
- * fragment. A ref stops StrictMode running it twice.
+ * Where the backend's LinkedIn callback lands; the access token is in the URL
+ * fragment and the refresh token already arrived as a cookie (ADR 0034). A ref
+ * stops StrictMode running it twice.
  */
 function LinkedInCallbackPage() {
   const { message } = App.useApp()
@@ -26,9 +27,8 @@ function LinkedInCallbackPage() {
 
     const params = new URLSearchParams(window.location.hash.slice(1))
     const accessToken = params.get('access_token')
-    const refreshToken = params.get('refresh_token')
 
-    if (!accessToken || !refreshToken) {
+    if (!accessToken) {
       message.error(GENERIC_FAILURE)
       navigate('/login', { replace: true })
       return
@@ -36,7 +36,7 @@ function LinkedInCallbackPage() {
 
     getCurrentUser(accessToken)
       .then((user) => {
-        setSession({ user, accessToken, refreshToken })
+        setSession({ user, accessToken })
         navigate('/start', { replace: true })
       })
       .catch(() => {

@@ -12,7 +12,7 @@ from app.api.deps import CurrentUser, LimiterDep
 from app.core.config import get_settings
 from app.core.database import get_session
 from app.core.email import EmailSender, get_email_sender
-from app.core.exceptions import AppError, UnauthorizedError
+from app.core.exceptions import AppError, ForbiddenError, UnauthorizedError
 from app.core.rate_limit import (
     LOGIN_PER_EMAIL,
     LOGIN_PER_IP,
@@ -35,9 +35,7 @@ from .schemas import (
     PasswordResetConfirm,
     PasswordResetRequest,
     PasswordResetRequested,
-    RefreshRequest,
     RegisterRequest,
-    TokenPair,
     UserRead,
 )
 
@@ -45,6 +43,55 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SenderDep = Annotated[EmailSender, Depends(get_email_sender)]
+
+# The refresh token lives in this cookie, out of reach of page scripts (ADR 0034).
+REFRESH_COOKIE = "patron_refresh"
+# Cookie-based endpoints need this header: a form on another site cannot add it.
+CSRF_HEADER = "x-requested-with"
+CSRF_HEADER_VALUE = "patron"
+
+
+def _cookie_path() -> str:
+    # Only the auth endpoints ever need to see it.
+    return f"{get_settings().api_v1_prefix}/auth"
+
+
+def _set_refresh_cookie(response: Response, issued: service.IssuedSession) -> None:
+    settings = get_settings()
+    response.set_cookie(
+        key=REFRESH_COOKIE,
+        value=issued.refresh_token,
+        # "Keep me signed in" off: a session cookie, gone when the browser closes.
+        max_age=settings.refresh_token_expire_days * 86400 if issued.persistent else None,
+        path=_cookie_path(),
+        httponly=True,
+        samesite=settings.refresh_cookie_samesite,
+        # Only in production: plain-HTTP clients (dev, CI) drop Secure cookies.
+        secure=settings.app_env == "production",
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    settings = get_settings()
+    response.delete_cookie(
+        key=REFRESH_COOKIE,
+        path=_cookie_path(),
+        httponly=True,
+        samesite=settings.refresh_cookie_samesite,
+        secure=settings.app_env == "production",
+    )
+
+
+async def _from_the_app_only(request: Request) -> None:
+    """For endpoints that act on the refresh cookie: the browser attaches a cookie
+    to any request, so only a call from our own frontend may use it (ADR 0034)."""
+    refused = ForbiddenError("This request did not come from the app.")
+    if request.headers.get(CSRF_HEADER) != CSRF_HEADER_VALUE:
+        raise refused
+    origin = request.headers.get("origin")
+    if origin is not None and origin not in get_settings().cors_origin_list:
+        raise refused
+
 
 # Deliberately vague: the exact reason would only help an attacker.
 _STATE_INVALID = "Your sign-in attempt has expired or is invalid. Please try again."
@@ -72,7 +119,7 @@ async def register(
 
 @router.post(
     "/login",
-    response_model=TokenPair,
+    response_model=AccessTokenResponse,
     summary="Log in with email and password",
     responses={
         401: {"description": "Invalid email or password"},
@@ -80,9 +127,15 @@ async def register(
     },
 )
 async def login(
-    payload: LoginRequest, request: Request, session: SessionDep, limiter: LimiterDep
-) -> TokenPair:
-    """Exchange email and password for an access and a refresh token.
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    limiter: LimiterDep,
+) -> AccessTokenResponse:
+    """Exchange email and password for an access token, in the body, and a refresh
+    token, in an httpOnly cookie that outlives the browser unless `keep_signed_in`
+    is false.
 
     Only wrong passwords count against the email; a correct one starts it over.
     """
@@ -94,24 +147,70 @@ async def login(
         await limiter.hit(LOGIN_PER_EMAIL, payload.email)
         raise
     await limiter.clear(LOGIN_PER_EMAIL, payload.email)
-    return service.create_session(user)
+    issued = await service.create_session(session, user, persistent=payload.keep_signed_in)
+    _set_refresh_cookie(response, issued)
+    return AccessTokenResponse(access_token=issued.access_token)
 
 
 @router.post(
     "/refresh",
     response_model=AccessTokenResponse,
-    summary="Exchange a refresh token for a new access token",
+    summary="Use the refresh cookie to get a new access token",
+    dependencies=[Depends(_from_the_app_only)],
     responses={
-        401: {"description": "Invalid or expired refresh token"},
+        401: {"description": "No cookie, or it is invalid, expired, used already or signed out"},
+        403: {"description": "Not sent by the app (the X-Requested-With header or Origin)"},
         429: {"description": "Too many refreshes from this IP"},
     },
 )
 async def refresh(
-    payload: RefreshRequest, request: Request, session: SessionDep, limiter: LimiterDep
+    request: Request, response: Response, session: SessionDep, limiter: LimiterDep
 ) -> AccessTokenResponse:
-    """A new access token, so the user stays signed in (Module 1.13)."""
+    """A new access token, and a new refresh cookie in place of the old one, so
+    the user stays signed in (Module 1.13). A token works once; showing an old one
+    again ends that whole sign-in."""
     await limiter.hit(REFRESH_PER_IP, client_ip(request))
-    return await service.refresh_access_token(session, payload.refresh_token)
+    token = request.cookies.get(REFRESH_COOKIE)
+    if not token:
+        raise UnauthorizedError("Invalid or expired refresh token")
+    issued = await service.refresh_session(session, token)
+    _set_refresh_cookie(response, issued)
+    return AccessTokenResponse(access_token=issued.access_token)
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Sign out this browser",
+    dependencies=[Depends(_from_the_app_only)],
+    responses={
+        403: {"description": "Not sent by the app (the X-Requested-With header or Origin)"},
+        429: {"description": "Too many from this IP"},
+    },
+)
+async def logout(
+    request: Request, response: Response, session: SessionDep, limiter: LimiterDep
+) -> None:
+    """Ends this browser's sign-in on the server and removes its cookie. Always
+    204: with no cookie, or one already ended, there is nothing left to end."""
+    await limiter.hit(REFRESH_PER_IP, client_ip(request))
+    token = request.cookies.get(REFRESH_COOKIE)
+    if token:
+        await service.end_session(session, token)
+    _clear_refresh_cookie(response)
+
+
+@router.post(
+    "/logout-all",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Sign out everywhere",
+    responses={401: {"description": "Missing, invalid or expired access token"}},
+)
+async def logout_all(current_user: CurrentUser, response: Response, session: SessionDep) -> None:
+    """Ends every sign-in of this account, on every device. An access token
+    already issued works until it expires (15 minutes)."""
+    await service.end_all_sessions(session, current_user)
+    _clear_refresh_cookie(response)
 
 
 @router.get(
@@ -171,9 +270,10 @@ async def linkedin_callback(
     code: str | None = None,
     state: str | None = None,
 ) -> RedirectResponse:
-    """Finish a LinkedIn sign-in and send the browser back with our own tokens.
+    """Finish a LinkedIn sign-in and send the browser back signed in.
 
-    Tokens go in the URL fragment, which never reaches server logs or a Referer.
+    The access token goes in the URL fragment, which never reaches server logs or a
+    Referer; the refresh token in its httpOnly cookie.
     """
     cookie_state = request.cookies.get(linkedin.STATE_COOKIE_NAME)
 
@@ -191,12 +291,13 @@ async def linkedin_callback(
     except AppError as exc:
         return _linkedin_error_redirect(exc.detail)
 
-    tokens = service.create_session(user)
+    issued = await service.create_session(session, user)
     settings = get_settings()
     redirect = RedirectResponse(
-        f"{settings.frontend_url}/auth/linkedin/callback"
-        f"#access_token={tokens.access_token}&refresh_token={tokens.refresh_token}"
+        f"{settings.frontend_url}/auth/linkedin/callback#access_token={issued.access_token}"
     )
+    # The refresh token goes in its cookie, never in the address.
+    _set_refresh_cookie(redirect, issued)
     redirect.delete_cookie(linkedin.STATE_COOKIE_NAME)
     return redirect
 
@@ -218,7 +319,7 @@ async def add_role(
 
 @router.post(
     "/password/change",
-    response_model=TokenPair,
+    response_model=AccessTokenResponse,
     summary="Change my password",
     responses={
         400: {
@@ -232,19 +333,28 @@ async def add_role(
 )
 async def change_password(
     payload: PasswordChangeRequest,
+    request: Request,
     current_user: CurrentUser,
+    response: Response,
     session: SessionDep,
     limiter: LimiterDep,
-) -> TokenPair:
-    """Change your password (Module 1.8). Signs out every other session; store
-    the returned tokens in place of the old ones. Wrong current passwords are
-    limited like a login's."""
+) -> AccessTokenResponse:
+    """Change your password (Module 1.8). Signs out every session, this one
+    included, and starts a new one: use the returned access token, and the
+    cookie replaces the old one. Wrong current passwords are limited like a login's."""
     await limiter.hit(PASSWORD_CHANGE_PER_USER, str(current_user.id))
-    tokens = await service.change_password(
-        session, current_user, payload.current_password, payload.new_password
+    # Asked before the change ends this sign-in: the new one keeps its "keep me signed in".
+    persistent = await service.session_is_persistent(session, request.cookies.get(REFRESH_COOKIE))
+    issued = await service.change_password(
+        session,
+        current_user,
+        payload.current_password,
+        payload.new_password,
+        persistent=persistent,
     )
     await limiter.clear(PASSWORD_CHANGE_PER_USER, str(current_user.id))
-    return tokens
+    _set_refresh_cookie(response, issued)
+    return AccessTokenResponse(access_token=issued.access_token)
 
 
 @router.post(
