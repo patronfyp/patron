@@ -73,10 +73,27 @@ def test_every_problem_is_listed_at_once() -> None:
 
 
 def test_development_keeps_its_local_settings() -> None:
-    local = Settings(_env_file=None, secret_key="x" * 40, database_url=DATABASE_URL)
+    """Everything production refuses is fine on a laptop. Nothing is left to the
+    environment: CI sets APP_ENV=test, and a test must not depend on that."""
+    local = Settings(
+        _env_file=None,
+        secret_key="x" * 40,
+        database_url=DATABASE_URL,
+        app_env="development",
+        debug=True,
+        cors_origins="http://localhost:5173",
+        frontend_url="http://localhost:5173",
+        redis_url="",
+        email_backend="console",
+        linkedin_redirect_uri="http://localhost:8000/api/v1/auth/linkedin/callback",
+    )
 
-    assert local.app_env == "development"
-    assert local.cors_origins == "http://localhost:5173"
+    assert local.api_docs_enabled is True
+
+
+def test_the_test_environment_is_not_production() -> None:
+    local = settings(app_env="test", debug=True, redis_url="", cors_origins="http://localhost:5173")
+
     assert local.api_docs_enabled is True
 
 
