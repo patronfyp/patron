@@ -62,23 +62,27 @@ before it is saved anywhere; nothing an AI drafts is submitted on its own.
 ## How long we keep it
 
 - Your account and profile data is kept for as long as your account exists.
-- A declined, withdrawn or expired Recommendation or Referral is kept as a
-  record, the same way a closed job application would be, so both sides can
-  still see what happened.
+- A declined, withdrawn or expired Recommendation or Referral stays in both
+  people's accounts, so both sides can still see what happened, until one of
+  them deletes their account (see below).
 - Answers the AI has already given are cached and kept so the same question
   is never re-asked — they hold no personal data (see "AI features" above).
-- If you delete your account, your profile, CV and documents are deleted;
-  what reasonably must survive for another person's own records (for
-  example, a Recommendation you wrote for someone else) is kept, with your
-  profile detached from it the way a deleted user's comments are on most
-  platforms.
+- If you delete your account, everything the account holds is deleted: your
+  profile, CVs, photo, documents, connections, saved jobs, notifications and
+  sign-in sessions. The Recommendations and Referrals you wrote or received
+  are deleted too, so the other person no longer sees them. If you own a
+  company, the longest-standing recruiter becomes its owner; if there is
+  none, the company and its jobs are deleted. One limit: a notification that
+  someone else already received may still contain your name in its text.
 
 ## Deleting or exporting your data
 
-Self-serve account deletion and a data export are planned (tracked
-internally as issue #225) but not built yet. Until then, email us at
-**privacy@patron.app** from your account's address and we will delete your
-account and everything tied to it, or send you a copy of your data, by hand.
+The service can delete your account and give you a copy of your data (a JSON
+file with your account, profile, CVs, connections, recommendations and
+referrals, verification records, saved jobs and notifications). The buttons
+in Settings are still being added. Until then, email us at
+**privacy@patron.app** from your account's address and we will do either by
+hand.
 
 ## Contact
 

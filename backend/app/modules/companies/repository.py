@@ -3,10 +3,10 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Company, CompanyInvite, CompanyMember
+from .models import Company, CompanyInvite, CompanyMember, MemberRole
 
 
 async def get(session: AsyncSession, company_id: uuid.UUID) -> Company | None:
@@ -139,3 +139,27 @@ async def accept_invite(
     session.add(CompanyMember(company_id=invite.company_id, user_id=user_id, role=invite.role))
     invite.accepted_at = accepted_at
     await session.commit()
+
+
+async def other_leaders(
+    session: AsyncSession, company_id: uuid.UUID, excluding_user_id: uuid.UUID
+) -> list[CompanyMember]:
+    """The other members who can run the company's hiring, longest-standing first."""
+    stmt = (
+        select(CompanyMember)
+        .where(
+            CompanyMember.company_id == company_id,
+            CompanyMember.user_id != excluding_user_id,
+            CompanyMember.role.in_(
+                [MemberRole.OWNER, MemberRole.RECRUITER, MemberRole.HIRING_MANAGER]
+            ),
+        )
+        .order_by(CompanyMember.joined_at, CompanyMember.user_id)
+    )
+    return list((await session.scalars(stmt)).all())
+
+
+async def delete_company(session: AsyncSession, company: Company) -> None:
+    """Its members, invites, jobs and what hangs on the jobs go with it (the
+    database cascades). The caller commits."""
+    await session.execute(delete(Company).where(Company.id == company.id))

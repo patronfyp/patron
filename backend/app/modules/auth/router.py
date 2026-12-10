@@ -26,6 +26,7 @@ from app.core.rate_limit import (
 )
 
 from . import linkedin, service
+from .cookies import REFRESH_COOKIE, clear_refresh_cookie, set_refresh_cookie
 from .schemas import (
     AccessTokenResponse,
     AddRoleRequest,
@@ -44,42 +45,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 SenderDep = Annotated[EmailSender, Depends(get_email_sender)]
 
-# The refresh token lives in this cookie, out of reach of page scripts (ADR 0034).
-REFRESH_COOKIE = "patron_refresh"
 # Cookie-based endpoints need this header: a form on another site cannot add it.
 CSRF_HEADER = "x-requested-with"
 CSRF_HEADER_VALUE = "patron"
-
-
-def _cookie_path() -> str:
-    # Only the auth endpoints ever need to see it.
-    return f"{get_settings().api_v1_prefix}/auth"
-
-
-def _set_refresh_cookie(response: Response, issued: service.IssuedSession) -> None:
-    settings = get_settings()
-    response.set_cookie(
-        key=REFRESH_COOKIE,
-        value=issued.refresh_token,
-        # "Keep me signed in" off: a session cookie, gone when the browser closes.
-        max_age=settings.refresh_token_expire_days * 86400 if issued.persistent else None,
-        path=_cookie_path(),
-        httponly=True,
-        samesite=settings.refresh_cookie_samesite,
-        # Only in production: plain-HTTP clients (dev, CI) drop Secure cookies.
-        secure=settings.app_env == "production",
-    )
-
-
-def _clear_refresh_cookie(response: Response) -> None:
-    settings = get_settings()
-    response.delete_cookie(
-        key=REFRESH_COOKIE,
-        path=_cookie_path(),
-        httponly=True,
-        samesite=settings.refresh_cookie_samesite,
-        secure=settings.app_env == "production",
-    )
 
 
 async def _from_the_app_only(request: Request) -> None:
@@ -148,7 +116,7 @@ async def login(
         raise
     await limiter.clear(LOGIN_PER_EMAIL, payload.email)
     issued = await service.create_session(session, user, persistent=payload.keep_signed_in)
-    _set_refresh_cookie(response, issued)
+    set_refresh_cookie(response, issued)
     return AccessTokenResponse(access_token=issued.access_token)
 
 
@@ -174,7 +142,7 @@ async def refresh(
     if not token:
         raise UnauthorizedError("Invalid or expired refresh token")
     issued = await service.refresh_session(session, token)
-    _set_refresh_cookie(response, issued)
+    set_refresh_cookie(response, issued)
     return AccessTokenResponse(access_token=issued.access_token)
 
 
@@ -197,7 +165,7 @@ async def logout(
     token = request.cookies.get(REFRESH_COOKIE)
     if token:
         await service.end_session(session, token)
-    _clear_refresh_cookie(response)
+    clear_refresh_cookie(response)
 
 
 @router.post(
@@ -210,7 +178,7 @@ async def logout_all(current_user: CurrentUser, response: Response, session: Ses
     """Ends every sign-in of this account, on every device. An access token
     already issued works until it expires (15 minutes)."""
     await service.end_all_sessions(session, current_user)
-    _clear_refresh_cookie(response)
+    clear_refresh_cookie(response)
 
 
 @router.get(
@@ -297,7 +265,7 @@ async def linkedin_callback(
         f"{settings.frontend_url}/auth/linkedin/callback#access_token={issued.access_token}"
     )
     # The refresh token goes in its cookie, never in the address.
-    _set_refresh_cookie(redirect, issued)
+    set_refresh_cookie(redirect, issued)
     redirect.delete_cookie(linkedin.STATE_COOKIE_NAME)
     return redirect
 
@@ -353,7 +321,7 @@ async def change_password(
         persistent=persistent,
     )
     await limiter.clear(PASSWORD_CHANGE_PER_USER, str(current_user.id))
-    _set_refresh_cookie(response, issued)
+    set_refresh_cookie(response, issued)
     return AccessTokenResponse(access_token=issued.access_token)
 
 

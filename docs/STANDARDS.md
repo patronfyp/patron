@@ -1261,6 +1261,8 @@ letting the request through; **allow** means it is skipped with a warning (ADR
 | `upload-user` | 30 per hour | Photo, CV, company logo and verification documents together | refuse |
 | `profile-update-user` | 100 per hour | Profile saves | allow |
 | `password-change-user` | 5 per 15 minutes | Password changes; the current password must be right | refuse |
+| `account-delete-user` | 5 per 15 minutes | Deleting the account; the password is asked again, so it can be guessed | refuse |
+| `data-export-user` | 3 per hour | Downloading all my data | allow |
 | `refresh-ip` | 120 per 15 minutes | Session refreshes and sign-outs from one address | allow |
 | `write-user` | 300 per minute | **Every** other change by a signed-in user (the default) | allow |
 
