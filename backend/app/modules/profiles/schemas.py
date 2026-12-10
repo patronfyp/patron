@@ -307,3 +307,14 @@ class ProfileUpdate(BaseModel):
     def _first_of_month(cls, value: date | None) -> date | None:
         """The design asks for a month, not a day."""
         return value.replace(day=1) if value is not None else None
+
+
+class AccountDeletion(BaseModel):
+    """Proof that it is you, sent again with the request to delete the account:
+    the password, or - for an account with no password (LinkedIn only) - your own
+    email typed out."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: str | None = Field(default=None, max_length=128)
+    email: str | None = Field(default=None, max_length=255)

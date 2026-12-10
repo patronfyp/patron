@@ -76,7 +76,7 @@ class User(Base):
     password: Mapped[str | None] = mapped_column(String(255), default=None)
 
     is_email_verified: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
-    # Deactivated, never deleted: endorsements point at users (Module 13.2).
+    # Switched off by an admin (Module 13.2). A user who deletes their own account is removed (ADR 0035).
     is_active: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
 
     # Tokens issued before this are refused - how a password change signs out

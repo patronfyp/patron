@@ -103,6 +103,11 @@ PROFILE_UPDATES_PER_USER = Limit("profile-update-user", 100, timedelta(hours=1))
 # The current password must be right. With a stolen access token this is the
 # way to guess it, so it is limited like a login.
 PASSWORD_CHANGE_PER_USER = Limit("password-change-user", 5, timedelta(minutes=15), strict=True)
+# Deleting an account asks for the password again, so with a stolen access token
+# this is another way to guess it: limited like a login.
+ACCOUNT_DELETE_PER_USER = Limit("account-delete-user", 5, timedelta(minutes=15), strict=True)
+# The export reads a dozen tables; a person needs it once in a while.
+DATA_EXPORTS_PER_USER = Limit("data-export-user", 3, timedelta(hours=1))
 # A browser refreshes about every 15 minutes, and a campus shares one IP.
 REFRESH_PER_IP = Limit("refresh-ip", 120, timedelta(minutes=15))
 # Every other change a signed-in user makes (accept, decline, mark read,

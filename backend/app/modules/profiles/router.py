@@ -6,17 +6,24 @@ from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, LimiterDep, LLMDep
 from app.core.database import get_session
-from app.core.rate_limit import CV_REVIEWS_PER_USER, PROFILE_UPDATES_PER_USER, UPLOADS_PER_USER
+from app.core.rate_limit import (
+    ACCOUNT_DELETE_PER_USER,
+    CV_REVIEWS_PER_USER,
+    DATA_EXPORTS_PER_USER,
+    PROFILE_UPDATES_PER_USER,
+    UPLOADS_PER_USER,
+)
 from app.core.storage import FileStorage, get_file_storage
 from app.core.uploads import CONTENT_TYPES
+from app.modules.auth.cookies import clear_refresh_cookie
 
-from . import service
-from .schemas import CvReview, ProfileRead, ProfileUpdate, PublicProfileRead
+from . import account_data, service
+from .schemas import AccountDeletion, CvReview, ProfileRead, ProfileUpdate, PublicProfileRead
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -37,6 +44,61 @@ async def get_my_profile(current_user: CurrentUser, session: SessionDep) -> Prof
     """Your own profile and onboarding progress; created empty on first read."""
     profile = await service.get_or_create_profile(session, current_user)
     return ProfileRead.model_validate(profile)
+
+
+@router.get(
+    "/me/export",
+    summary="Download my data",
+    responses=_UNAUTHORIZED,
+)
+async def export_my_data(
+    current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
+) -> JSONResponse:
+    """Everything Patron holds about you, as one JSON file: account, profile,
+    CVs, connections, recommendations and referrals you wrote and received,
+    verification records, saved jobs, notifications. No password hash, tokens or
+    uploaded files, and no contact details of other people (ADR 0035)."""
+    await limiter.hit(DATA_EXPORTS_PER_USER, str(current_user.id))
+    profile = await service.get_or_create_profile(session, current_user)
+    data = await account_data.export_account(session, current_user, profile)
+    stamp = data["exported_at"][:10]
+    return JSONResponse(
+        data,
+        headers={
+            "Content-Disposition": f'attachment; filename="patron-data-{stamp}.json"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.delete(
+    "/me",
+    status_code=204,
+    summary="Delete my account",
+    responses={
+        **_UNAUTHORIZED,
+        400: {"description": "The password (or, with no password, the email) does not match"},
+    },
+)
+async def delete_my_account(
+    payload: AccountDeletion,
+    current_user: CurrentUser,
+    session: SessionDep,
+    storage: StorageDep,
+    limiter: LimiterDep,
+) -> Response:
+    """Permanent. Asks for the password again (or your email, if you sign in with
+    LinkedIn only). Removes the account and what it holds, including your photo,
+    CV and documents, and ends every session. Recommendations and referrals you
+    wrote or received go with it. If you own a company, the longest-standing
+    recruiter takes it over; with none, the company and its jobs are deleted too."""
+    await limiter.hit(ACCOUNT_DELETE_PER_USER, str(current_user.id))
+    await account_data.delete_account(
+        session, storage, current_user, payload.password, payload.email
+    )
+    response = Response(status_code=204)
+    clear_refresh_cookie(response)
+    return response
 
 
 @router.patch(

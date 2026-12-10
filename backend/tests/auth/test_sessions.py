@@ -11,7 +11,7 @@ from starlette.responses import Response as StarletteResponse
 
 from app.core.config import Settings
 from app.core.database import SessionLocal
-from app.modules.auth import router as auth_router
+from app.modules.auth import cookies
 from app.modules.auth.models import RefreshToken, User
 from app.modules.auth.service import IssuedSession
 from tests.auth.helpers import (
@@ -74,12 +74,12 @@ def test_in_production_the_cookie_is_secure() -> None:
     issued = IssuedSession("access", "refresh", persistent=True)
     production = Settings(_env_file=None, **SAFE)
 
-    original = auth_router.get_settings
-    auth_router.get_settings = lambda: production
+    original = cookies.get_settings
+    cookies.get_settings = lambda: production
     try:
-        auth_router._set_refresh_cookie(response, issued)
+        cookies.set_refresh_cookie(response, issued)
     finally:
-        auth_router.get_settings = original
+        cookies.get_settings = original
 
     assert "Secure" in response.headers["set-cookie"]
     assert "HttpOnly" in response.headers["set-cookie"]
