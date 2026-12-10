@@ -63,6 +63,13 @@ describe('RegisterPage', () => {
     expect(screen.getByRole('button', { name: /create account/i })).toBeVisible()
   })
 
+  it('links to the Terms and Privacy pages', () => {
+    renderPage()
+
+    expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms')
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy')
+  })
+
   it('shows validation errors on empty submit', async () => {
     const user = userEvent.setup()
     renderPage()

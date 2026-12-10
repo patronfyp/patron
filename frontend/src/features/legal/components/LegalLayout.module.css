@@ -1,0 +1,83 @@
+/* The Terms and Privacy pages' shared chrome - no Figma frame; a plain,
+   centered article is all a legal page needs. --patron-* from config/theme.js. */
+
+.page {
+  min-height: 100vh;
+  background: var(--patron-bg-canvas);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 32px;
+  border-bottom: 1px solid var(--patron-border-default);
+  background: var(--patron-bg-surface);
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: var(--patron-type-logo-small);
+  letter-spacing: var(--patron-type-logo-small-tracking);
+  color: var(--patron-text-primary);
+  text-decoration: none;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--patron-type-body-s-medium);
+  color: var(--patron-text-secondary);
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--patron-text-primary);
+}
+
+.article {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px 96px;
+}
+
+.title {
+  margin: 0 0 6px;
+  font: var(--patron-type-h3);
+  letter-spacing: var(--patron-type-h3-tracking);
+  color: var(--patron-text-primary);
+}
+
+.updated {
+  margin: 0 0 32px;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-tertiary);
+}
+
+.article h2 {
+  margin: 32px 0 10px;
+  font: var(--patron-type-title);
+  color: var(--patron-text-primary);
+}
+
+.article p,
+.article li {
+  font: var(--patron-type-body);
+  color: var(--patron-text-primary);
+}
+
+.article ul {
+  padding-left: 20px;
+}
+
+.article li {
+  margin-bottom: 6px;
+}
+
+.article a {
+  color: var(--patron-accent-text);
+}
