@@ -85,6 +85,53 @@ async def _get(session: AsyncSession, company_id: uuid.UUID, job_id: uuid.UUID) 
     return job
 
 
+# A company cannot pile up postings without end (#227). Closed and expired jobs
+# are not counted: only what is live, and what is waiting to be.
+MAX_OPEN_JOBS = 30
+MAX_DRAFTS = 20
+
+
+async def _refuse_a_duplicate(
+    session: AsyncSession,
+    company_id: uuid.UUID,
+    *,
+    title: str,
+    location: str,
+    exclude_id: uuid.UUID | None = None,
+) -> None:
+    """One draft or open job per title and location. The answer says which one."""
+    existing = await repository.find_duplicate(
+        session, company_id, title=title, location=location, exclude_id=exclude_id
+    )
+    if existing is None:
+        return
+    which = "a draft" if existing.status == JobStatus.DRAFT else "this job open"
+    error = ConflictError(
+        f"Your company already has {which} with this title and location. "
+        "Edit that one, or change the title or location."
+    )
+    error.extra["existing_job_id"] = str(existing.id)
+    raise error
+
+
+async def _refuse_too_many_drafts(session: AsyncSession, company_id: uuid.UUID) -> None:
+    drafts = await repository.count_for_company(
+        session, company_id, status=JobStatus.DRAFT, now=datetime.now(UTC)
+    )
+    if drafts >= MAX_DRAFTS:
+        raise ConflictError(
+            f"Your company has {MAX_DRAFTS} drafts already. Publish or delete one first."
+        )
+
+
+async def _refuse_too_many_open(session: AsyncSession, company_id: uuid.UUID) -> None:
+    live = await repository.count_for_company(
+        session, company_id, status=JobStatus.OPEN, now=datetime.now(UTC)
+    )
+    if live >= MAX_OPEN_JOBS:
+        raise ConflictError(f"Your company has {MAX_OPEN_JOBS} open jobs already. Close one first.")
+
+
 def _check_salary(job: Job) -> None:
     if (
         job.salary_min is not None
@@ -166,6 +213,8 @@ async def answer_job_recommendation(
 async def create_job(session: AsyncSession, user: User, payload: JobCreate) -> JobRead:
     """A new job always starts as a draft."""
     company_id = await _company_id(session, user, write=True)
+    await _refuse_a_duplicate(session, company_id, title=payload.title, location=payload.location)
+    await _refuse_too_many_drafts(session, company_id)
     fields = payload.model_dump(mode="json", exclude_none=True)
     job = Job(company_id=company_id, created_by=user.id, **fields)
     await skills_service.record(session, [], job.skills or [])
@@ -178,8 +227,18 @@ async def update_job(
     """Change only the fields sent. An open job can't lose what publishing needs."""
     company_id = await _company_id(session, user, write=True)
     job = await _get(session, company_id, job_id)
+    sent = payload.model_dump(mode="json", exclude_unset=True)
+    if job.status != JobStatus.CLOSED and ("title" in sent or "location" in sent):
+        await _refuse_a_duplicate(
+            session,
+            company_id,
+            # An explicit null is refused below, with its own message.
+            title=sent.get("title") or job.title,
+            location=sent.get("location") or job.location,
+            exclude_id=job.id,
+        )
     skills_before = list(job.skills or [])
-    for field, value in payload.model_dump(mode="json", exclude_unset=True).items():
+    for field, value in sent.items():
         if value is None and field not in _CLEARABLE:
             raise UnprocessableError(f"{field} can't be empty")
         if field == "skills" and value is None:
@@ -202,6 +261,7 @@ async def publish_job(
         raise ConflictError("Only a draft can be published; reopen a closed job instead.")
     if missing := _missing_to_publish(job):
         raise UnprocessableError(f"To publish, add {', '.join(missing)}.")
+    await _refuse_too_many_open(session, company_id)
     _open(job, payload.open_days)
     return JobRead.model_validate(await repository.save(session, job))
 
@@ -229,6 +289,10 @@ async def reopen_job(
         raise ConflictError("This job is already open.")
     if missing := _missing_to_publish(job):
         raise UnprocessableError(f"To reopen, add {', '.join(missing)}.")
+    await _refuse_a_duplicate(
+        session, company_id, title=job.title, location=job.location, exclude_id=job.id
+    )
+    await _refuse_too_many_open(session, company_id)
     _open(job, payload.open_days)
     return JobRead.model_validate(await repository.save(session, job))
 

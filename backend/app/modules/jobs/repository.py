@@ -50,6 +50,48 @@ async def list_for_company(
     return list(rows), total or 0
 
 
+async def count_for_company(
+    session: AsyncSession, company_id: uuid.UUID, *, status: str, now: datetime
+) -> int:
+    """How many of the company's jobs have this displayed status. Uses
+    `ix_jobs_company_id_status`."""
+    return (
+        await session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(Job.company_id == company_id, status_filter(status, now))
+        )
+        or 0
+    )
+
+
+def _same_words(column: ColumnElement[str], text: str) -> ColumnElement[bool]:
+    """`column` equals `text` ignoring capitals and extra spaces."""
+    squeezed = func.regexp_replace(func.btrim(column), r"\s+", " ", "g")
+    return func.lower(squeezed) == " ".join(text.lower().split())
+
+
+async def find_duplicate(
+    session: AsyncSession,
+    company_id: uuid.UUID,
+    *,
+    title: str,
+    location: str,
+    exclude_id: uuid.UUID | None = None,
+) -> Job | None:
+    """A draft or open job of this company with the same title and location,
+    ignoring capitals and extra spaces. A closed job is not a duplicate."""
+    where = [
+        Job.company_id == company_id,
+        Job.status.in_([JobStatus.DRAFT, JobStatus.OPEN]),
+        _same_words(Job.title, title),
+        _same_words(Job.location, location),
+    ]
+    if exclude_id is not None:
+        where.append(Job.id != exclude_id)
+    return await session.scalar(select(Job).where(*where).limit(1))
+
+
 async def get_by_id(session: AsyncSession, job_id: uuid.UUID) -> Job | None:
     """Whichever company's it is. The caller decides who may see it."""
     return await session.get(Job, job_id)

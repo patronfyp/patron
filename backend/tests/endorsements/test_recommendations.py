@@ -71,7 +71,9 @@ async def test_only_a_connection_and_only_an_open_job(
 ) -> None:
     owner, job_id, ali, sara = await setup(client, sender)
     stranger = await user(client, "zoe")
-    draft = (await client.post(JOBS_URL, headers=owner, json=POSTING)).json()["id"]
+    draft = (
+        await client.post(JOBS_URL, headers=owner, json={**POSTING, "title": "Draft role"})
+    ).json()["id"]
     closed = await open_job(client, owner, "Closed role")
     await client.post(f"{JOBS_URL}/{closed}/close", headers=owner, json={})
 

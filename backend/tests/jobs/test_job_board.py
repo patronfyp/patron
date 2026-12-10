@@ -192,7 +192,9 @@ async def test_a_job_opens_for_anyone_while_open_and_for_its_company_always(
     acme = await _acme_owner(client, sender)
     candidate = await sign_up(client, "ali@example.com", role="candidate")
     job = await _open_job(client, garner)
-    draft = (await client.post(JOBS_URL, headers=garner, json={**POSTING})).json()
+    draft = (
+        await client.post(JOBS_URL, headers=garner, json={**POSTING, "title": "Draft role"})
+    ).json()
 
     seen = await client.get(f"{BOARD_URL}/{job['id']}", headers=candidate)
     await client.post(f"{JOBS_URL}/{job['id']}/close", headers=garner)
@@ -251,7 +253,9 @@ async def test_only_open_jobs_can_be_saved_but_saved_ones_stay_when_closed(
 ) -> None:
     owner = await garner_owner(client, sender)
     job = await _open_job(client, owner)
-    draft = (await client.post(JOBS_URL, headers=owner, json={**POSTING})).json()
+    draft = (
+        await client.post(JOBS_URL, headers=owner, json={**POSTING, "title": "Draft role"})
+    ).json()
     candidate = await sign_up(client, "ali@example.com", role="candidate")
 
     draft_save = await client.put(f"{BOARD_URL}/{draft['id']}/save", headers=candidate)
