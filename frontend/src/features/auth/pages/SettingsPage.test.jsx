@@ -10,8 +10,11 @@ import { useAuthStore } from '../store/authStore'
 
 import SettingsPage from './SettingsPage'
 
+// The page also shows "Log out everywhere", which needs this export to exist; its own
+// tests are in SettingsPageSessions.test.jsx.
 vi.mock('../api/auth.api', () => ({
   changePassword: vi.fn(),
+  logoutEverywhere: vi.fn(),
 }))
 
 function renderPage() {
