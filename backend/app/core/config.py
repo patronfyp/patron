@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,13 +13,32 @@ MIN_SECRET_KEY_LENGTH = 32
 PLACEHOLDER_SECRET_KEY = "replace-me-with-a-generated-secret"  # noqa: S105 - the value we refuse
 
 
+# Not a free-text name: "prod" or "Production" would quietly switch the
+# production checks off.
+AppEnv = Literal["development", "test", "production"]
+
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})  # noqa: S104 - a name we refuse
+
+
+def _is_public_https(url: str) -> bool:
+    """An https address that is not this machine."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return (
+        parsed.scheme == "https"
+        and bool(host)
+        and host not in _LOCAL_HOSTS
+        and not host.endswith(".localhost")
+    )
+
+
 class Settings(BaseSettings):
     """From env vars, then `.env`. Case-insensitive: `APP_NAME` fills `app_name`."""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "Patron API"
-    app_env: str = "development"
+    app_env: AppEnv = "development"
     debug: bool = False
 
     api_v1_prefix: str = "/api/v1"
@@ -85,6 +105,34 @@ class Settings(BaseSettings):
         if self.app_env == "production" and self.email_backend == "console":
             raise ValueError("EMAIL_BACKEND=console is not allowed when APP_ENV=production")
         return self
+
+    @model_validator(mode="after")
+    def _safe_in_production(self) -> "Settings":
+        """Settings made for a laptop must not reach a real server by accident
+        (#221). Every problem is listed at once, so one restart fixes them all."""
+        if self.app_env != "production":
+            return self
+        problems = []
+        if self.debug:
+            problems.append("DEBUG must be off")
+        for origin in self.cors_origin_list:
+            if not _is_public_https(origin):
+                problems.append(f"CORS_ORIGINS must be https and not local (got {origin!r})")
+        if not _is_public_https(self.frontend_url):
+            problems.append(f"FRONTEND_URL must be https and not local (got {self.frontend_url!r})")
+        if not self.redis_url:
+            problems.append("REDIS_URL must be set: without it rate limits are off (ADR 0033)")
+        # LinkedIn sign-in is optional; when it is set up, it must call back over https.
+        if self.linkedin_redirect_uri and not _is_public_https(self.linkedin_redirect_uri):
+            problems.append("LINKEDIN_REDIRECT_URI must be https and not local")
+        if problems:
+            raise ValueError("Unsafe settings for APP_ENV=production: " + "; ".join(problems))
+        return self
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        """Swagger UI and the OpenAPI file list every endpoint: development only."""
+        return self.app_env != "production"
 
     @property
     def cors_origin_list(self) -> list[str]:

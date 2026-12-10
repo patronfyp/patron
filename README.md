@@ -323,12 +323,11 @@ uv run uvicorn app.main:app --reload
 
 | URL | What it is |
 |---|---|
-| <http://localhost:8000/health> | liveness check → `{"status":"ok","env":"development","database":"ok"}` |
+| <http://localhost:8000/health> | liveness check → `{"status":"ok"}`, or 503 when the database cannot be reached |
 | <http://localhost:8000/docs> | auto-generated interactive API docs (Swagger UI) |
 
-If `"database"` says `unreachable`, the API is up but Postgres is not — check
-that the `postgresql-x64-18` service is running and that `DATABASE_URL` is
-correct.
+If it answers 503, the API is up but Postgres is not — check that the
+`postgresql-x64-18` service is running and that `DATABASE_URL` is correct.
 
 ### 6. Recommended VS Code extensions
 
@@ -412,6 +411,23 @@ change the schema.
 | `frontend/.env.local` | **no** | your local values |
 | `backend/.env.example` | yes | template |
 | `backend/.env` | **no** | your local values, including `SECRET_KEY` and `DATABASE_URL` |
+
+### Settings production insists on
+
+With `APP_ENV=production` the API refuses to start, and lists every problem
+at once, unless:
+
+| Setting | Must be |
+|---|---|
+| `DEBUG` | off |
+| `CORS_ORIGINS`, `FRONTEND_URL` | `https` and not `localhost` |
+| `REDIS_URL` | set (without it rate limits are off, ADR 0033) |
+| `EMAIL_BACKEND` | `resend`, not `console` |
+| `LINKEDIN_REDIRECT_URI` | `https`, when LinkedIn sign-in is used |
+| `SECRET_KEY` | 32+ characters, not the placeholder (every environment) |
+
+Production also hides `/docs`, `/redoc` and `/openapi.json`. `APP_ENV` is
+`development`, `test` or `production`; any other spelling stops the app.
 
 Rule: templates are committed, real values never are. If you add a new setting,
 add it to the `.env.example` too — otherwise the next person's app breaks with
