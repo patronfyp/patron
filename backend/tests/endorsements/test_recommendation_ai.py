@@ -8,7 +8,8 @@ from httpx import AsyncClient
 from app.core.llm import UnconfiguredLLM, get_llm_client
 from app.main import app
 from tests.companies.helpers import garner_owner
-from tests.connections.helpers import connect, user
+from tests.connections.helpers import connect, user, verify
+from tests.endorsements.helpers import setup
 from tests.fakes import FakeLLM, RecordingSender
 
 JOBS_URL = "/api/v1/companies/me/jobs"
@@ -173,3 +174,30 @@ async def test_needs_sign_in(client: AsyncClient) -> None:
     )
 
     assert response.status_code == 401
+
+
+async def test_a_referral_is_drafted_with_its_own_prompt(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender, llm: FakeLLM
+) -> None:
+    _, job_id, ali, sara = await setup(client, sender)
+    await verify(sara[1], "employer", "sara@garner.com")
+    asked = await client.post(
+        "/api/v1/referrals/requests",
+        headers=ali[0],
+        json={"job_id": job_id, "endorser_id": sara[1]},
+    )
+    llm.reply({"recommendation": "I am referring CANDIDATE_NAME for this role."})
+
+    response = await client.post(
+        f"/api/v1/referrals/{asked.json()['id']}/ai/draft", headers=sara[0]
+    )
+
+    assert response.status_code == 200
+    profile = (await client.get(f"/api/v1/profile/{ali[1]}", headers=sara[0])).json()
+    assert response.json() == {
+        "recommendation": f"I am referring {profile['full_name']} for this role."
+    }
+    assert "write a referral" in llm.calls[0]["system"]
+    data = json.loads(llm.calls[0]["user"].removeprefix("<data>").removesuffix("</data>"))
+    assert data["company"] == "Garner"
+    assert profile["full_name"] not in llm.calls[0]["user"]

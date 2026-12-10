@@ -786,6 +786,39 @@ _DRAFT_TASK = AiTask(
     output=RecommendationDraft,
 )
 
+# A referral is an employee vouching to their own hiring team, not a reference.
+_REFERRAL_DRAFT_TASK = AiTask(
+    kind=AiTaskKind.REFERRAL_DRAFT,
+    instructions=(
+        "You help an employee write a referral: a short note to their own "
+        "company's hiring team, putting a candidate forward for an open role. The "
+        "writer works at the company in the data. The data also has the "
+        "candidate's profile, the job, matched_skills (skills the job asks for "
+        "that the candidate lists), verified_in_common (what the platform has "
+        "checked the writer and candidate share, often nothing) and "
+        "candidate_note (what the candidate wrote when asking). "
+        "Write a first-person draft, as the employee, of 70 to 120 words in 1 or "
+        "2 short paragraphs: open by saying whom you are referring and for which "
+        "role; give the one or two strongest reasons they fit what the job "
+        "requires, naming matched skills; end by asking the hiring team to "
+        "consider them for an interview. It is a note to colleagues, so be "
+        "direct: no greeting, no sign-off, and not the style of a reference "
+        "letter. "
+        "Use only facts in the data. Do not invent projects, numbers, years or "
+        "how the two know each other. verified_in_common only means they share "
+        "that place: never claim they worked or studied together. The note is "
+        "the candidate's own claim: if you use it, say that they told you, as in "
+        '"they tell me they ...". Say nothing about the company\'s tools, team or '
+        "plans beyond what the job lists. Write plainly, with no empty praise such "
+        'as "hardworking", "team player" or "passionate". '
+        f"You are not given the candidate's name: write {_NAME_SLOT} where it "
+        'first belongs, and "they" after that. Never write [name] or mention '
+        "contact details. "
+        'Reply as JSON: {"recommendation": "..."}.'
+    ),
+    output=RecommendationDraft,
+)
+
 
 async def draft_recommendation(
     session: AsyncSession,
@@ -796,8 +829,9 @@ async def draft_recommendation(
     kind: Kind = RECOMMENDATION,
 ) -> RecommendationDraft:
     """A draft from the candidate's profile, their note and the job - no names
-    or contact details go in. The endorser edits it before submitting."""
-    endorsement, job, _ = await _as(session, user, endorsement_id, "endorser", kind)
+    or contact details go in. The endorser edits it before submitting.
+    A referral has its own prompt, and also names the company hiring."""
+    endorsement, job, company = await _as(session, user, endorsement_id, "endorser", kind)
     _waiting(endorsement, EndorsementStatus.REQUESTED)
     if not _job_open(job):
         raise ConflictError(_JOB_CLOSED)
@@ -820,7 +854,11 @@ async def draft_recommendation(
         "verified_in_common": sorted(_SHARED[kind] for kind in shared if kind in _SHARED),
         "candidate_note": safe(endorsement.request_note),
     }
-    draft = await ai_ask(session, llm, limiter, user.id, _DRAFT_TASK, data)
+    task = _DRAFT_TASK
+    if kind is REFERRAL:
+        task = _REFERRAL_DRAFT_TASK
+        data["company"] = company.name
+    draft = await ai_ask(session, llm, limiter, user.id, task, data)
     # Put in here, after the model and the cache have had their turn.
     text = draft.recommendation.replace(_NAME_SLOT, candidate.full_name)
     return RecommendationDraft(recommendation=text)
