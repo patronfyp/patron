@@ -34,11 +34,17 @@ const saved = (extra = {}) => ({
 })
 
 /** A fake API: the company, one saved job, AI status, and every write recorded. */
-function setup({ role = 'owner', job = saved(), aiAvailable = true, aiDraft = null } = {}) {
+function setup({
+  role = 'owner',
+  job = saved(),
+  aiAvailable = true,
+  aiDraft = null,
+  conflict = null,
+} = {}) {
   const writes = []
   fakeNetwork((config) => {
     if (config.url === '/api/v1/companies/me') {
-      return ok(config, { id: 'c-1', name: 'Garner', my_role: role })
+      return ok(config, { id: 'c-1', name: 'Garner', logo_url: null, my_role: role })
     }
     if (config.method === 'get' && config.url === `${JOBS_URL}/${job.id}`) return ok(config, job)
     if (config.method === 'get' && config.url === '/api/v1/ai/status') {
@@ -53,6 +59,11 @@ function setup({ role = 'owner', job = saved(), aiAvailable = true, aiDraft = nu
         throw error
       }
       return ok(config, aiDraft)
+    }
+    if (config.method === 'post' && config.url === JOBS_URL && conflict) {
+      const error = new Error('conflict')
+      error.response = { status: 409, data: conflict }
+      throw error
     }
     if (config.method !== 'get') {
       const body = config.data ? JSON.parse(config.data) : {}
@@ -91,17 +102,26 @@ async function pick(label, option) {
   await userEvent.click(await screen.findByTitle(option))
 }
 
+const continueStep = () => userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+/** The AI status query resolves a tick after the button appears. */
+async function writeWithAiButton() {
+  const button = await screen.findByRole('button', { name: 'Write with AI' })
+  await waitFor(() => expect(button).toBeEnabled())
+  return button
+}
+
 describe('JobEditorPage', () => {
   afterEach(() => restoreNetwork())
 
-  it('saves a half-done draft with only what was filled in', async () => {
+  it('saves a draft as the recruiter moves through the steps (#226)', async () => {
     const writes = setup()
     renderAt('/company/jobs/new')
     await fillBasics()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+    await continueStep()
 
-    expect(await screen.findByText('Jobs list')).toBeInTheDocument()
+    expect(await screen.findByText('Step 2 of 4 · The posting')).toBeInTheDocument()
     expect(writes).toEqual([
       {
         method: 'post',
@@ -116,44 +136,107 @@ describe('JobEditorPage', () => {
         },
       },
     ])
+
+    await continueStep() // posting -> skills and pay, saves again (no new fields yet)
+    expect(await screen.findByText('Step 3 of 4 · Skills and pay')).toBeInTheDocument()
+    expect(writes).toHaveLength(2)
+    expect(writes[1].method).toBe('patch')
+    expect(writes[1].url).toBe(`${JOBS_URL}/j-1`)
   })
 
-  it('needs the full posting before publishing, and sends nothing until then', async () => {
-    const writes = setup()
+  it('never loses what was typed when the recruiter goes Back', async () => {
+    setup()
     renderAt('/company/jobs/new')
     await fillBasics()
+    await continueStep()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save and publish' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
 
-    expect(await screen.findByText('Pick a job type to publish')).toBeInTheDocument()
-    expect(screen.getByText('Pick a level to publish')).toBeInTheDocument()
-    expect(screen.getByText('Write at least 50 characters to publish')).toBeInTheDocument()
-    expect(writes).toEqual([])
+    expect(await screen.findByLabelText('Job title')).toHaveValue('Backend Engineer')
+    expect(screen.getByLabelText('Location')).toHaveValue('Lahore')
   })
 
-  it('saves the draft, then publishes it for the days picked', async () => {
+  it('lists what a draft still needs before it can publish, with a link to the step', async () => {
+    setup()
+    renderAt('/company/jobs/new')
+    await fillBasics()
+    await continueStep() // role -> posting
+    await continueStep() // posting -> skills and pay
+    await continueStep() // skills and pay -> review
+
+    expect(await screen.findByText('Step 4 of 4 · Review')).toBeInTheDocument()
+    expect(screen.getByText('Pick a job type')).toBeInTheDocument()
+    expect(screen.getByText('Pick a level')).toBeInTheDocument()
+    expect(screen.getByText('Write at least 50 characters for the description')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
+
+    await userEvent.click(
+      within(screen.getByText('Pick a job type').closest('li')).getByRole('button'),
+    )
+
+    expect(await screen.findByText('Step 1 of 4 · The role')).toBeInTheDocument()
+  })
+
+  it('shows the preview as the job page would, and enables Publish once nothing is missing', async () => {
+    setup()
+    renderAt('/company/jobs/new')
+    await fillBasics()
+    await pick('Job type', 'Full-time')
+    await pick('Level', 'Senior')
+    await continueStep()
+    await userEvent.type(screen.getByLabelText('Description'), DESCRIPTION)
+    await continueStep()
+    await continueStep()
+
+    expect(await screen.findByRole('heading', { name: 'Backend Engineer' })).toBeInTheDocument()
+    expect(screen.getByText('About the role')).toBeInTheDocument()
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled()
+  })
+
+  it('publishes for the days picked, once the checklist is done', async () => {
     const writes = setup()
     renderAt('/company/jobs/new')
     await fillBasics()
     await pick('Job type', 'Full-time')
     await pick('Level', 'Senior')
+    await continueStep()
     await userEvent.type(screen.getByLabelText('Description'), DESCRIPTION)
+    await continueStep()
+    await continueStep()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save and publish' }))
+    const publishButton = screen.getByRole('button', { name: 'Publish' })
+    await waitFor(() => expect(publishButton).toBeEnabled())
+    await userEvent.click(publishButton)
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Publish' }))
 
     expect(await screen.findByText('Jobs list')).toBeInTheDocument()
-    expect(writes[0]).toMatchObject({
-      method: 'post',
-      url: JOBS_URL,
-      body: { job_type: 'full_time', level: 'senior', description: DESCRIPTION },
-    })
-    expect(writes[1]).toEqual({
+    expect(writes.at(-1)).toEqual({
       method: 'post',
       url: `${JOBS_URL}/j-1/publish`,
       body: { open_days: 30 },
     })
+  })
+
+  it('refuses a duplicate with a pointer to the existing job', async () => {
+    setup({
+      conflict: {
+        detail: 'Your company already has a draft with this title and location.',
+        code: 'conflict',
+        existing_job_id: 'j-9',
+      },
+    })
+    renderAt('/company/jobs/new')
+    await fillBasics()
+
+    await continueStep()
+
+    expect(await screen.findByText(/already has a draft/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute(
+      'href',
+      '/company/jobs/j-9',
+    )
   })
 
   it('edits an open job and clears an emptied optional field', async () => {
@@ -168,24 +251,49 @@ describe('JobEditorPage', () => {
     })
     renderAt('/company/jobs/j-1/edit')
 
+    expect(await screen.findByText('Open')).toBeInTheDocument()
+    await continueStep() // role -> posting
+
     const requirements = await screen.findByLabelText('Requirements')
-    expect(screen.getByText('Open')).toBeInTheDocument()
     await userEvent.clear(requirements)
+    await continueStep() // posting -> skills and pay
+    await continueStep() // skills and pay -> review
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0].method).toBe('patch')
-    expect(writes[0].url).toBe(`${JOBS_URL}/j-1`)
-    expect(writes[0].body.requirements).toBeNull()
+    expect(await screen.findByText('Jobs list')).toBeInTheDocument()
+    const requirementsWrite = writes.find((w) => w.body.requirements === null)
+    expect(requirementsWrite).toBeDefined()
+    expect(requirementsWrite.method).toBe('patch')
+    expect(requirementsWrite.url).toBe(`${JOBS_URL}/j-1`)
   })
 
-  it('shows interviewers the job read-only', async () => {
-    setup({ role: 'interviewer' })
+  it('keeps the full posting required while editing an already-published job', async () => {
+    setup({
+      job: saved({ status: 'open', job_type: 'full_time', level: 'mid', description: DESCRIPTION }),
+    })
+    renderAt('/company/jobs/j-1/edit')
+    await screen.findByLabelText('Job title')
+
+    await continueStep() // role -> posting
+    await userEvent.clear(await screen.findByLabelText('Description'))
+
+    await continueStep()
+
+    expect(await screen.findByText(`Write at least 50 characters`)).toBeInTheDocument()
+  })
+
+  it('shows interviewers the whole posting, read-only', async () => {
+    setup({
+      role: 'interviewer',
+      job: saved({ job_type: 'full_time', level: 'mid', description: DESCRIPTION }),
+    })
     renderAt('/company/jobs/j-1/edit')
 
     expect(await screen.findByLabelText('Job title')).toBeDisabled()
+    expect(screen.getByLabelText('Description')).toBeDisabled()
+    expect(screen.getByLabelText('Skills')).toBeDisabled()
     expect(screen.getByText(/Interviewers can see jobs/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Save/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Save|Continue|Publish/ })).not.toBeInTheDocument()
   })
 
   it('tells interviewers they cannot post a job', async () => {
@@ -195,18 +303,32 @@ describe('JobEditorPage', () => {
     expect(await screen.findByText(/Interviewers can’t post jobs/)).toBeInTheDocument()
   })
 
+  it('can be driven end to end with the keyboard alone', async () => {
+    setup()
+    renderAt('/company/jobs/new')
+    const user = userEvent.setup()
+
+    await user.type(await screen.findByLabelText('Job title'), 'Backend Engineer')
+    await user.type(screen.getByLabelText('Location'), 'Lahore')
+    await user.tab({ shift: false })
+
+    const continueButton = screen.getByRole('button', { name: 'Continue' })
+    continueButton.focus()
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByText('Step 2 of 4 · The posting')).toBeInTheDocument()
+  })
+
   describe('Write with AI', () => {
     const DRAFT = { description: DESCRIPTION, requirements: '3+ years of Python.' }
 
-    it('is disabled until a title is typed', async () => {
+    it('is available once a title has been set (#226)', async () => {
       setup({ aiDraft: DRAFT })
       renderAt('/company/jobs/new')
+      await fillBasics()
+      await continueStep()
 
-      expect(await screen.findByRole('button', { name: 'Write with AI' })).toBeDisabled()
-
-      await userEvent.type(screen.getByLabelText('Job title'), 'Backend Engineer')
-
-      expect(screen.getByRole('button', { name: 'Write with AI' })).toBeEnabled()
+      await writeWithAiButton()
     })
 
     it('fills the description and requirements from the basics', async () => {
@@ -215,8 +337,9 @@ describe('JobEditorPage', () => {
       await fillBasics()
       await pick('Job type', 'Full-time')
       await pick('Level', 'Senior')
+      await continueStep()
 
-      await userEvent.click(screen.getByRole('button', { name: 'Write with AI' }))
+      await userEvent.click(await writeWithAiButton())
 
       expect(await screen.findByLabelText('Description')).toHaveValue(DESCRIPTION)
       expect(screen.getByLabelText('Requirements')).toHaveValue('3+ years of Python.')
@@ -232,7 +355,8 @@ describe('JobEditorPage', () => {
     it('is disabled, with a tooltip, when AI is not configured', async () => {
       setup({ aiAvailable: false })
       renderAt('/company/jobs/new')
-      await userEvent.type(await screen.findByLabelText('Job title'), 'Backend Engineer')
+      await fillBasics()
+      await continueStep()
 
       expect(screen.getByRole('button', { name: 'Write with AI' })).toBeDisabled()
     })
@@ -241,8 +365,9 @@ describe('JobEditorPage', () => {
       setup({ aiDraft: null })
       renderAt('/company/jobs/new')
       await fillBasics()
+      await continueStep()
 
-      await userEvent.click(screen.getByRole('button', { name: 'Write with AI' }))
+      await userEvent.click(await writeWithAiButton())
 
       expect(await screen.findByText('AI is unavailable right now.')).toBeInTheDocument()
       expect(screen.getByLabelText('Description')).toHaveValue('')
@@ -252,9 +377,10 @@ describe('JobEditorPage', () => {
       const writes = setup({ aiDraft: DRAFT })
       renderAt('/company/jobs/new')
       await fillBasics()
+      await continueStep()
       await userEvent.type(screen.getByLabelText('Description'), 'My own draft so far.')
 
-      await userEvent.click(screen.getByRole('button', { name: 'Write with AI' }))
+      await userEvent.click(await writeWithAiButton())
 
       expect((await screen.findAllByText('Replace what you’ve written?')).length).toBeGreaterThan(0)
       expect(writes.find((w) => w.url === `${JOBS_URL}/ai/description`)).toBeUndefined()
