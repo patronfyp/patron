@@ -17,6 +17,7 @@ that company (Employee Referral), or a verified alumnus of their university
 |---|---|
 | this README | setting the project up, or looking for a command |
 | [docs/STANDARDS.md](docs/STANDARDS.md) | before writing your first feature — architecture, naming, API design, security, accessibility, Definition of Done |
+| [docs/SECURITY.md](docs/SECURITY.md) | what is protected and what is not — threat model, controls and where they live, known gaps, how to report a vulnerability |
 | [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) | before your first branch — branching, commits, PRs, reviews, and fixes for common Git errors |
 | [docs/AGILE_PLAN.md](docs/AGILE_PLAN.md) | who does what, the sprint calendar to May 2027, and how work is tracked on GitHub |
 | [docs/DOCUMENTATION_GUIDE.md](docs/DOCUMENTATION_GUIDE.md) | what to write and when — SRS, ADRs, API descriptions, user manual, sprint reports |
