@@ -1192,6 +1192,8 @@ where the prop isn't obvious from its name.
 
 Non-negotiable, in a product handling identity and employment verification.
 
+The full picture - threats, every control and where it lives, known gaps, reporting a vulnerability and rotating secrets - is in [SECURITY.md](SECURITY.md). Keep it true: a change to a control updates that file in the same PR.
+
 | # | Rule | Detail |
 |---|---|---|
 | 1 | Never commit secrets | `.env` is git-ignored. If one leaks: rotate it first, then clean history |
