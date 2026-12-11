@@ -1,0 +1,54 @@
+name: CodeQL
+
+# GitHub's code scanner reads our Python and JavaScript for dangerous patterns
+# (injection, unsafe file access, weak crypto, ...) and lists what it finds under
+# the repository's Security tab (#222). It runs on every pull request, on every
+# push to the long-lived branches, and once a week, because new rules are added
+# over time and old code can start to match them.
+#
+# Do not also switch on "Code scanning: default setup" in the repository
+# settings: the two would scan the same code twice.
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  schedule:
+    # Mondays, 03:00 UTC.
+    - cron: "0 3 * * 1"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read the code; write only the scan results to the Security tab.
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Python is the backend; javascript-typescript covers the React frontend.
+        # Neither needs a build step, so CodeQL reads the source directly.
+        language: [python, javascript-typescript]
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Start CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Scan
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          category: "/language:${{ matrix.language }}"

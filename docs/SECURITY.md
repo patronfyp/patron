@@ -47,6 +47,11 @@ Who could attack what, and what stops each.
 | **Logging** | Request id on every line; path only, never the query string (it can hold OAuth codes and reset tokens); no bodies | `backend/app/core/logging.py` |
 | **Secrets in the repository** | `.env` files are git-ignored; `.env.example` has placeholders only; the app will not start with the placeholder key | `.gitignore`, `backend/.env.example`, `backend/app/core/config.py` |
 | **Static analysis and tests** | ruff with bandit rules, a full test suite against a real PostgreSQL on every pull request, one review before merge, no direct pushes to `main` or `develop` | `.github/workflows/ci.yml`, [GIT_WORKFLOW.md](GIT_WORKFLOW.md) |
+| **Code scanning** | CodeQL reads the Python and the JavaScript for dangerous patterns on every pull request, on pushes to `develop` and `main`, and weekly; results are in the repository's Security tab | `.github/workflows/codeql.yml` |
+| **Dependency updates** | Dependabot checks npm, uv and the GitHub Actions weekly and opens one pull request for the minor and patch updates, and one for each major | `.github/dependabot.yml` |
+| **Least-privilege CI** | The CI token can only read the repository; every action is pinned to a commit, not a tag, so a moved tag cannot change what runs | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml` |
+
+On 11 December 2026 `npm audit` and `uv audit` both reported no known vulnerabilities, after moving `vitest` (and its coverage plugin) to 4.1.12 and `mako` to 1.4.3. These were the three moderate advisories in the test tool and the Mako path-traversal advisory, which only affects Windows; all four are fixed, not accepted.
 
 ## 3. Personal data and leaving Patron
 
@@ -71,7 +76,7 @@ Honest list. Each has a reason and a plan; none is hidden.
 | **Login of an unknown email is faster than a wrong password** (no hash is computed) | A small timing difference; mitigated by the login limits | Compute a dummy hash for unknown emails |
 | **Employment letters count as proof while "pending", and nothing ever reviews them** | Referrer onboarding accepts a letter that has not been rejected, on the idea that a person reviews it later; no review screen exists, so none is ever rejected and anyone can upload any PDF as a letter | Build the admin review screen (the `admin` role exists), or stop counting pending letters and keep only the verified work email |
 | **Photos are public by URL** | Deliberate, like a LinkedIn picture; names are random and unlisted | Keep, state in the Privacy page (done) |
-| **Dependencies are not scanned** | GitHub's scanners are not switched on yet | #222: Dependabot, CodeQL, secret scanning, least-privilege CI token |
+| **Repository switches that need an admin are not on yet** | Dependabot alerts and security updates, secret scanning with push protection, and private vulnerability reporting are repository settings; only an admin (Sir) can switch them on. Weekly update pull requests and CodeQL already run without them | Sir switches them on (checklist in the pull request for #222); this row is then removed |
 | **Frontend security headers and CSP** | The static frontend host does not exist yet; the API already sends its headers | Set CSP and the same headers on the frontend host at deployment |
 | **Access tokens already issued live up to 15 minutes after sign-out** | Stateless tokens cannot be recalled without a lookup on every request | Accepted; short lifetime is the control |
 | **A script running on the page can still act while it is open** | `httpOnly` stops stealing the token, not acting in place | Strict CSP at deployment; keep dependencies updated |
