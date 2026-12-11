@@ -110,11 +110,12 @@ function PrivacyPage() {
 
       <h2>Deleting or exporting your data</h2>
       <p>
-        The service can delete your account and give you a copy of your data (a JSON file with your
+        In <strong>Settings</strong> you can download a copy of your data (a JSON file with your
         account, profile, CVs, connections, recommendations and referrals, verification records,
-        saved jobs and notifications). The buttons in Settings are still being added. Until then,
-        email us at <strong>privacy@patron.app</strong> from your account’s address and we will do
-        either by hand.
+        saved jobs and notifications) and delete your account. Deleting asks for your password again
+        (or your email, if you sign in with LinkedIn only) and cannot be undone. If you cannot sign
+        in, email us at <strong>privacy@patron.app</strong> from your account’s address and we will
+        do either by hand.
       </p>
 
       <h2>Contact</h2>
