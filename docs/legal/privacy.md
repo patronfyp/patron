@@ -77,10 +77,11 @@ before it is saved anywhere; nothing an AI drafts is submitted on its own.
 
 ## Deleting or exporting your data
 
-The service can delete your account and give you a copy of your data (a JSON
-file with your account, profile, CVs, connections, recommendations and
-referrals, verification records, saved jobs and notifications). The buttons
-in Settings are still being added. Until then, email us at
+In **Settings** you can download a copy of your data (a JSON file with your
+account, profile, CVs, connections, recommendations and referrals,
+verification records, saved jobs and notifications) and delete your account.
+Deleting asks for your password again (or your email, if you sign in with
+LinkedIn only) and cannot be undone. If you cannot sign in, email us at
 **privacy@patron.app** from your account's address and we will do either by
 hand.
 
