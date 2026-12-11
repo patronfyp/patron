@@ -8,6 +8,16 @@ on:
   push:
     branches: [develop, main]
 
+# The job only reads the repository. Without this line it gets the repository's
+# default token, which can write; if a step were ever hijacked, a read-only token
+# limits the damage (#222).
+permissions:
+  contents: read
+
+# Actions are pinned to a commit, not a tag: a tag can be moved to different
+# code later, a commit cannot. The comment says which version it is; Dependabot
+# keeps both up to date.
+
 # If you push twice in a row, cancel the first run - only the latest commit
 # matters, and it keeps the queue short.
 concurrency:
@@ -23,10 +33,10 @@ jobs:
         working-directory: frontend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           # Caches ~/.npm between runs, keyed on the lockfile.
@@ -85,10 +95,10 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
