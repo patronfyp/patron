@@ -31,6 +31,7 @@ from app.core.email_layout import compose
 from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
 from app.core.llm import LLMClient
 from app.core.rate_limit import CV_PDFS_PER_USER, RateLimiter
+from app.core.redaction import redact
 from app.core.storage import FileStorage
 from app.core.uploads import FileKind
 from app.modules.ai.models import AiTaskKind
@@ -754,16 +755,68 @@ async def read_candidate_cv(
 
 # --- "Draft with AI" (#146, Module 10.3) ------------------------------------
 
+# Stands for the candidate's name, which the model is never given (ADR 0027).
+_NAME_SLOT = "CANDIDATE_NAME"
+
+_SHARED = {
+    VerificationKind.UNIVERSITY: "both have a verified email at the same university",
+    VerificationKind.EMPLOYER: "both have a verified email at the same employer",
+}
+
 _DRAFT_TASK = AiTask(
     kind=AiTaskKind.RECOMMENDATION_DRAFT,
     instructions=(
-        "You help someone write a recommendation for a candidate applying to "
-        "a job. Given the candidate's headline, bio and skills, and the job's "
-        "title and requirements, write a short, specific, first-person draft "
-        "recommendation (as if the recommender wrote it) connecting the "
-        "candidate's background to what the role needs. Do not invent facts "
-        "not given, invent a working relationship, or mention anything about "
-        "contacting the candidate. "
+        "You help someone write a recommendation for a candidate applying to a "
+        "job. The data has the candidate's profile, the job, matched_skills "
+        "(skills the job asks for that the candidate lists), verified_in_common "
+        "(what the platform has checked the writer and candidate share, often "
+        "nothing) and candidate_note (what the candidate wrote when asking). "
+        "Write a first-person draft, as the recommender, of 120 to 180 words in "
+        "2 or 3 short paragraphs: say who you recommend and for which role; "
+        "connect two or three of their strengths to specific things the job "
+        "requires, naming matched skills; close with a clear recommendation. "
+        "Use only facts in the data. Do not invent projects, numbers, years or "
+        "how the two know each other. verified_in_common only means they share "
+        "that place: never claim they worked or studied together. The note is "
+        "the candidate's own claim: use what is relevant, but do not present it "
+        "as something the writer saw. Write plainly, with no empty praise such "
+        'as "hardworking", "team player" or "passionate". '
+        f"You are not given the candidate's name: write {_NAME_SLOT} where it "
+        'first belongs, and "they" after that. Never write [name] or mention '
+        "contact details. "
+        'Reply as JSON: {"recommendation": "..."}.'
+    ),
+    output=RecommendationDraft,
+)
+
+# A referral is an employee vouching to their own hiring team, not a reference.
+_REFERRAL_DRAFT_TASK = AiTask(
+    kind=AiTaskKind.REFERRAL_DRAFT,
+    instructions=(
+        "You help an employee write a referral: a short note to their own "
+        "company's hiring team, putting a candidate forward for an open role. The "
+        "writer works at the company in the data. The data also has the "
+        "candidate's profile, the job, matched_skills (skills the job asks for "
+        "that the candidate lists), verified_in_common (what the platform has "
+        "checked the writer and candidate share, often nothing) and "
+        "candidate_note (what the candidate wrote when asking). "
+        "Write a first-person draft, as the employee, of 70 to 120 words in 1 or "
+        "2 short paragraphs: open by saying whom you are referring and for which "
+        "role; give the one or two strongest reasons they fit what the job "
+        "requires, naming matched skills; end by asking the hiring team to "
+        "consider them for an interview. It is a note to colleagues, so be "
+        "direct: no greeting, no sign-off, and not the style of a reference "
+        "letter. "
+        "Use only facts in the data. Do not invent projects, numbers, years or "
+        "how the two know each other. verified_in_common only means they share "
+        "that place: never claim they worked or studied together. The note is "
+        "the candidate's own claim: if you use it, say that they told you, as in "
+        '"they tell me they ...". Say nothing about the company\'s tools, team or '
+        "plans beyond what the job lists. Write plainly, with no empty praise such "
+        'as "hardworking", "team player" or "passionate". '
+        f"You are not given the candidate's name: write {_NAME_SLOT} where it "
+        'first belongs, and "they" after that. Never write [name] or mention '
+        "contact details. "
         'Reply as JSON: {"recommendation": "..."}.'
     ),
     output=RecommendationDraft,
@@ -778,23 +831,40 @@ async def draft_recommendation(
     endorsement_id: uuid.UUID,
     kind: Kind = RECOMMENDATION,
 ) -> RecommendationDraft:
-    """A draft from the candidate's profile and the job's requirements - no
-    contact details go in. The endorser edits it before submitting."""
-    endorsement, job, _ = await _as(session, user, endorsement_id, "endorser", kind)
+    """A draft from the candidate's profile, their note and the job - no names
+    or contact details go in. The endorser edits it before submitting.
+    A referral has its own prompt, and also names the company hiring."""
+    endorsement, job, company = await _as(session, user, endorsement_id, "endorser", kind)
     _waiting(endorsement, EndorsementStatus.REQUESTED)
     if not _job_open(job):
         raise ConflictError(_JOB_CLOSED)
     candidate = await profiles.get_public_profile(session, endorsement.candidate_id)
+    shared = await connections.shared_verifications(session, user.id, endorsement.candidate_id)
+
+    def safe(text: str | None) -> str | None:
+        return redact(text, candidate.full_name, user.full_name) if text else None
+
+    listed = {skill.lower() for skill in candidate.skills}
     data = {
         "candidate": {
-            "headline": candidate.headline,
-            "bio": candidate.bio,
+            "headline": safe(candidate.headline),
+            "bio": safe(candidate.bio),
             "skills": candidate.skills,
-            "job_title": candidate.job_title,
+            "job_title": safe(candidate.job_title),
         },
-        "job": {"title": job.title, "requirements": job.requirements},
+        "job": {"title": job.title, "requirements": job.requirements, "skills": job.skills},
+        "matched_skills": [skill for skill in job.skills if skill.lower() in listed],
+        "verified_in_common": sorted(_SHARED[kind] for kind in shared if kind in _SHARED),
+        "candidate_note": safe(endorsement.request_note),
     }
-    return await ai_ask(session, llm, limiter, user.id, _DRAFT_TASK, data)
+    task = _DRAFT_TASK
+    if kind is REFERRAL:
+        task = _REFERRAL_DRAFT_TASK
+        data["company"] = company.name
+    draft = await ai_ask(session, llm, limiter, user.id, task, data)
+    # Put in here, after the model and the cache have had their turn.
+    text = draft.recommendation.replace(_NAME_SLOT, candidate.full_name)
+    return RecommendationDraft(recommendation=text)
 
 
 # --- what a company sees (#147, Module 5C.1) -----------------------------------

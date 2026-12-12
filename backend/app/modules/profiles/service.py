@@ -1,6 +1,5 @@
 """Business rules for the profiles module."""
 
-import re
 import uuid
 from datetime import UTC, datetime
 
@@ -12,6 +11,7 @@ from app.core.exceptions import NotFoundError, UnprocessableError
 from app.core.llm import LLMClient
 from app.core.pdf import extract_text, page_count
 from app.core.rate_limit import RateLimiter
+from app.core.redaction import redact
 from app.core.storage import FileStorage
 from app.core.uploads import FileKind, read_upload
 from app.modules.ai.models import AiTaskKind
@@ -24,13 +24,20 @@ from app.modules.skills import service as skills_service
 from app.modules.verification import repository as verification_repository
 from app.modules.verification.models import DocumentStatus, VerificationKind
 
-from . import repository
+from . import ats, repository
 from .models import (
     REFERRER_ONBOARDING_STEP_COUNT,
     Profile,
     onboarding_step_count,
 )
-from .schemas import CvReview, ProfileUpdate, PublicProfileRead, photo_url
+from .schemas import (
+    AtsCheck,
+    CvFeedback,
+    CvReview,
+    ProfileUpdate,
+    PublicProfileRead,
+    photo_url,
+)
 
 _PHOTO_TYPES = {FileKind.JPEG, FileKind.PNG}
 _CV_TYPES = {FileKind.PDF, FileKind.DOCX}
@@ -278,63 +285,40 @@ async def get_profile(session: AsyncSession, user_id: uuid.UUID) -> Profile | No
 MAX_CV_REVIEW_PAGES = 10
 _MAX_REVIEW_CHARS = 15_000
 
-_EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-# A run of digits with the usual separators, on one line.
-_PHONE_IN_TEXT_PATTERN = re.compile(r"\+?\d[\d\-() \t]{7,}\d")
-# Fewer digits than this is something else: "2019 - 2023" has eight.
-_MIN_PHONE_DIGITS = 9
-# Personal pages spell the name out in their address.
-_PROFILE_LINK_PATTERN = re.compile(
-    r"(?:https?://)?(?:www\.)?(?:linkedin|github)\.com/\S+", re.IGNORECASE
-)
-
 _REVIEW_TASK = AiTask(
     kind=AiTaskKind.CV_REVIEW,
     instructions=(
-        "You review a candidate's CV for a hiring platform. You are given its "
-        "text, with the name, email and phone already redacted. Find: weak "
-        "sections (vague, too short, or missing - e.g. no summary, no quantified "
-        "impact); missing keywords a recruiter would search for, given the roles "
-        "and skills the CV already shows; formatting issues (inconsistent dates, "
-        "no section headings, walls of text); and an ATS score from 0 to 100 for "
-        "how well an applicant-tracking system would parse and rank it. Also list "
-        "skills clearly shown in the text that are worth adding to the profile. "
-        "Never invent experience, employers or skills that are not in the text. "
-        "Keep each point short and specific, at most 10 of each. "
-        'Reply as JSON: {"ats_score": 0-100, "weak_sections": ["..."], '
-        '"missing_keywords": ["..."], "formatting_issues": ["..."], '
-        '"suggested_skills": ["..."]}.'
+        "You review a candidate's CV for a hiring platform, as a recruiter who "
+        "wants them to improve it. You are given the text read from their PDF. "
+        "[name], [email], [phone] and [link] mark details we removed: they are "
+        "not problems. A separate score already checks section headings, bullet "
+        "points, length and contact details, so spend your points on the "
+        "content. weak_sections: the weakest parts, each naming the section or "
+        "quoting a few words of the line, saying what is wrong and how to fix "
+        "it. missing_keywords: single skills or terms a recruiter would search "
+        "for, for the kind of role this CV aims at, that the text never mentions; "
+        "the candidate adds only those they really have. formatting_issues: only "
+        "what the text itself shows, such as mixed date styles, spelling "
+        "mistakes or long paragraphs; you cannot see layout, fonts or colours. "
+        "suggested_skills: skills the text clearly shows. "
+        "Never invent experience, employers or skills. Do not repeat a point. "
+        "At most 6 per list, most important first; each point one sentence "
+        "under 150 characters. An empty list is fine when there is nothing "
+        "worth saying. "
+        'Reply as JSON: {"weak_sections": ["..."], "missing_keywords": ["..."], '
+        '"formatting_issues": ["..."], "suggested_skills": ["..."]}.'
     ),
-    output=CvReview,
+    output=CvFeedback,
 )
-
-
-def _phone_or_not(match: re.Match[str]) -> str:
-    found = match.group()
-    return "[phone]" if sum(c.isdigit() for c in found) >= _MIN_PHONE_DIGITS else found
-
-
-def _redact(text: str, user: User) -> str:
-    """Strips what a CV's header naturally has: email, phone, personal links and
-    the candidate's name - whole, split across lines, or one part of it, since a
-    CV rarely writes the name exactly as the account does."""
-    redacted = _EMAIL_PATTERN.sub("[email]", text)
-    redacted = _PROFILE_LINK_PATTERN.sub("[link]", redacted)
-    redacted = _PHONE_IN_TEXT_PATTERN.sub(_phone_or_not, redacted)
-    parts = user.full_name.split()
-    if parts:
-        whole = r"\s+".join(re.escape(part) for part in parts)
-        words = [rf"\b{re.escape(part)}\b" for part in parts if len(part) >= 3]
-        redacted = re.sub("|".join([whole, *words]), "[name]", redacted, flags=re.IGNORECASE)
-    return redacted
 
 
 async def review_cv(
     session: AsyncSession, llm: LLMClient, limiter: RateLimiter, user: User, storage: FileStorage
 ) -> CvReview:
     """AI feedback on the candidate's own uploaded CV - weak sections, missing
-    keywords, formatting issues, an ATS score - and skills it suggests adding
-    to the profile. Nothing is added until the candidate confirms (#149)."""
+    keywords, formatting issues - and skills it suggests adding to the profile,
+    with a rule-based ATS score. Nothing is added until the candidate confirms
+    (#149)."""
     profile = await get_or_create_profile(session, user)
     data = await storage.read(profile.cv_key) if profile.cv_key else None
     if data is None or profile.cv_key is None:
@@ -359,11 +343,18 @@ async def review_cv(
     except Exception:
         raise UnprocessableError(unreadable) from None
 
-    redacted = _redact(text, user).strip()[:_MAX_REVIEW_CHARS]
+    redacted = redact(text, user.full_name).strip()[:_MAX_REVIEW_CHARS]
     if not redacted:
         raise UnprocessableError("Could not read text from this CV. Try re-uploading it.")
 
-    review = await ai_ask(session, llm, limiter, user.id, _REVIEW_TASK, {"cv_text": redacted})
+    feedback = await ai_ask(session, llm, limiter, user.id, _REVIEW_TASK, {"cv_text": redacted})
     have = {skill.strip().lower() for skill in profile.skills}
-    new_skills = [skill for skill in review.suggested_skills if skill.strip().lower() not in have]
-    return review.model_copy(update={"suggested_skills": new_skills})
+    new_skills = [skill for skill in feedback.suggested_skills if skill.strip().lower() not in have]
+    # Scored here, on the unredacted text, which never leaves the server.
+    checks = ats.checks(text)
+    return CvReview(
+        **feedback.model_dump(exclude={"suggested_skills"}),
+        suggested_skills=new_skills,
+        ats_score=sum(check.points for check in checks),
+        ats_checks=[AtsCheck.model_validate(check) for check in checks],
+    )

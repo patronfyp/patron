@@ -23,6 +23,7 @@ from app.core.exceptions import (
 )
 from app.core.llm import LLMClient
 from app.core.rate_limit import RateLimiter
+from app.core.redaction import redact
 from app.modules.ai.models import AiTaskKind
 from app.modules.ai.service import AiTask
 from app.modules.ai.service import ask as ai_ask
@@ -403,11 +404,21 @@ async def unsave_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> No
 _DESCRIPTION_TASK = AiTask(
     kind=AiTaskKind.JOB_DESCRIPTION,
     instructions=(
-        "You write job postings for a hiring platform. Given a role's title, "
-        "level, job type, work mode, skills and the recruiter's own notes, "
-        "write a complete, professional job description and a separate "
-        "requirements list. Do not invent a company name, salary, benefits "
-        "or location - describe only the role itself. "
+        "You write job postings for a hiring platform in Pakistan. Given a "
+        "role's title, level, job type, work mode, skills, the recruiter's own "
+        "notes and the company's industry and size, write two plain-text "
+        "fields, with no markdown. description (120 to 220 words): one short "
+        "paragraph on what the role is for, a blank line, then the line "
+        '"What you will do:" and 4 to 6 lines each starting with "- ". '
+        "requirements (60 to 120 words): 4 to 7 lines each starting with "
+        '"- ", what a candidate must have; add the line "Nice to have:" and up '
+        "to 3 more lines only if the notes or skills support them. Match the "
+        "expectations to the level: never ask a junior or intern for years of "
+        "experience. Include what the notes ask for. Do not invent a company "
+        "name, products, salary, benefits, location or years of experience that "
+        'nothing supports. No buzzwords such as "rockstar", "ninja", '
+        '"fast-paced" or "passionate", and nothing about age, gender, marital '
+        "status or religion. "
         'Reply as JSON: {"description": "...", "requirements": "..."}.'
     ),
     output=JobDescriptionDraft,
@@ -423,8 +434,13 @@ async def draft_description(
 ) -> JobDescriptionDraft:
     """A description + requirements draft from the role's basic details. The
     recruiter edits it before anything is saved (#141)."""
-    await _company_id(session, user, write=True)
+    company_id = await _company_id(session, user, write=True)
+    company = await companies_repository.get(session, company_id)
     data = payload.model_dump(mode="json", exclude_none=True)
+    if payload.notes:
+        data["notes"] = redact(payload.notes)
+    # Enough to set the tone. Not the name, so nothing is "known" about them.
+    data["company"] = {"industry": company.industry, "size": f"{company.size} people"}
     return await ai_ask(session, llm, limiter, user.id, _DESCRIPTION_TASK, data)
 
 

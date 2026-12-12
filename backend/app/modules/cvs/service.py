@@ -265,10 +265,15 @@ _TAILOR_TASK = AiTask(
         "summary for this job to put on the CV itself (two to four sentences, "
         "under 600 characters, using only facts from the CV, written as a CV "
         "summary: no 'you' and no 'I'); the skills the job lists that the CV "
-        "does not, if the CV's experience shows them; and up to five short, "
-        "specific suggestions for what to bring forward or reword. Never invent "
-        "experience, employers, numbers or skills. Only the suggestions speak "
-        "to them, as 'you'. "
+        "does not, if the CV's experience shows them; and up to five "
+        "suggestions, the most useful first. Each suggestion is one sentence "
+        "under 250 characters that names where to change (the summary, the "
+        "skills, or an experience or project entry by its title), says what to "
+        "bring forward, reword or cut, and which job requirement it answers. "
+        "No general advice that would fit any CV. If the job needs something "
+        "the CV does not show, say so plainly rather than suggesting they claim "
+        "it. Never invent experience, employers, numbers or skills. Only the "
+        "suggestions speak to them, as 'you'. "
         'Reply as JSON: {"summary": "...", "skills_to_add": ["..."], '
         '"suggestions": ["..."]}.'
     ),
