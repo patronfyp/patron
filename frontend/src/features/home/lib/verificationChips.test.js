@@ -38,4 +38,10 @@ describe('verificationChips', () => {
       ['Verify employer', 'todo'],
     ])
   })
+
+  it('links a step still to do to where it is done, and nothing else', () => {
+    const chips = verificationChips({ ...none, university_email: { email: 'a@lums.edu.pk' } })
+
+    expect(chips.map((chip) => chip.to)).toEqual([undefined, '/profile/edit#emails'])
+  })
 })

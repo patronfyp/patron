@@ -31,10 +31,13 @@ import {
 } from '@/features/recommendations'
 
 import AppLayout from '../layouts/AppLayout'
+import NotFoundPage from '../pages/NotFoundPage'
+import RouteErrorPage from '../pages/RouteErrorPage'
 
 import ProtectedRoute from './ProtectedRoute'
 
-export const router = createBrowserRouter([
+// Every top-level route shows the same error page if something on it fails to render.
+const routes = [
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
@@ -57,88 +60,156 @@ export const router = createBrowserRouter([
           {
             path: 'connections',
             element: <ConnectionsPage />,
-            handle: { breadcrumb: ['Home', 'Connections'], title: 'Your network' },
+            handle: {
+              breadcrumb: [{ label: 'Home', to: '/' }, 'Connections'],
+              title: 'Your network',
+            },
           },
           {
             path: 'jobs',
             element: <JobsBoardPage />,
-            handle: { breadcrumb: ['Home', 'Jobs'], title: 'Jobs' },
+            handle: { breadcrumb: [{ label: 'Home', to: '/' }, 'Jobs'], title: 'Jobs' },
           },
           {
             path: 'jobs/:jobId',
             element: <JobDetailPage />,
-            handle: { breadcrumb: ['Home', 'Jobs', 'Job'], title: null },
+            handle: {
+              breadcrumb: [{ label: 'Home', to: '/' }, { label: 'Jobs', to: '/jobs' }, 'Job'],
+              title: null,
+            },
           },
           {
             path: 'recommendations',
             element: <MyRecommendationsPage />,
-            handle: { breadcrumb: ['Home', 'Recommendations'], title: 'My recommendations' },
+            handle: {
+              breadcrumb: [{ label: 'Home', to: '/' }, 'Recommendations'],
+              title: 'My recommendations',
+            },
           },
           {
             path: 'recommendations/:recommendationId',
             element: <RecommendationDetailPage />,
-            handle: { breadcrumb: ['Home', 'Recommendations', 'Review'], title: null },
+            handle: {
+              breadcrumb: [
+                { label: 'Home', to: '/' },
+                { label: 'Recommendations', to: '/recommendations' },
+                'Review',
+              ],
+              title: null,
+            },
           },
           {
             path: 'referrals',
             element: <MyReferralsPage />,
-            handle: { breadcrumb: ['Home', 'Referrals'], title: 'My referrals' },
+            handle: {
+              breadcrumb: [{ label: 'Home', to: '/' }, 'Referrals'],
+              title: 'My referrals',
+            },
           },
           {
             path: 'referrals/:recommendationId',
             element: <ReferralDetailPage />,
-            handle: { breadcrumb: ['Home', 'Referrals', 'Referral'], title: null },
+            handle: {
+              breadcrumb: [
+                { label: 'Home', to: '/' },
+                { label: 'Referrals', to: '/referrals' },
+                'Referral',
+              ],
+              title: null,
+            },
           },
           {
             path: 'cvs',
             element: <CvListPage />,
-            handle: { breadcrumb: ['Home', 'CV Builder'], title: null },
+            handle: { breadcrumb: [{ label: 'Home', to: '/' }, 'CV Builder'], title: null },
           },
           {
             path: 'cvs/:cvId',
             element: <CvEditorPage />,
-            handle: { breadcrumb: ['Home', 'CV Builder', 'Edit'], title: null },
+            handle: {
+              breadcrumb: [{ label: 'Home', to: '/' }, { label: 'CV Builder', to: '/cvs' }, 'Edit'],
+              title: null,
+            },
           },
           {
             path: 'companies/:companyId',
             element: <CompanyPage />,
-            handle: { breadcrumb: ['Home', 'Companies'], title: null },
+            handle: {
+              breadcrumb: [{ label: 'Home', to: '/' }, { label: 'Jobs', to: '/jobs' }, 'Company'],
+              title: null,
+            },
           },
           {
             path: 'company/jobs',
             element: <CompanyJobsPage />,
-            handle: { breadcrumb: ['Company', 'Jobs'], title: 'Company jobs' },
+            handle: {
+              breadcrumb: [{ label: 'Home', to: '/' }, 'Company jobs'],
+              title: 'Company jobs',
+            },
           },
           {
             path: 'company/jobs/new',
             element: <JobEditorPage />,
-            handle: { breadcrumb: ['Company', 'Jobs', 'New'], title: null },
+            handle: {
+              breadcrumb: [
+                { label: 'Home', to: '/' },
+                { label: 'Company jobs', to: '/company/jobs' },
+                'New job',
+              ],
+              title: null,
+            },
           },
           {
             path: 'company/jobs/:jobId',
             element: <CompanyJobPage />,
-            handle: { breadcrumb: ['Company', 'Jobs', 'Job'], title: null },
+            handle: {
+              breadcrumb: [
+                { label: 'Home', to: '/' },
+                { label: 'Company jobs', to: '/company/jobs' },
+                'Job',
+              ],
+              title: null,
+            },
           },
           {
             path: 'company/jobs/:jobId/edit',
             element: <JobEditorPage />,
-            handle: { breadcrumb: ['Company', 'Jobs', 'Edit'], title: null },
+            handle: {
+              breadcrumb: [
+                { label: 'Home', to: '/' },
+                { label: 'Company jobs', to: '/company/jobs' },
+                'Edit job',
+              ],
+              title: null,
+            },
           },
           // Pages with a heading of their own leave the top bar's out (title: null).
           {
             path: 'profile/edit',
             element: <EditProfilePage />,
-            handle: { breadcrumb: ['Home', 'Profile', 'Edit'], title: null },
+            handle: {
+              breadcrumb: [
+                { label: 'Home', to: '/' },
+                { label: 'Profile', to: '/profile/:me' },
+                'Edit',
+              ],
+              title: null,
+            },
           },
           {
             path: 'profile/:userId',
             element: <ProfilePage />,
-            handle: { breadcrumb: ['Home', 'Profile'], title: null },
+            handle: { breadcrumb: [{ label: 'Home', to: '/' }, 'Profile'], title: null },
           },
           {
             path: 'settings',
             element: <SettingsPage />,
-            handle: { breadcrumb: ['Home', 'Settings'], title: null },
+            handle: { breadcrumb: [{ label: 'Home', to: '/' }, 'Settings'], title: null },
+          },
+          {
+            path: '*',
+            element: <NotFoundPage />,
+            handle: { breadcrumb: [{ label: 'Home', to: '/' }, 'Not found'], title: null },
           },
         ],
       },
@@ -150,4 +221,8 @@ export const router = createBrowserRouter([
       { path: 'start', element: <ResumeOnboardingRedirect /> },
     ],
   },
-])
+]
+
+export const router = createBrowserRouter(
+  routes.map((route) => ({ ...route, errorElement: <RouteErrorPage /> })),
+)

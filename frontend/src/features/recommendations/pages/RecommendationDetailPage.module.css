@@ -142,3 +142,13 @@
 .card .actions {
   margin-top: 20px;
 }
+
+.nameLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.nameLink:hover,
+.nameLink:focus-visible {
+  text-decoration: underline;
+}

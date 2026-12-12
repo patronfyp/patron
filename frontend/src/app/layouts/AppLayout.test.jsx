@@ -110,10 +110,17 @@ describe('AppLayout', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows the user initials on the top bar avatar', () => {
-    renderAt('/')
+  it('shows the user initials on the top bar avatar, which opens the account menu', async () => {
+    const userEvents = userEvent.setup()
+    const router = renderAt('/')
 
-    expect(screen.getByRole('img', { name: 'Abdul Rafay' })).toHaveTextContent('AR')
+    const avatar = screen.getByRole('button', { name: 'Your account, Abdul Rafay' })
+    expect(avatar).toHaveTextContent('AR')
+
+    await userEvents.click(avatar)
+    await userEvents.click(await screen.findByText('Settings'))
+
+    expect(router.state.location.pathname).toBe('/settings')
   })
 })
 

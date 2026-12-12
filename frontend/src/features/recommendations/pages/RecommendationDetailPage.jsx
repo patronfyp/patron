@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { Alert, App, Button, Flex, Input, Spin, Tooltip } from 'antd'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import fileIcon from '@/assets/icons/file-18b.svg'
 import sparkleIcon from '@/assets/icons/sparkle-16.svg'
@@ -340,7 +340,11 @@ function RecommendationDetailPage({ kind = RECOMMENDATION }) {
       <section className={styles.header}>
         <PersonAvatar person={other} />
         <div className={styles.who}>
-          <h1 className={styles.name}>{other.full_name}</h1>
+          <h1 className={styles.name}>
+            <Link to={`/profile/${other.user_id}`} className={styles.nameLink}>
+              {other.full_name}
+            </Link>
+          </h1>
           <p className={styles.subline}>{personSubline(other)}</p>
         </div>
         <RecommendationStatusChip status={recommendation.status} />

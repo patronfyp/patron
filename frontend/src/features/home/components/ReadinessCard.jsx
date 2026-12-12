@@ -34,7 +34,7 @@ const CARD_VARS = {
  * verified, and the next thing to do - from the user's real profile.
  *
  * @param {object} props
- * @param {{ percent: number, nextStep: string | null, remaining: number }} props.strength
+ * @param {{ percent: number, nextStep: string | null, nextPath: string | null, remaining: number }} props.strength
  * @param {import('@/features/verification/api/verification.api').VerificationStatus} props.status
  * @param {string} props.profilePath
  */
@@ -81,9 +81,18 @@ function ReadinessCard({ strength, status, profilePath }) {
         </p>
         <ul className={styles.chips}>
           {verificationChips(status).map((chip) => (
-            <li key={chip.key} className={styles.chip}>
-              <Icon src={chip.icon} size={12} className={styles[chip.tone]} />
-              {chip.label}
+            <li key={chip.key}>
+              {chip.to ? (
+                <Link to={chip.to} className={`${styles.chip} ${styles.chipLink}`}>
+                  <Icon src={chip.icon} size={12} className={styles[chip.tone]} />
+                  {chip.label}
+                </Link>
+              ) : (
+                <span className={styles.chip}>
+                  <Icon src={chip.icon} size={12} className={styles[chip.tone]} />
+                  {chip.label}
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -91,7 +100,7 @@ function ReadinessCard({ strength, status, profilePath }) {
 
       <div className={styles.actions}>
         {done ? null : (
-          <Link to="/profile/edit" className={styles.ivory}>
+          <Link to={strength.nextPath ?? '/profile/edit'} className={styles.ivory}>
             Finish profile
             <Icon src={arrowRightIcon} />
           </Link>

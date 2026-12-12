@@ -12,6 +12,18 @@
   gap: 20px;
 }
 
+.extra {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 20px;
+}
+
+/* A section linked to (#emails) stops below the top bar, not under it. */
+.anchor {
+  scroll-margin-top: 24px;
+}
+
 .heading {
   display: flex;
   align-items: center;

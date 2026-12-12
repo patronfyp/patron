@@ -112,6 +112,17 @@
   color: var(--patron-text-inverse);
 }
 
+/* A step still to do leads to where it is done. */
+.chipLink {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.chipLink:hover,
+.chipLink:focus-visible {
+  border-color: var(--readiness-on-dark);
+}
+
 .verified {
   color: var(--readiness-icon-verified);
 }

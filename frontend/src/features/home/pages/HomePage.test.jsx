@@ -45,8 +45,9 @@ function renderHome(data) {
   )
 }
 
+/** A stat card: a link when it leads somewhere, else a labelled region. */
 function stat(label) {
-  return screen.getByRole('region', { name: label })
+  return screen.queryByRole('link', { name: label }) ?? screen.getByRole('region', { name: label })
 }
 
 describe('HomePage', () => {
@@ -114,6 +115,9 @@ describe('HomePage', () => {
     expect(await within(stat('Connections')).findByText('12')).toBeInTheDocument()
     expect(await within(stat('Requests waiting')).findByText('2')).toBeInTheDocument()
     expect(await within(stat('Unread notifications')).findByText('3')).toBeInTheDocument()
+    // The counts lead to the lists behind them.
+    expect(stat('Connections')).toHaveAttribute('href', '/connections')
+    expect(stat('Requests waiting')).toHaveAttribute('href', '/connections?tab=requests')
   })
 
   it('lists recent notifications, linking the ones with a link', async () => {
@@ -187,5 +191,23 @@ describe('HomePage', () => {
     renderHome()
 
     expect(await screen.findByText(/Nothing yet/)).toBeInTheDocument()
+  })
+})
+
+describe('HomePage - for a referrer', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ user: { ...candidate, roles: ['referrer'] } })
+  })
+
+  afterEach(() => {
+    restoreNetwork()
+    useAuthStore.setState({ user: null })
+  })
+
+  it('leads to the requests waiting for their answer', async () => {
+    renderHome()
+
+    const waiting = await screen.findByRole('link', { name: 'Waiting for you' })
+    expect(waiting).toHaveAttribute('href', '/recommendations?tab=received')
   })
 })
