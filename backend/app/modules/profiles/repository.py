@@ -24,6 +24,14 @@ async def get_by_user_id(session: AsyncSession, user_id: uuid.UUID) -> Profile |
     return await session.scalar(stmt)
 
 
+async def skills_of(session: AsyncSession, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """The skills on each user's profile. A user with no profile is left out."""
+    rows = await session.execute(
+        select(Profile.user_id, Profile.skills).where(Profile.user_id.in_(user_ids))
+    )
+    return dict(rows.all())
+
+
 async def create_for_user(session: AsyncSession, user_id: uuid.UUID) -> Profile:
     """Insert an empty profile at step 1. Assumes none exists yet - checking
     that is the service's decision."""

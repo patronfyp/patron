@@ -34,6 +34,7 @@ export function appResponder(data = {}) {
     '/api/v1/notifications/me': { items: [], total: 0, limit: 5, offset: 0 },
     '/api/v1/connections': { items: [], total: 12 },
     '/api/v1/connections/requests': [],
+    '/api/v1/jobs': { items: [], total: 0 },
     ...Object.fromEntries(
       Object.entries({
         profile: '/api/v1/profile/me',
@@ -41,6 +42,7 @@ export function appResponder(data = {}) {
         notifications: '/api/v1/notifications/me',
         connections: '/api/v1/connections',
         requests: '/api/v1/connections/requests',
+        jobs: '/api/v1/jobs',
       })
         .filter(([key]) => key in data)
         .map(([key, url]) => [url, data[key]]),

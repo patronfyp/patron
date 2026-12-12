@@ -331,6 +331,34 @@ async def are_connected(session: AsyncSession, one: uuid.UUID, other: uuid.UUID)
     return await repository.get_connection(session, one, other) is not None
 
 
+async def shared_verifications_with(
+    session: AsyncSession, me: uuid.UUID, others: list[uuid.UUID]
+) -> dict[uuid.UUID, set[VerificationKind]]:
+    """For each of `others`, where they and `me` both have a verified email at
+    the same place. One query for all of them."""
+    domains = await _domains(session, [me, *others])
+    mine = domains.get(me, {})
+    return {
+        other: {
+            kind
+            for kind, places in mine.items()
+            if places & domains.get(other, {}).get(kind, set())
+        }
+        for other in others
+    }
+
+
+async def connected_people(
+    session: AsyncSession, user: User, *, query: str | None, limit: int
+) -> list[PersonSummary]:
+    """My connections, newest first, optionally by part of a name. Just the
+    people: no connection type or mutual counts."""
+    rows, _ = await repository.list_connections(
+        session, user.id, query=query, limit=limit, offset=0
+    )
+    return [_summary(person) for person, _ in rows]
+
+
 async def pair_types(
     session: AsyncSession, pairs: list[tuple[uuid.UUID, uuid.UUID]]
 ) -> dict[tuple[uuid.UUID, uuid.UUID], ConnectionType]:

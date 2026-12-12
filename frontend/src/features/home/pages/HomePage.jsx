@@ -3,6 +3,7 @@ import userCheckIcon from '@/assets/icons/user-check.svg'
 import usersIcon from '@/assets/icons/users-16.svg'
 import { useAuthStore } from '@/features/auth'
 import { useConnectionCount, useConnectionRequests } from '@/features/connections'
+import { RecommendedJobs } from '@/features/jobs'
 import { useUnreadCount } from '@/features/notifications'
 import { profileStrength, useProfile } from '@/features/onboarding'
 import { useVerificationStatus } from '@/features/verification'
@@ -15,9 +16,9 @@ import styles from './HomePage.module.css'
 
 /**
  * The signed-in home (Figma Candidate · Overview, 10:2), with real data only:
- * profile readiness for candidates, network and notification counts, and the
- * latest activity. Figma's jobs, referrals, profile views and AI cards join
- * once those features exist - never with made-up numbers.
+ * profile readiness and recommended jobs for candidates, network and
+ * notification counts, and the latest activity. Figma's referrals and profile
+ * views join once those features exist - never with made-up numbers.
  */
 function HomePage() {
   const user = useAuthStore((state) => state.user)
@@ -40,6 +41,8 @@ function HomePage() {
           profilePath={`/profile/${user.id}`}
         />
       ) : null}
+
+      {isCandidate ? <RecommendedJobs /> : null}
 
       <div className={styles.columns}>
         <div className={styles.stats}>

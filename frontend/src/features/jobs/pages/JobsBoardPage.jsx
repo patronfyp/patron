@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 
 import { Button, Input } from 'antd'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import bookmarkIcon from '@/assets/icons/bookmark-16.svg'
 import searchIcon from '@/assets/icons/search-16.svg'
+import sparkleIcon from '@/assets/icons/sparkle-16.svg'
 import xIcon from '@/assets/icons/x-12.svg'
+import { useAuthStore } from '@/features/auth'
 import Icon from '@/shared/components/Icon/Icon'
 
 import JobFeed from '../components/JobFeed'
@@ -22,21 +24,32 @@ import styles from './JobsBoardPage.module.css'
 
 const openRoles = (total) => `${total} open ${total === 1 ? 'role' : 'roles'}`
 const savedCount = (total) => `${total} saved`
+const forYouCount = (total) => `${total} ${total === 1 ? 'job' : 'jobs'} for you`
 
-function AllJobs({ filters }) {
-  const params = useMemo(() => apiParams(filters), [filters])
+const NO_MATCHES = (
+  <>
+    No open job lists a skill you have yet.{' '}
+    <Link to="/profile/edit">Add skills to your profile</Link> to get matches.
+  </>
+)
+
+/** All open jobs, or with `forYou` the ones listing a skill on my profile, best match first. */
+function AllJobs({ filters, forYou }) {
+  const filterParams = useMemo(() => apiParams(filters), [filters])
+  const params = useMemo(
+    () => (forYou ? { ...filterParams, for_you: true } : filterParams),
+    [filterParams, forYou],
+  )
   const query = useJobSearch(params)
-  const filtered = Object.keys(params).length > 0
+  const filtered = Object.keys(filterParams).length > 0
+  let emptyText = 'No open jobs yet. Check back soon.'
+  if (filtered) {
+    emptyText = `No ${forYou ? 'jobs for you' : 'open jobs'} match these filters. Try removing one.`
+  } else if (forYou) {
+    emptyText = NO_MATCHES
+  }
   return (
-    <JobFeed
-      query={query}
-      emptyText={
-        filtered
-          ? 'No open jobs match these filters. Try removing one.'
-          : 'No open jobs yet. Check back soon.'
-      }
-      countText={openRoles}
-    />
+    <JobFeed query={query} emptyText={emptyText} countText={forYou ? forYouCount : openRoles} />
   )
 }
 
@@ -53,13 +66,18 @@ function SavedJobs() {
 
 /**
  * `/jobs` - the jobs board (Figma Candidate · Jobs, 10:449; #132). Search,
- * filters and the Saved view live in the address bar. Figma's "For you" tab,
- * "Sort by Best match" and referral filters wait for matching and referrals.
+ * filters, the Saved view and "For you" (jobs listing a skill on my profile,
+ * best match first, Module 10.7) live in the address bar. Figma's referral
+ * filters wait for referrals.
  */
 function JobsBoardPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const filters = useMemo(() => filtersFromParams(searchParams), [searchParams])
+  const isCandidate = useAuthStore((state) => state.user?.roles?.includes('candidate') ?? false)
   const showSaved = searchParams.get('view') === 'saved'
+  // Only a candidate has skills to be matched on.
+  const forYou = isCandidate && searchParams.get('view') === 'for_you'
+  const keepView = forYou ? { view: 'for_you' } : {}
 
   const [query, setQuery] = useState(filters.q)
   // A new key remounts the panel, so its text fields show cleared filters.
@@ -67,13 +85,13 @@ function JobsBoardPage() {
   const timer = useRef(null)
 
   const apply = (changes) =>
-    setSearchParams(paramsFromFilters({ ...filters, ...changes }), { replace: true })
+    setSearchParams(paramsFromFilters({ ...filters, ...changes }, keepView), { replace: true })
 
   const reset = () => {
     clearTimeout(timer.current)
     setQuery('')
     setPanelKey((key) => key + 1)
-    setSearchParams({}, { replace: true })
+    setSearchParams(keepView, { replace: true })
   }
 
   const onSearch = (value) => {
@@ -89,6 +107,12 @@ function JobsBoardPage() {
 
   const toggleSaved = () =>
     setSearchParams(showSaved ? paramsFromFilters(filters) : { view: 'saved' }, {
+      replace: true,
+    })
+
+  // Search and filters stay while switching between all jobs and "for you".
+  const toggleForYou = () =>
+    setSearchParams(paramsFromFilters(filters, forYou ? {} : { view: 'for_you' }), {
       replace: true,
     })
 
@@ -116,6 +140,16 @@ function JobsBoardPage() {
               allowClear
             />
           )}
+          {isCandidate && !showSaved ? (
+            <Button
+              icon={<Icon src={sparkleIcon} size={16} />}
+              onClick={toggleForYou}
+              aria-pressed={forYou}
+              className={forYou ? styles.savedOn : undefined}
+            >
+              For you
+            </Button>
+          ) : null}
           <Button
             icon={<Icon src={bookmarkIcon} size={16} />}
             onClick={toggleSaved}
@@ -144,7 +178,7 @@ function JobsBoardPage() {
           </ul>
         ) : null}
 
-        {showSaved ? <SavedJobs /> : <AllJobs filters={filters} />}
+        {showSaved ? <SavedJobs /> : <AllJobs filters={filters} forYou={forYou} />}
       </section>
     </div>
   )

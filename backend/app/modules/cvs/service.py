@@ -4,6 +4,7 @@ only, and saves that name the version they started from. STANDARDS.md §2.3."""
 import logging
 import re
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -28,6 +29,7 @@ from app.modules.jobs import service as jobs
 from app.modules.profiles import repository as profiles_repository
 
 from . import repository
+from .experience import years_of_experience
 from .marks import prefilled, work_out_marks
 from .models import Cv
 from .pdf import cv_html
@@ -338,7 +340,8 @@ async def tailor_cv(
     data = CvData.model_validate(cv.data)
     job = await jobs.job_for_user(session, user, payload.job_id)
     profile = await profiles_repository.get_by_user_id(session, user.id)
-    found = matching.match(job, matching.candidate_with_skills(profile, data.skills))
+    years = years_of_experience(data, datetime.now(UTC).date())
+    found = matching.match(job, matching.candidate_with_skills(profile, data.skills, years))
 
     try:
         advice = await ai_ask(

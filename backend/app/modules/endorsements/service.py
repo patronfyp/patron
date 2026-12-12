@@ -50,7 +50,7 @@ from app.modules.profiles import service as profiles
 from app.modules.verification import repository as verification_repository
 from app.modules.verification.models import VerificationKind
 
-from . import repository
+from . import fit, repository
 from .kinds import RECOMMENDATION, REFERRAL, Kind
 from .models import WAITING, CompanyStatus, Endorsement, EndorsementStatus, Initiator
 from .schemas import (
@@ -66,7 +66,13 @@ from .schemas import (
     RecommendationRead,
     RecommendationRequestCreate,
     RecommendationSubmit,
+    RecommenderReason,
+    RecommenderReasons,
+    RecommenderReasonsDraft,
+    RecommenderSuggestion,
+    RecommenderSuggestionPage,
     ReferralOptions,
+    Referrer,
 )
 
 logger = logging.getLogger(__name__)
@@ -356,14 +362,224 @@ async def referral_options(session: AsyncSession, user: User, job_id: uuid.UUID)
     company = await companies_repository.get(session, job.company_id)
     if not company.employees_can_refer:
         return ReferralOptions(accepts_referrals=False, can_refer=False, referrers=[])
+    scored = await _fit_referrers(session, user, job, company)
+    return ReferralOptions(
+        accepts_referrals=True,
+        can_refer=await _works_at(session, user.id, company),
+        referrers=[
+            Referrer(
+                **person.model_dump(),
+                best_fit=rank < _BEST_FIT_COUNT and found.score >= _BEST_FIT_SCORE,
+                reasons=found.reasons,
+            )
+            for rank, (person, found) in enumerate(scored)
+        ],
+    )
+
+
+async def _fit_referrers(
+    session: AsyncSession, user: User, job: Job, company: Company
+) -> list[tuple[connections.PersonSummary, fit.Fit]]:
+    """My connections with a verified work email at the company, best fit
+    first; the same fit alphabetically (Module 10.9)."""
     ids = await repository.connections_with_work_email(
         session, user.id, company.domain, limit=_MAX_REFERRERS
     )
     people = await connections.people(session, set(ids))
-    return ReferralOptions(
-        accepts_referrals=True,
-        can_refer=await _works_at(session, user.id, company),
-        referrers=sorted(people.values(), key=lambda person: person.full_name.lower()),
+    by_name = sorted(people.values(), key=lambda person: person.full_name.lower())
+    return await _fit_people(session, user, job, by_name)
+
+
+_REFERRER_REASONS_TASK = AiTask(
+    kind=AiTaskKind.REFERRER_REASONS,
+    instructions=(
+        "You help a job seeker choose which of their connections to ask for an "
+        "employee referral for a job. Every person works at the company that is "
+        "hiring. The data has the job's title and skills, and people, each with "
+        "a number n and the facts a fixed rule found about them: which of the "
+        "job's skills they list, what they do, and what they share with the job "
+        "seeker. For each person write one sentence of at most 140 characters, "
+        "to the job seeker as 'you', saying why this person is a good one to ask "
+        "to refer you for this job. Use only the facts given: never invent "
+        "teams, projects, years or how well they know each other. Say 'they' for "
+        "the person, never a name, and do not rank or compare people. "
+        'Reply as JSON: {"reasons": [{"n": 1, "reason": "..."}]}, one entry for '
+        "each person."
+    ),
+    output=RecommenderReasonsDraft,
+)
+
+
+async def explain_referrers(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    job_id: uuid.UUID,
+) -> RecommenderReasons:
+    """The AI's sentence for each best-fit referrer of this job: the same as
+    for recommenders (explain_recommenders), for the people who can refer me."""
+    job = await session.get(Job, job_id)
+    if job is None or not _job_open(job):
+        raise NotFoundError("No such open job")
+    company = await session.get(Company, job.company_id)
+    if not company.employees_can_refer:
+        return RecommenderReasons(items=[])
+    scored = await _fit_referrers(session, user, job, company)
+    known = ("Works at the company hiring for this job",)
+    return await _explain(
+        session, user, llm, limiter, job, scored, _REFERRER_REASONS_TASK, known=known
+    )
+
+
+# --- who to ask (Module 10.8) -------------------------------------------------
+
+# Connections ranked, newest first; the rest of a very long list is not looked at.
+_SUGGEST_POOL = 200
+# The tag goes to the few best, and only when they are a real fit.
+_BEST_FIT_COUNT = 3
+_BEST_FIT_SCORE = 40
+
+
+async def _rank_connections(
+    session: AsyncSession, user: User, job_id: uuid.UUID, *, query: str | None
+) -> tuple[Job, list[tuple[connections.PersonSummary, fit.Fit]]]:
+    """The open job, and my connections best-fit first. Four queries however
+    many connections: the people, their skills, what each shares with me, and
+    the job."""
+    job = await session.get(Job, job_id)
+    if job is None or not _job_open(job):
+        raise NotFoundError("No such open job")
+    people = await connections.connected_people(session, user, query=query, limit=_SUGGEST_POOL)
+    return job, await _fit_people(session, user, job, people)
+
+
+async def _fit_people(
+    session: AsyncSession, user: User, job: Job, people: list[connections.PersonSummary]
+) -> list[tuple[connections.PersonSummary, fit.Fit]]:
+    """`people` with how well each fits `job`, best first and otherwise in the
+    order given. Two queries: their skills, and what each shares with me."""
+    ids = [person.user_id for person in people]
+    skills = await profiles.skills_of(session, ids)
+    shared = await connections.shared_verifications_with(session, user.id, ids)
+    scored = [
+        (
+            person,
+            fit.fit(
+                job_title=job.title,
+                job_skills=job.skills,
+                skills=skills.get(person.user_id, []),
+                title=person.job_title,
+                shared=shared.get(person.user_id, set()),
+            ),
+        )
+        for person in people
+    ]
+    scored.sort(key=lambda pair: -pair[1].score)
+    return scored
+
+
+async def suggest_recommenders(
+    session: AsyncSession,
+    user: User,
+    job_id: uuid.UUID,
+    *,
+    query: str | None,
+    limit: int,
+) -> RecommenderSuggestionPage:
+    """My connections, ordered by how well each could recommend me for this
+    open job (see fit.py)."""
+    _, scored = await _rank_connections(session, user, job_id, query=query)
+    items = [
+        RecommenderSuggestion(
+            person=person,
+            score=found.score,
+            best_fit=rank < _BEST_FIT_COUNT and found.score >= _BEST_FIT_SCORE,
+            reasons=found.reasons,
+        )
+        for rank, (person, found) in enumerate(scored[:limit])
+    ]
+    return RecommenderSuggestionPage(items=items, total=len(scored))
+
+
+_REASONS_TASK = AiTask(
+    kind=AiTaskKind.RECOMMENDER_REASONS,
+    instructions=(
+        "You help a job seeker choose which of their connections to ask for a "
+        "recommendation for a job. The data has the job's title and skills, and "
+        "people, each with a number n and the facts a fixed rule found about "
+        "them: which of the job's skills they list, what they do, and what they "
+        "share with the job seeker. For each person write one sentence of at "
+        "most 140 characters, to the job seeker as 'you', saying why this person "
+        "is a good one to ask for this job. Use only the facts given: never "
+        "invent employers, projects, years or how well they know each other. "
+        '"Verified at the same employer" only means both have a verified work '
+        "email there. Say 'they' for the person, never a name, and do not rank "
+        "or compare people. "
+        'Reply as JSON: {"reasons": [{"n": 1, "reason": "..."}]}, one entry for '
+        "each person."
+    ),
+    output=RecommenderReasonsDraft,
+)
+
+
+def _fact_for_model(reason: str) -> str:
+    """A reason as the model may see it. The rest are fixed wording and the
+    job's own skills; their job title is their own text, so it stays out."""
+    if reason.startswith("Works as "):
+        return "Has a job title like this role's"
+    return reason
+
+
+async def explain_recommenders(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    job_id: uuid.UUID,
+) -> RecommenderReasons:
+    """One sentence from the AI for each of the best-fit connections, in a
+    single call. Only the facts the rules found go in, under a number: no name,
+    email or phone. The ranking itself stays with the rules."""
+    job, scored = await _rank_connections(session, user, job_id, query=None)
+    return await _explain(session, user, llm, limiter, job, scored, _REASONS_TASK)
+
+
+async def _explain(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    job: Job,
+    scored: list[tuple[connections.PersonSummary, fit.Fit]],
+    task: AiTask[RecommenderReasonsDraft],
+    *,
+    known: tuple[str, ...] = (),
+) -> RecommenderReasons:
+    """The AI's sentence for each best-fit person in `scored`. `known` are facts
+    true of every one of them, added to what the rules found."""
+    best = [
+        (person, found)
+        for person, found in scored[:_BEST_FIT_COUNT]
+        if found.score >= _BEST_FIT_SCORE
+    ]
+    if not best:
+        return RecommenderReasons(items=[])
+    data = {
+        "job": {"title": job.title, "skills": job.skills},
+        "people": [
+            {"n": number, "facts": [*known, *(_fact_for_model(fact) for fact in found.reasons)]}
+            for number, (_, found) in enumerate(best, start=1)
+        ],
+    }
+    answer = await ai_ask(session, llm, limiter, user.id, task, data)
+    said = {line.n: line.reason for line in answer.reasons if line.reason}
+    return RecommenderReasons(
+        items=[
+            RecommenderReason(user_id=person.user_id, reason=said[number])
+            for number, (person, _) in enumerate(best, start=1)
+            if number in said
+        ]
     )
 
 

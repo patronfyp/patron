@@ -131,6 +131,14 @@ class RecommendationPage(BaseModel):
     total: int
 
 
+class Referrer(PersonSummary):
+    """A connection who can refer me, with how well they fit this job (Module
+    10.9): `best_fit` for the best few, and the plain-words `reasons`."""
+
+    best_fit: bool = False
+    reasons: list[str] = Field(default_factory=list)
+
+
 class ReferralOptions(BaseModel):
     """What I can do about referrals for one open job (6.2, 6.3)."""
 
@@ -138,8 +146,49 @@ class ReferralOptions(BaseModel):
     # its domain, and the company allows referrals.
     accepts_referrals: bool
     can_refer: bool
-    # My connections who can refer me for it. At most 50.
-    referrers: list[PersonSummary]
+    # My connections who can refer me for it, the best fit first. At most 50.
+    referrers: list[Referrer]
+
+
+class RecommenderSuggestion(BaseModel):
+    """One connection, as someone to ask for a recommendation (Module 10.8)."""
+
+    person: PersonSummary
+    # 0-100, only to order them: the screen shows the tag and the reasons.
+    score: int
+    best_fit: bool
+    reasons: list[str]
+
+
+class RecommenderSuggestionPage(BaseModel):
+    """My connections, the likeliest recommenders first."""
+
+    items: list[RecommenderSuggestion]
+    total: int
+
+
+class _ReasonLine(BaseModel):
+    n: int
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+
+class RecommenderReasonsDraft(BaseModel):
+    """What the model must answer: one sentence for each person it was given,
+    by the number they were given under."""
+
+    reasons: list[_ReasonLine]
+
+
+class RecommenderReason(BaseModel):
+    user_id: uuid.UUID
+    reason: str
+
+
+class RecommenderReasons(BaseModel):
+    """The AI's sentence for each of the best-fit connections (Module 10.8). A
+    connection with no sentence here keeps the plain reasons."""
+
+    items: list[RecommenderReason]
 
 
 class RecommendationDraft(BaseModel):
