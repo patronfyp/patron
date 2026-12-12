@@ -144,6 +144,51 @@ export async function downloadCandidateCv(id, kind = RECOMMENDATION) {
 }
 
 /**
+ * GET /api/v1/recommendations/suggestions (Module 10.8) - my connections for one
+ * open job, the likeliest recommenders first. Worked out by fixed rules, not AI.
+ *
+ * @param {{ jobId: string, q?: string, limit?: number }} params
+ * @returns {Promise<{ items: { person: import('@/features/connections/api/connections.api').PersonSummary,
+ *   score: number, best_fit: boolean, reasons: string[] }[], total: number }>}
+ */
+export async function getRecommenderSuggestions({ jobId, q, limit }) {
+  const response = await api.get('/api/v1/recommendations/suggestions', {
+    params: { job_id: jobId, q, limit },
+  })
+  return response.data
+}
+
+/**
+ * POST /api/v1/referrals/options/explain (Module 10.9) - the AI's sentence for
+ * each of the best-fit referrers of one job. Cached on the server; fails with
+ * 503 when AI is down.
+ *
+ * @param {string} jobId
+ * @returns {Promise<{ items: { user_id: string, reason: string }[] }>}
+ */
+export async function explainReferrers(jobId) {
+  const response = await api.post('/api/v1/referrals/options/explain', null, {
+    params: { job_id: jobId },
+  })
+  return response.data
+}
+
+/**
+ * POST /api/v1/recommendations/suggestions/explain (Module 10.8) - the AI's
+ * sentence for each of the best-fit connections of one job. Cached on the
+ * server; it may be missing for some, and fails with 503 when AI is down.
+ *
+ * @param {string} jobId
+ * @returns {Promise<{ items: { user_id: string, reason: string }[] }>}
+ */
+export async function explainRecommenders(jobId) {
+  const response = await api.post('/api/v1/recommendations/suggestions/explain', null, {
+    params: { job_id: jobId },
+  })
+  return response.data
+}
+
+/**
  * GET /api/v1/referrals/options - for one open job: which of my connections
  * can refer me, and whether I can refer others.
  *

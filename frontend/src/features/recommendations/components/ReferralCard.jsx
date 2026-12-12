@@ -1,12 +1,15 @@
 import { useState } from 'react'
 
-import { Button, Spin } from 'antd'
+import { Button, Spin, Tag } from 'antd'
 import { Link } from 'react-router-dom'
 
+import sparkleIcon from '@/assets/icons/sparkle-16.svg'
+import { useAiStatus } from '@/features/ai'
 import { personSubline } from '@/features/connections'
+import Icon from '@/shared/components/Icon/Icon'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
-import { useReferralOptions } from '../hooks/useRecommendations'
+import { useReferralOptions, useReferrerReasons } from '../hooks/useRecommendations'
 import { REFERRAL } from '../lib/kinds'
 
 import AskRecommendationModal from './AskRecommendationModal'
@@ -15,7 +18,8 @@ import styles from './ReferralCard.module.css'
 
 /**
  * "Who can refer you" on an open job (Module 6, #203): connections with a
- * verified work email at the hiring company, each with "Ask". Someone who
+ * verified work email at the hiring company, best fit first (Module 10.9),
+ * each with "Ask". Someone who
  * works there gets "Refer someone" too. Nobody else who isn't a candidate
  * sees anything.
  *
@@ -25,6 +29,12 @@ import styles from './ReferralCard.module.css'
  */
 function ReferralCard({ job, isCandidate }) {
   const { data, isPending, isError, refetch } = useReferralOptions(job.id)
+  // The AI words the reasons for the best few, only when someone is tagged.
+  const { data: aiAvailable } = useAiStatus()
+  const { data: aiReasons } = useReferrerReasons(job.id, {
+    enabled:
+      isCandidate && Boolean(aiAvailable) && Boolean(data?.referrers?.some((p) => p.best_fit)),
+  })
   const [asking, setAsking] = useState(null)
   const [referring, setReferring] = useState(false)
   const company = job.company.name
@@ -54,8 +64,23 @@ function ReferralCard({ job, isCandidate }) {
               <li key={person.user_id} className={styles.row}>
                 <PersonAvatar person={person} />
                 <span className={styles.text}>
-                  <span className={styles.name}>{person.full_name}</span>
+                  <span className={styles.name}>
+                    {person.full_name}
+                    {person.best_fit ? (
+                      <Tag color="success" className={styles.tag}>
+                        Best fit
+                      </Tag>
+                    ) : null}
+                  </span>
                   <span className={styles.subline}>{personSubline(person)}</span>
+                  {aiReasons?.[person.user_id] ? (
+                    <span className={styles.reasons}>
+                      <Icon src={sparkleIcon} size={12} className={styles.sparkle} />
+                      {aiReasons[person.user_id]}
+                    </span>
+                  ) : person.reasons?.length ? (
+                    <span className={styles.reasons}>{person.reasons.join(' · ')}</span>
+                  ) : null}
                 </span>
                 <Button
                   size="small"

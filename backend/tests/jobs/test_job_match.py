@@ -49,6 +49,138 @@ async def _candidate(client: AsyncClient, profile: dict | None = None) -> dict:
     return headers
 
 
+# --- ranking the board: best match first, and "for you" -----------------------
+
+
+async def _ranked_board(client: AsyncClient, owner: dict) -> None:
+    """Opened oldest first: a perfect fit, a job with none of their skills, then
+    a half fit. Newest first that reads half, none, perfect."""
+    await _open_job(client, owner, title="Perfect fit", skills=["Python"])
+    await _open_job(client, owner, title="No shared skill", skills=["Django"])
+    await _open_job(client, owner, title="Half fit", skills=["Python", "FastAPI"])
+
+
+def _titles(page: dict) -> list[str]:
+    return [job["title"] for job in page["items"]]
+
+
+async def test_best_match_puts_the_best_fit_first(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    owner = await garner_owner(client, sender)
+    await _ranked_board(client, owner)
+    candidate = await _candidate(client, PROFILE)
+
+    newest = (await client.get(BOARD_URL, headers=candidate)).json()
+    best = (await client.get(BOARD_URL, headers=candidate, params={"sort": "best_match"})).json()
+
+    assert _titles(newest) == ["Half fit", "No shared skill", "Perfect fit"]
+    assert _titles(best) == ["Perfect fit", "Half fit", "No shared skill"]
+    assert [job["match"] for job in best["items"]] == [100, 67, 33]
+    assert best["total"] == 3
+
+
+async def test_a_ranked_board_pages(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    owner = await garner_owner(client, sender)
+    await _ranked_board(client, owner)
+    candidate = await _candidate(client, PROFILE)
+    params = {"sort": "best_match", "limit": 2}
+
+    first = (await client.get(BOARD_URL, headers=candidate, params=params)).json()
+    second = (await client.get(BOARD_URL, headers=candidate, params={**params, "offset": 2})).json()
+
+    assert _titles(first) + _titles(second) == ["Perfect fit", "Half fit", "No shared skill"]
+    assert first["total"] == second["total"] == 3
+
+
+async def test_for_you_keeps_only_jobs_sharing_a_skill_best_first(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    owner = await garner_owner(client, sender)
+    await _ranked_board(client, owner)
+    candidate = await _candidate(client, PROFILE)
+
+    page = (await client.get(BOARD_URL, headers=candidate, params={"for_you": "true"})).json()
+
+    assert _titles(page) == ["Perfect fit", "Half fit"]
+    assert page["total"] == 2
+
+
+async def test_for_you_still_obeys_the_filters(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    owner = await garner_owner(client, sender)
+    await _ranked_board(client, owner)
+    await _open_job(client, owner, title="Remote Python", skills=["Python"], work_mode="remote")
+    candidate = await _candidate(client, PROFILE)
+
+    page = (
+        await client.get(
+            BOARD_URL, headers=candidate, params={"for_you": "true", "work_mode": "remote"}
+        )
+    ).json()
+
+    assert _titles(page) == ["Remote Python"]
+
+
+async def test_without_skills_nothing_is_ranked(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    owner = await garner_owner(client, sender)
+    await _ranked_board(client, owner)
+    candidate = await _candidate(client)
+
+    best = (await client.get(BOARD_URL, headers=candidate, params={"sort": "best_match"})).json()
+    for_you = (await client.get(BOARD_URL, headers=candidate, params={"for_you": "true"})).json()
+
+    # Nothing to score by: the usual order, and nothing "for you".
+    assert _titles(best) == ["Half fit", "No shared skill", "Perfect fit"]
+    assert for_you == {"items": [], "total": 0}
+
+
+async def test_an_unknown_sort_is_refused(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    candidate = await _candidate(client, PROFILE)
+
+    response = await client.get(BOARD_URL, headers=candidate, params={"sort": "salary"})
+
+    assert response.status_code == 422
+
+
+# --- years of experience, from the candidate's CV -----------------------------
+
+
+async def _score_for(client: AsyncClient, candidate: dict, job_id: str) -> int:
+    return (await client.get(f"{BOARD_URL}/{job_id}", headers=candidate)).json()["match"]
+
+
+async def test_the_dates_on_their_cv_move_the_score_for_a_senior_job(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender
+) -> None:
+    owner = await garner_owner(client, sender)
+    senior = await _open_job(client, owner, level="senior", skills=["Python"])
+    candidate = await _candidate(client, PROFILE)
+    without_cv = await _score_for(client, candidate, senior["id"])
+
+    cv = (
+        await client.post("/api/v1/cvs", headers=candidate, json={"name": "CV", "prefill": False})
+    ).json()
+    job = {"title": "Dev", "organisation": "Acme", "start": "2023-01", "end": "2024-01"}
+    await client.put(
+        f"/api/v1/cvs/{cv['id']}",
+        headers=candidate,
+        json={"version": 1, "data": {**cv["data"], "experience": [job]}},
+    )
+    one_year = await _score_for(client, candidate, senior["id"])
+
+    # No CV says nothing about years, so that part was left out; one year
+    # against the five a senior job asks for counts as a miss.
+    assert one_year < without_cv
+
+
 # --- on the cards -------------------------------------------------------------
 
 
@@ -128,7 +260,9 @@ async def test_the_match_explains_itself_and_is_kept(
 
     assert first.status_code == 200
     body = first.json()
-    assert body["score"] == 67
+    # Skills 30 of 60, place 15, work mode 15, and the headline says "backend
+    # developer" for a "Backend Engineer" job: 15 of 15 on the title.
+    assert body["score"] == 71
     assert body["matched_skills"] == ["Python"]
     assert body["missing_skills"] == ["FastAPI"]
     assert body["explanation"]["summary"] == EXPLANATION["summary"]

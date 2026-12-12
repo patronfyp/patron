@@ -11,6 +11,9 @@ import {
   declineRecommendation,
   draftRecommendation,
   getRecommendation,
+  explainRecommenders,
+  explainReferrers,
+  getRecommenderSuggestions,
   getReferralOptions,
   listRecommendations,
   recommendSomeone,
@@ -131,6 +134,43 @@ export const useWithdrawRecommendation = (kind = RECOMMENDATION) =>
 /** `mutate(id)` - a draft only, nothing is saved (#146). */
 export function useDraftRecommendation(kind = RECOMMENDATION) {
   return useMutation({ mutationFn: (id) => draftRecommendation(id, kind) })
+}
+
+/** My connections for this job, the likeliest recommenders first (Module 10.8). */
+export function useRecommenderSuggestions(params, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['recommendations', 'suggestions', params],
+    queryFn: () => getRecommenderSuggestions(params),
+    enabled: enabled && Boolean(params.jobId),
+  })
+}
+
+/**
+ * The AI's sentence for each best-fit connection of this job, by user id. It is
+ * an extra: nothing waits on it, it is asked once per list (the server caches
+ * it too) and a failure only leaves the plain reasons showing.
+ */
+export function useRecommenderReasons(jobId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['recommendations', 'suggestions', 'explain', jobId],
+    queryFn: () => explainRecommenders(jobId),
+    enabled: enabled && Boolean(jobId),
+    select: (data) => Object.fromEntries(data.items.map((item) => [item.user_id, item.reason])),
+    retry: false,
+    staleTime: Infinity,
+  })
+}
+
+/** The same for the people who can refer me for this job (Module 10.9). */
+export function useReferrerReasons(jobId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ['referrals', 'options', 'explain', jobId],
+    queryFn: () => explainReferrers(jobId),
+    enabled: enabled && Boolean(jobId),
+    select: (data) => Object.fromEntries(data.items.map((item) => [item.user_id, item.reason])),
+    retry: false,
+    staleTime: Infinity,
+  })
 }
 
 /** Who can refer for this job, and whether I can. */

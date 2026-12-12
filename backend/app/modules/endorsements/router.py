@@ -31,6 +31,8 @@ from .schemas import (
     RecommendationRead,
     RecommendationRequestCreate,
     RecommendationSubmit,
+    RecommenderReasons,
+    RecommenderSuggestionPage,
     ReferralOptions,
 )
 
@@ -127,6 +129,54 @@ async def list_recommendations(
     """`as=candidate`: about me. `as=endorser`: the ones I'm asked to write.
     Newest first, 20 at a time (at most 50), optionally by `status`."""
     return await service.list_recommendations(session, current_user, params)
+
+
+@router.get(
+    "/suggestions",
+    response_model=RecommenderSuggestionPage,
+    summary="Who to ask for a recommendation",
+    responses={**_UNAUTHORIZED, 404: {"description": "No such open job"}},
+)
+async def suggest_recommenders(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    q: Annotated[str | None, Query(max_length=100, description="Part of a name")] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+) -> RecommenderSuggestionPage:
+    """Your connections for this open job, the likeliest recommenders first:
+    each with a `best_fit` tag for the best few and the plain-words `reasons`
+    behind the order (verified employer or university in common, the job's
+    skills on their profile, a similar job title). Worked out by fixed rules,
+    not AI (ADR 0029)."""
+    return await service.suggest_recommenders(
+        session, current_user, job_id, query=(q or "").strip() or None, limit=limit
+    )
+
+
+@router.post(
+    "/suggestions/explain",
+    response_model=RecommenderReasons,
+    summary="Why these connections fit, in the AI's words",
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "No such open job"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def explain_recommenders(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RecommenderReasons:
+    """One sentence for each of the best-fit connections from `/suggestions`
+    (at most three), written by the AI from the facts the rules found. The
+    order and the tags never depend on it: a failure only means the plain
+    reasons stay. Answers are cached, so the same list costs no further call."""
+    return await service.explain_recommenders(session, current_user, llm, limiter, job_id)
 
 
 @router.get(
@@ -287,6 +337,30 @@ async def referral_options(
     `can_refer`: whether you can refer others to this job. Both are empty/false
     when the company doesn't take referrals."""
     return await service.referral_options(session, current_user, job_id)
+
+
+@referrals_router.post(
+    "/options/explain",
+    response_model=RecommenderReasons,
+    summary="Why these referrers fit, in the AI's words",
+    responses={
+        **_UNAUTHORIZED,
+        404: {"description": "No such open job"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def explain_referrers(
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RecommenderReasons:
+    """One sentence for each of the best-fit `referrers` from `/options` (at
+    most three), written by the AI from the facts the rules found. The order
+    and the tags never depend on it. Answers are cached."""
+    return await service.explain_referrers(session, current_user, llm, limiter, job_id)
 
 
 @referrals_router.post(

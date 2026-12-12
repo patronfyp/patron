@@ -104,7 +104,7 @@ function AskRecommendationModal({
       </Button>
     )
   } else if (!endorser) {
-    body = <ConnectionPicker onPick={setEndorser} />
+    body = <ConnectionPicker onPick={setEndorser} jobId={job.id} />
     footer = null
   } else {
     body = (

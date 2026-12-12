@@ -1,0 +1,41 @@
+/* "Recommended for you" on the home page: the same cards as the jobs board. */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font: var(--patron-type-h4);
+  letter-spacing: var(--patron-type-h4-tracking);
+  color: var(--patron-text-primary);
+}
+
+.all {
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-accent-text);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+.message {
+  margin: 0;
+  padding: 20px 0;
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
+  color: var(--patron-text-tertiary);
+}

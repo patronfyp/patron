@@ -312,6 +312,11 @@ _REVIEW_TASK = AiTask(
 )
 
 
+async def skills_of(session: AsyncSession, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """The skills on each user's profile, in one query."""
+    return await repository.skills_of(session, user_ids)
+
+
 async def review_cv(
     session: AsyncSession, llm: LLMClient, limiter: RateLimiter, user: User, storage: FileStorage
 ) -> CvReview:
