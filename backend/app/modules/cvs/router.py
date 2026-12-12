@@ -135,8 +135,9 @@ async def cv_ats_report(
     cv_id: uuid.UUID, current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
 ) -> CvAtsReport:
     """A score from 0 to 100 and, for each rule, the points and how to get the
-    rest: sections, measurable results, bullet points, length, contact details.
-    Worked out from the text of the PDF this CV downloads as. No AI."""
+    rest: summary, experience, strong verbs, measurable results, skills,
+    education, contact details and length. The rules read what the CV says, not
+    only that a section is there. No AI."""
     return await service.ats_report(session, limiter, current_user.id, cv_id)
 
 

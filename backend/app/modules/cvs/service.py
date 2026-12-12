@@ -31,10 +31,9 @@ from app.modules.auth.models import User
 from app.modules.endorsements import service as endorsements
 from app.modules.jobs import matching
 from app.modules.jobs import service as jobs
-from app.modules.profiles import ats
 from app.modules.profiles import repository as profiles_repository
 
-from . import repository
+from . import ats_checks, repository
 from .experience import years_of_experience
 from .marks import prefilled, work_out_marks
 from .models import Cv
@@ -240,18 +239,19 @@ async def _render(cv: CvRead) -> bytes:
 async def ats_report(
     session: AsyncSession, limiter: RateLimiter, user_id: uuid.UUID, cv_id: uuid.UUID
 ) -> CvAtsReport:
-    """Scores the saved CV as a hiring system would read it: the PDF is made, its
-    text taken out again, and the fixed rules run on that (profiles/ats.py). A CV
+    """Scores the saved CV with fixed rules on what is written in it
+    (ats_checks.py). The PDF is made too, for its length and page count. A CV
     over the page limit is still reported, since that is when help is needed."""
     await limiter.hit(CV_CHECKS_PER_USER, str(user_id))
-    pdf = await _render(await get_cv(session, user_id, cv_id))
-    text = await run_in_threadpool(extract_text, pdf)
-    checks = ats.checks(text)
+    cv = await get_cv(session, user_id, cv_id)
+    pdf = await _render(cv)
+    words = len((await run_in_threadpool(extract_text, pdf)).split())
+    checks = ats_checks.checks(cv.data, words)
     return CvAtsReport(
         score=sum(check.points for check in checks),
         checks=checks,
         pages=await run_in_threadpool(page_count, pdf),
-        words=len(text.split()),
+        words=words,
     )
 
 

@@ -13,14 +13,14 @@ from tests.connections.helpers import user
 from tests.cv.test_cv_pdf import CVS, FULL, _cv
 
 RULES = [
-    "Summary section",
-    "Experience section",
-    "Education section",
-    "Skills section",
+    "Summary",
+    "Experience",
+    "Strong verbs",
     "Measurable results",
-    "Bullet points",
-    "Length",
+    "Skills",
+    "Education",
     "Contact details",
+    "Length",
 ]
 
 
@@ -55,10 +55,9 @@ async def test_every_rule_is_listed_and_the_points_add_up_to_the_score(
     assert report["pages"] == 1
     assert report["words"] > 30
     points = _points(report)
-    # Read back out of the PDF: the headings and the contact line are there.
-    assert points["Summary section"] == points["Education section"] == 10
-    assert points["Skills section"] == 10
-    assert points["Contact details"] == 10
+    assert points["Education"] == 5
+    # One sentence of four words is not a full summary any more.
+    assert points["Summary"] < 15
     # A short CV is told so, and how to fix it.
     length = next(check for check in report["checks"] if check["label"] == "Length")
     assert length["points"] < length["max_points"]
@@ -68,32 +67,15 @@ async def test_every_rule_is_listed_and_the_points_add_up_to_the_score(
 async def test_it_follows_what_the_cv_says(client: AsyncClient, clean_users_table: None) -> None:
     ali, _ = await user(client, "ali")
     bare = await _cv(client, ali, {"basics": {"full_name": "Ali Khan"}})
-    results = {
-        **FULL,
-        "experience": [
-            {
-                "title": "Engineer",
-                "organisation": "Garner",
-                "bullets": [
-                    "Cut load time by 40%",
-                    "Served 2,000 requests a day",
-                    "Saved the team 10 hours a week",
-                    "Led 4 engineers",
-                    "Wrote the tests",
-                ],
-            }
-        ],
-    }
-    strong = await _cv(client, ali, results)
+    strong = await _cv(client, ali, FULL)
 
     low = (await _report(client, ali, bare["id"])).json()
     high = (await _report(client, ali, strong["id"])).json()
 
     assert _points(low)["Contact details"] == 0
-    assert _points(low)["Summary section"] == 0
-    assert _points(high)["Measurable results"] == 20
-    assert _points(high)["Bullet points"] == 15
-    assert high["score"] > low["score"] + 40
+    assert _points(low)["Summary"] == 0
+    assert _points(high)["Contact details"] == 8
+    assert high["score"] > low["score"] + 25
 
 
 async def test_someone_elses_cv_is_not_found(client: AsyncClient, clean_users_table: None) -> None:
