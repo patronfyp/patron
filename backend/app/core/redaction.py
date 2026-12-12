@@ -3,9 +3,11 @@ to the AI model, which must never get them (ADR 0027)."""
 
 import re
 
-_EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+# The length limits are what keep this fast on long text: without them every
+# start position is scanned to the end of the line (a ReDoS).
+_EMAIL_PATTERN = re.compile(r"[\w.+-]{1,64}@[\w-]{1,255}\.[\w.-]{1,255}")
 # A run of digits with the usual separators, on one line.
-_PHONE_IN_TEXT_PATTERN = re.compile(r"\+?\d[\d\-() \t]{7,}\d")
+_PHONE_IN_TEXT_PATTERN = re.compile(r"\+?\d[\d\-() \t]{7,25}\d")
 # Fewer digits than this is something else: "2019 - 2023" has eight.
 _MIN_PHONE_DIGITS = 9
 # Personal pages spell the name out in their address.
