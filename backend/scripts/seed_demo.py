@@ -21,7 +21,9 @@ import argparse
 import asyncio
 import logging
 import re
+import struct
 import sys
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -99,7 +101,7 @@ JOBS = [
         "nexa-backend",
         "nexa",
         "Backend Engineer (Python)",
-        "mid",
+        "junior",
         "full_time",
         "hybrid",
         "Lahore",
@@ -715,6 +717,121 @@ PEOPLE = [
 ]
 BY_KEY = {person.key: person for person in PEOPLE}
 
+# What makes a profile and a CV look complete. `starts` are the start months of
+# the experience entries above, in the same order.
+EXTRAS: dict[str, dict] = {
+    "ali": {
+        "starts": ["2025-06"],
+        "projects": [
+            (
+                "Campus Marketplace",
+                "Django, PostgreSQL, Docker",
+                [
+                    "Built listings, search and chat for 300 students at NUST",
+                    "Wrote 120 tests and set up the deploy pipeline",
+                ],
+            ),
+            (
+                "Attendance API",
+                "FastAPI, Redis",
+                ["Served 2,000 check-ins a day with a 40 ms median response"],
+            ),
+        ],
+        "certifications": [("AWS Certified Cloud Practitioner", "Amazon Web Services", "2025-11")],
+    },
+    "sara": {
+        "starts": ["2025-07"],
+        "employer": ("Pixel Studio", "pixelstudio-demo.com", "Frontend Developer"),
+        "projects": [
+            (
+                "Design System",
+                "React, TypeScript, Storybook",
+                ["Built 40 accessible components used by 3 products"],
+            )
+        ],
+        "certifications": [("Meta Front-End Developer", "Coursera", "2025-03")],
+    },
+    "omar": {
+        "summary": "Recent graduate who is careful with data and quick to learn new tools.",
+        "projects": [
+            (
+                "Sales Dashboard",
+                "Excel, SQL",
+                ["Turned 3 years of shop sales into a weekly report the owner reads"],
+            )
+        ],
+        "certifications": [("SQL for Data Analysis", "Coursera", "2025-09")],
+    },
+    "hassan": {
+        "starts": ["2023-01", "2020-07"],
+        "employer": ("Retail Cloud", "retailcloud-demo.com", "Senior Software Engineer"),
+        "certifications": [("AWS Solutions Architect Associate", "Amazon Web Services", "2024-05")],
+    },
+    "mehwish": {
+        "starts": ["2023-08"],
+        "employer": ("Insight Works", "insightworks-demo.com", "Data Analyst"),
+        "projects": [
+            (
+                "Churn Model",
+                "Python, scikit-learn",
+                ["Predicted which of 50,000 customers would leave with 84% accuracy"],
+            )
+        ],
+        "certifications": [("TensorFlow Developer", "Google", "2024-02")],
+    },
+    "talha": {
+        "summary": "Computer science student who likes building small tools that people use.",
+        "projects": [
+            (
+                "Inventory Tool",
+                "Python, JavaScript",
+                ["Tracks 500 items for a campus store and warns when stock is low"],
+            )
+        ],
+    },
+    "rabia": {
+        "starts": ["2022-08"],
+        "employer": ("Cloud Nine", "cloudnine-demo.com", "DevOps Engineer"),
+        "certifications": [("Certified Kubernetes Administrator", "CNCF", "2024-09")],
+    },
+}
+# A new user who has not finished: no photo, links or verified sign-up email.
+NEW_USER = "zoya"
+
+
+def portrait(number: int, size: int = 240) -> bytes:
+    """A drawn head-and-shoulders picture as a PNG: clearly not a real face."""
+    back, front = [
+        ((14, 124, 90), (214, 240, 230)),
+        ((31, 92, 153), (219, 233, 247)),
+        ((138, 75, 36), (248, 231, 214)),
+        ((94, 66, 138), (233, 224, 246)),
+        ((45, 92, 98), (216, 238, 240)),
+        ((126, 46, 84), (247, 219, 232)),
+    ][number % 6]
+    half = size / 2
+    rows = bytearray()
+    for y in range(size):
+        rows.append(0)  # PNG filter: none
+        for x in range(size):
+            head = (x - half) ** 2 + (y - size * 0.40) ** 2 <= (size * 0.20) ** 2
+            body = ((x - half) / (size * 0.36)) ** 2 + ((y - size) / (size * 0.33)) ** 2 <= 1
+            rows.extend(front if head or body else back)
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+        + chunk(b"IEND", b"")
+    )
+
+
 # Who is connected to whom (the first asks, the second accepts).
 CONNECTIONS = [
     ("ali", "ahmed"),
@@ -908,6 +1025,32 @@ class Demo:
             f"confirm {email}",
         )
 
+    async def polish(self, person: Person) -> None:
+        """A photo, a LinkedIn link, a phone number and a verified sign-up email."""
+        if person.key == NEW_USER:
+            return
+        number = PEOPLE.index(person)
+        ok(
+            await self.http.put(
+                f"{API}/profile/me/photo",
+                headers=self.h(person.key),
+                files={"file": ("photo.png", portrait(number), "image/png")},
+            ),
+            f"photo of {person.name}",
+        )
+        handle = person.name.lower().replace(" ", "-")
+        await self.profile(
+            person.key,
+            {
+                "linkedin_url": f"https://www.linkedin.com/in/patron-demo-{handle}",
+                "phone": f"+92300{number:07d}",
+            },
+        )
+        # Someone who joined from an invite link is verified already.
+        me = ok(await self.http.get(f"{API}/auth/me", headers=self.h(person.key)), "who am i")
+        if not me["is_email_verified"]:
+            await self.verify_email(person.key, person.email, "account")
+
     async def profile(self, who: str, fields: dict) -> None:
         ok(
             await self.http.patch(f"{API}/profile/me", headers=self.h(who), json=fields),
@@ -949,6 +1092,10 @@ class Demo:
         await self.profile(
             owner.key, {"city": company.city, "headline": f"Hiring at {company.name}"}
         )
+        await self.profile(
+            owner.key, {"bio": f"Leads hiring at {company.name} and reads every referral."}
+        )
+        await self.polish(owner)
         await self.finish_onboarding(owner.key, ["recruiter"], "owner")
         if company.interviewer:
             member = BY_KEY[company.interviewer]
@@ -965,6 +1112,7 @@ class Demo:
             await self.post(
                 member.key, "/companies/invites/accept", f"{member.name} joins", token=token
             )
+            await self.polish(member)
             await self.finish_onboarding(member.key, ["recruiter"], "interviewer")
 
     def description(self, job: Job, company: Company) -> tuple[str, str]:
@@ -1045,6 +1193,7 @@ class Demo:
                 f"{person.name.lower().replace(' ', '.')}@{person.uni_domain}",
                 "university",
             )
+        await self.polish(person)
         await self.finish_onboarding(person.key, ["referrer"], None)
 
     async def candidate(self, person: Person) -> None:
@@ -1073,10 +1222,16 @@ class Demo:
                 f"{person.name.lower().replace(' ', '.')}@{person.uni_domain}",
                 "university",
             )
+        extra = EXTRAS.get(person.key, {})
+        if "employer" in extra:
+            company, domain, title = extra["employer"]
+            await self.profile(person.key, {"employer_name": company, "job_title": title})
+            await self.verify_email(person.key, _email(person.name, domain), "employer")
+        await self.polish(person)
         # Zoya is left half way on purpose: a new user who has not finished.
-        if person.key != "zoya":
+        if person.key != NEW_USER:
             await self.finish_onboarding(person.key, ["candidate"], None)
-        if person.summary:
+        if person.summary or extra.get("summary"):
             await self.cv(person)
 
     async def cv(self, person: Person) -> None:
@@ -1087,18 +1242,39 @@ class Demo:
             f"CV of {person.name}",
         )
         data = created["data"]
-        data["summary"] = person.summary
+        extra = EXTRAS.get(person.key, {})
+        handle = person.name.lower().replace(" ", "")
+        number = PEOPLE.index(person)
+        data["basics"]["phone"] = f"+92300{number:07d}"
+        data["basics"]["links"] = [
+            f"linkedin.com/in/patron-demo-{handle}",
+            f"github.com/patron-demo-{handle}",
+        ]
+        data["summary"] = person.summary or extra["summary"]
+        starts = extra.get("starts", [])
         data["experience"] = [
             {
                 "title": title,
                 "organisation": organisation,
                 "location": place,
-                "start": None,
+                "start": starts[index] if index < len(starts) else None,
                 "end": end,
                 "current": end is None,
                 "bullets": bullets,
             }
-            for title, organisation, place, end, bullets in person.experience
+            for index, (title, organisation, place, end, bullets) in enumerate(person.experience)
+        ]
+        data["projects"] = [
+            {"title": title, "organisation": tools, "bullets": bullets}
+            for title, tools, bullets in extra.get("projects", [])
+        ]
+        data["certifications"] = [
+            {"title": title, "organisation": issuer, "end": month}
+            for title, issuer, month in extra.get("certifications", [])
+        ]
+        data["languages"] = [
+            {"name": "English", "level": "Fluent"},
+            {"name": "Urdu", "level": "Native"},
         ]
         ok(
             await self.http.put(
@@ -1107,6 +1283,19 @@ class Demo:
                 json={"version": created["version"], "data": data},
             ),
             f"save CV of {person.name}",
+        )
+        # The same CV as the profile's uploaded file, which endorsers can open.
+        pdf = await self.http.get(f"{API}/cvs/{created['id']}/pdf", headers=self.h(person.key))
+        if pdf.status_code >= 400:
+            raise SeedError(f"PDF of {person.name}'s CV: {pdf.status_code} {pdf.text[:300]}")
+        file_name = f"{person.name.replace(' ', '_')}_CV.pdf"
+        ok(
+            await self.http.put(
+                f"{API}/profile/me/cv",
+                headers=self.h(person.key),
+                files={"file": (file_name, pdf.content, "application/pdf")},
+            ),
+            f"upload CV of {person.name}",
         )
 
     # --- connections, saved jobs, stories ---

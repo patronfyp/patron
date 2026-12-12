@@ -20,7 +20,7 @@ What to show, in what order, with which account, and what to say. The data comes
 
 | Name | Role | Email | What the data gives them |
 |---|---|---|---|
-| **Ali Hassan** | Candidate | ali.hassan@patron-demo.com | Strong backend profile, a CV, 7 connections, a shortlisted recommendation and referral at Nexa Labs, and two requests still waiting |
+| **Ali Hassan** | Candidate | ali.hassan@patron-demo.com | A complete profile (photo, verified emails, uploaded CV with projects), 7 connections, a shortlisted recommendation and referral at Nexa Labs, and two requests still waiting |
 | **Daniyal Khan** | Referrer at Paybridge | daniyal.khan@paybridge-demo.com | Ali's referral request is waiting for him |
 | **Ahmed Raza** | Referrer at Nexa Labs | ahmed.raza@nexalabs-demo.com | Same university as Ali (verified), the best fit for Ali's Nexa job |
 | **Bilal Ahmed** | Recruiter, owns Paybridge | bilal.ahmed@paybridge-demo.com | 6 jobs, an inbox with answered and unanswered items |
@@ -35,7 +35,7 @@ Full list of accounts: printed by the script. Companies are made up (`*-demo.com
 **0:00 - 1:30. What Patron is.** Hiring is full of strangers. Patron lets a candidate reach a company only through someone who vouches for them, in three ways: a **Recommendation** from a connection, an **Employee Referral** from someone who works at the company, and (later) an **Alumni Referral**. Everyone's claims are checked: a work email proves where someone works. There is no "Apply" button.
 
 **1:30 - 4:00. The candidate (Ali).**
-- Home: "Recommended for you". Open **Jobs**, then the **For you** tab: Backend Engineer (Python) at Nexa Labs is first with a 100% match (the Paybridge job you use next is 47%, so the ranking visibly differs). Say: the score is plain arithmetic on skills, level, place and pay; the AI only explains it afterwards.
+- Home: "Recommended for you". Open **Jobs**, then the **For you** tab: Backend Engineer (Python) at Nexa Labs is first with a 100% match (the Paybridge job you use next is 43%, so the ranking visibly differs). Say: the score is plain arithmetic on skills, level, place and pay; the AI only explains it afterwards.
 - Open the job. Show the match, the skills, and **Save**.
 - Quickly open **CVs**: Ali's CV, the live preview, **Download PDF**, and **Tailor my CV** for this job. Then **Profile**: verified university mark.
 
