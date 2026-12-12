@@ -11,6 +11,7 @@ from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
 from . import service
 from .schemas import (
     BulletRewrite,
+    CvAtsReport,
     CvCreate,
     CvList,
     CvRead,
@@ -122,6 +123,21 @@ async def download_cv_pdf(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.get(
+    "/{cv_id}/ats",
+    response_model=CvAtsReport,
+    summary="ATS report for a CV",
+    responses={**_UNAUTHORIZED, **_NOT_YOURS, 429: {"description": "Too many checks"}},
+)
+async def cv_ats_report(
+    cv_id: uuid.UUID, current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
+) -> CvAtsReport:
+    """A score from 0 to 100 and, for each rule, the points and how to get the
+    rest: sections, measurable results, bullet points, length, contact details.
+    Worked out from the text of the PDF this CV downloads as. No AI."""
+    return await service.ats_report(session, limiter, current_user.id, cv_id)
 
 
 _AI = {

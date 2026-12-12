@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from app.modules.endorsements.schemas import ReceivedRecommendation
+from app.modules.profiles.schemas import AtsCheck
 
 from .models import CvTemplate
 
@@ -259,3 +260,13 @@ class CvTailoring(BaseModel):
 
 class CvList(BaseModel):
     items: list[CvSummary]
+
+
+class CvAtsReport(BaseModel):
+    """How a hiring system would read this CV: fixed rules on the text of the
+    very PDF the user downloads. No AI."""
+
+    score: int
+    checks: list[AtsCheck]
+    pages: int
+    words: int

@@ -1,0 +1,91 @@
+/* The CV builder's ATS report. --patron-* variables from config/theme.js. */
+
+.report {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding-bottom: 16px;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.score {
+  margin: 0;
+  font: var(--patron-type-number-l);
+  letter-spacing: var(--patron-type-number-l-tracking);
+  color: var(--patron-text-primary);
+}
+
+.outOf {
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-tertiary);
+}
+
+.verdict {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+}
+
+.good {
+  color: var(--patron-accent-primary);
+}
+
+.fair {
+  color: var(--patron-status-warning-text);
+}
+
+.low {
+  color: var(--patron-status-warning-text);
+}
+
+.note {
+  margin: 0;
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-text-tertiary);
+}
+
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-primary);
+}
+
+.full {
+  color: var(--patron-accent-primary);
+}
+
+.short {
+  color: var(--patron-status-warning-text);
+}
+
+.tip {
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-text-secondary);
+}

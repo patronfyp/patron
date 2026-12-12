@@ -26,6 +26,7 @@ import { SkillsSelect } from '@/features/skills'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 
+import AtsReport from '../components/AtsReport'
 import BulletList from '../components/BulletList'
 import CvPreview from '../components/CvPreview'
 import EntryList from '../components/EntryList'
@@ -540,6 +541,10 @@ function CvForm({ cv }) {
 
           <div className={styles.workspace}>
             <div className={styles.editPane} data-active={pane === 'edit'}>
+              <Section title="ATS report">
+                <AtsReport cvId={cv.id} version={saved.version} template={saved.template} />
+              </Section>
+
               <Section title="About you">
                 <Row gutter={12}>
                   <Col xs={24} sm={12}>

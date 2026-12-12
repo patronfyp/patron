@@ -82,6 +82,9 @@ CV_SAVES_PER_USER = Limit("cv-save-user", 120, timedelta(minutes=1))
 SKILL_SEARCH_PER_USER = Limit("skill-search-user", 120, timedelta(minutes=1))
 # PDFs are rendered on the server, which costs CPU (ADR 0030).
 CV_PDFS_PER_USER = Limit("cv-pdf-user", 20, timedelta(hours=1))
+# The ATS report renders the same PDF, and is asked for again after each save
+# while its panel is open.
+CV_CHECKS_PER_USER = Limit("cv-check-user", 300, timedelta(hours=1))
 
 # --- What had no limit (#220, ADR 0033) ---
 # Each invite emails someone outside the company: a team is a handful of people.

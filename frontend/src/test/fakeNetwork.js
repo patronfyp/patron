@@ -36,3 +36,15 @@ export function unauthorized(config) {
     response,
   )
 }
+
+/** An error response with the backend's `detail`: `throw failure(config, 429, 'Slow down')`. */
+export function failure(config, status, detail) {
+  const response = { data: { detail }, status, statusText: 'Error', headers: {}, config }
+  return new AxiosError(
+    `Request failed with status code ${status}`,
+    AxiosError.ERR_BAD_REQUEST,
+    config,
+    null,
+    response,
+  )
+}

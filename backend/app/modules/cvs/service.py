@@ -17,8 +17,13 @@ from app.core.exceptions import (
     UnprocessableError,
 )
 from app.core.llm import LLMClient
-from app.core.pdf import PdfRenderError, page_count, render_pdf
-from app.core.rate_limit import CV_PDFS_PER_USER, CV_SAVES_PER_USER, RateLimiter
+from app.core.pdf import PdfRenderError, extract_text, page_count, render_pdf
+from app.core.rate_limit import (
+    CV_CHECKS_PER_USER,
+    CV_PDFS_PER_USER,
+    CV_SAVES_PER_USER,
+    RateLimiter,
+)
 from app.modules.ai.models import AiTaskKind
 from app.modules.ai.service import AiTask
 from app.modules.ai.service import ask as ai_ask
@@ -26,6 +31,7 @@ from app.modules.auth.models import User
 from app.modules.endorsements import service as endorsements
 from app.modules.jobs import matching
 from app.modules.jobs import service as jobs
+from app.modules.profiles import ats
 from app.modules.profiles import repository as profiles_repository
 
 from . import repository
@@ -37,6 +43,7 @@ from .schemas import (
     MAX_CVS_PER_USER,
     MAX_PDF_PAGES,
     BulletRewrite,
+    CvAtsReport,
     CvCreate,
     CvData,
     CvList,
@@ -213,16 +220,39 @@ async def pdf_of(session: AsyncSession, owner_id: uuid.UUID, cv_id: uuid.UUID) -
     owner, or an endorser answering their request (#170). Rendered on a worker
     thread so the server keeps answering other requests meanwhile."""
     cv = await get_cv(session, owner_id, cv_id)
-    try:
-        pdf = await run_in_threadpool(render_pdf, cv_html(cv))
-    except PdfRenderError:
-        logger.exception("CV PDF failed to render", extra={"cv_id": str(cv_id)})
-        raise ServiceUnavailableError("We couldn't make the PDF just now. Try again.") from None
+    pdf = await _render(cv)
     if await run_in_threadpool(page_count, pdf) > MAX_PDF_PAGES:
         raise UnprocessableError(
             f"This CV runs past {MAX_PDF_PAGES} pages. Shorten it, or try the Compact template."
         )
     return _file_name(cv.name), pdf
+
+
+async def _render(cv: CvRead) -> bytes:
+    """The CV as PDF bytes, on a worker thread; 503 if it cannot be made."""
+    try:
+        return await run_in_threadpool(render_pdf, cv_html(cv))
+    except PdfRenderError:
+        logger.exception("CV PDF failed to render", extra={"cv_id": str(cv.id)})
+        raise ServiceUnavailableError("We couldn't make the PDF just now. Try again.") from None
+
+
+async def ats_report(
+    session: AsyncSession, limiter: RateLimiter, user_id: uuid.UUID, cv_id: uuid.UUID
+) -> CvAtsReport:
+    """Scores the saved CV as a hiring system would read it: the PDF is made, its
+    text taken out again, and the fixed rules run on that (profiles/ats.py). A CV
+    over the page limit is still reported, since that is when help is needed."""
+    await limiter.hit(CV_CHECKS_PER_USER, str(user_id))
+    pdf = await _render(await get_cv(session, user_id, cv_id))
+    text = await run_in_threadpool(extract_text, pdf)
+    checks = ats.checks(text)
+    return CvAtsReport(
+        score=sum(check.points for check in checks),
+        checks=checks,
+        pages=await run_in_threadpool(page_count, pdf),
+        words=len(text.split()),
+    )
 
 
 # --- AI: improve a passage, tailor for a job (#171, ADR 0027, ADR 0030) -----

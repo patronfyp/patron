@@ -47,6 +47,10 @@ function setup({
       if (!cv) throw httpError(config, 404, { detail: 'CV not found', code: 'not_found' })
       return ok(config, cv)
     }
+    // The ATS report is a read too, asked for again after each save.
+    if (config.method === 'get' && config.url === `${URL}/ats`) {
+      return ok(config, { score: 70, pages: 1, words: 120, checks: [] })
+    }
     // Reads for the pickers: never counted as writes.
     if (config.method === 'get' && config.url === '/api/v1/recommendations') {
       return ok(config, { items: received, total: received.length })
@@ -262,6 +266,14 @@ describe('CvEditorPage', () => {
 
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]).toEqual({ method: 'patch', url: URL, body: { template: 'modern' } })
+  })
+
+  it('shows the ATS report of the saved CV', async () => {
+    setup()
+    renderEditor()
+
+    const report = await screen.findByRole('region', { name: 'ATS report' })
+    expect(await within(report).findByText('70')).toBeInTheDocument()
   })
 
   it('says so when the CV is not there', async () => {
