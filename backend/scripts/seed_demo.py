@@ -534,13 +534,18 @@ PEOPLE = [
         desired=["backend_engineer"],
         mode="hybrid",
         pay=(200_000, 350_000),
-        summary="Backend developer who ships small, tested services and likes clear APIs.",
+        summary=(
+            "Backend developer finishing a BS in Computer Science at NUST, working mainly in Python, "
+            "Django and PostgreSQL. Built a reporting endpoint during an internship at Nexa Labs and "
+            "a campus marketplace used by 300 students. Looking for a junior backend role where "
+            "clear APIs and tested code matter."
+        ),
         experience=[
             (
                 "Backend Intern",
                 "Nexa Labs",
                 "Lahore",
-                "2025-06",
+                "2025-08",
                 [
                     "Built a reporting endpoint used by the support team",
                     "Cut a slow query from 4 seconds to 300 ms with an index",
@@ -564,7 +569,11 @@ PEOPLE = [
         desired=["frontend_engineer", "full_stack_engineer"],
         mode="remote",
         pay=(180_000, 320_000),
-        summary="Frontend developer with two shipped products and a focus on accessibility.",
+        summary=(
+            "Frontend developer who builds accessible interfaces with React and TypeScript. Rebuilt a "
+            "checkout flow that raised conversion by 12% and moved a team's components into a shared "
+            "design system. Looking for a product team that cares about how a page feels to use."
+        ),
         experience=[
             (
                 "Frontend Developer",
@@ -617,7 +626,11 @@ PEOPLE = [
         desired=["full_stack_engineer", "backend_engineer"],
         mode="hybrid",
         pay=(500_000, 750_000),
-        summary="Full-stack engineer with five years of product work and two years leading a team.",
+        summary=(
+            "Full-stack engineer with five years of product work, mostly in Python, FastAPI and React. "
+            "Led a team of four on an order service handling 80,000 orders a day and cut deployment "
+            "time from 40 to 8 minutes. Enjoys breaking large goals into small, safe steps."
+        ),
         experience=[
             (
                 "Senior Software Engineer",
@@ -654,7 +667,11 @@ PEOPLE = [
         desired=["data_engineer"],
         mode="hybrid",
         pay=(300_000, 500_000),
-        summary="Data engineer who builds pipelines and the models that run on them.",
+        summary=(
+            "Data engineer who builds pipelines in Python and SQL and the models that run on them. "
+            "Automated a weekly report that saved ten hours and trained a churn model with 84% accuracy "
+            "on 50,000 customers. Likes turning messy data into numbers a team can trust."
+        ),
         experience=[
             (
                 "Data Analyst",
@@ -700,7 +717,11 @@ PEOPLE = [
         desired=["platform_devops"],
         mode="hybrid",
         pay=(400_000, 650_000),
-        summary="Platform engineer who keeps clusters boring and deploys quick.",
+        summary=(
+            "Platform engineer working with Kubernetes, Docker and AWS to make releases routine. Moved "
+            "30 services to Kubernetes without downtime and cut the cloud bill by 22% through "
+            "right-sizing. Automates the boring parts of shipping software."
+        ),
         experience=[
             (
                 "DevOps Engineer",
@@ -752,7 +773,11 @@ EXTRAS: dict[str, dict] = {
         "certifications": [("Meta Front-End Developer", "Coursera", "2025-03")],
     },
     "omar": {
-        "summary": "Recent graduate who is careful with data and quick to learn new tools.",
+        "summary": (
+            "Business graduate who is careful with data and works with Excel and SQL. Turned three "
+            "years of shop sales into a weekly report the owner reads. Looking for a first data role "
+            "with a team that teaches."
+        ),
         "projects": [
             (
                 "Sales Dashboard",
@@ -780,12 +805,19 @@ EXTRAS: dict[str, dict] = {
         "certifications": [("TensorFlow Developer", "Google", "2024-02")],
     },
     "talha": {
-        "summary": "Computer science student who likes building small tools that people use.",
+        "summary": (
+            "Third-year computer science student who builds small tools with Python and JavaScript. "
+            "Made an inventory tool that tracks 500 items for a campus store. Looking for an internship "
+            "to learn how real teams ship."
+        ),
         "projects": [
             (
                 "Inventory Tool",
                 "Python, JavaScript",
-                ["Tracks 500 items for a campus store and warns when stock is low"],
+                [
+                    "Built stock tracking for 500 items in a campus store",
+                    "Added low-stock warnings the staff check daily",
+                ],
             )
         ],
     },

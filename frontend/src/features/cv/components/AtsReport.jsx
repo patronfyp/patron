@@ -80,8 +80,8 @@ function AtsReport({ cvId, version, template }) {
         ))}
       </ul>
       <p className={styles.note}>
-        Checked on the text of the PDF you would download. These rules are our own guide to what
-        hiring systems read well, not a published standard.
+        Checked on what your CV says and how long its PDF is. These rules are our own guide to what
+        hiring systems and recruiters read well, not a published standard.
       </p>
     </div>
   )

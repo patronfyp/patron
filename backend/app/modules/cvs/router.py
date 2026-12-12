@@ -18,6 +18,8 @@ from .schemas import (
     CvSave,
     CvTailoring,
     CvUpdate,
+    CvWriteRequest,
+    CvWriteResult,
     ImproveRequest,
     SummaryRewrite,
     TailorRequest,
@@ -135,8 +137,9 @@ async def cv_ats_report(
     cv_id: uuid.UUID, current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
 ) -> CvAtsReport:
     """A score from 0 to 100 and, for each rule, the points and how to get the
-    rest: sections, measurable results, bullet points, length, contact details.
-    Worked out from the text of the PDF this CV downloads as. No AI."""
+    rest: summary, experience, strong verbs, measurable results, skills,
+    education, contact details and length. The rules read what the CV says, not
+    only that a section is there. No AI."""
     return await service.ats_report(session, limiter, current_user.id, cv_id)
 
 
@@ -164,6 +167,27 @@ async def improve_text(
 ) -> SummaryRewrite | BulletRewrite:
     """Nothing is saved: the editor shows the rewrite and the user decides."""
     return await service.improve_text(session, llm, limiter, current_user.id, cv_id, payload)
+
+
+@router.post(
+    "/{cv_id}/ai/write",
+    response_model=CvWriteResult,
+    summary="Write the whole CV with AI",
+    responses=_AI,
+)
+async def write_cv(
+    cv_id: uuid.UUID,
+    payload: CvWriteRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> CvWriteResult:
+    """A summary and better bullets for every job and project, plus up to five
+    questions whose answers would make it stronger; send the answers back to
+    write again. Numbers the CV and answers never gave are removed. Nothing is
+    saved: the editor shows each change and the user decides."""
+    return await service.write_cv(session, llm, limiter, current_user, cv_id, payload)
 
 
 @router.post(

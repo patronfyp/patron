@@ -1,6 +1,7 @@
 """Rules for CVs (Module 2, ADR 0030): up to 5 per user, one default, owner
 only, and saves that name the version they started from. STANDARDS.md §2.3."""
 
+import json
 import logging
 import re
 import uuid
@@ -24,6 +25,7 @@ from app.core.rate_limit import (
     CV_SAVES_PER_USER,
     RateLimiter,
 )
+from app.core.redaction import redact
 from app.modules.ai.models import AiTaskKind
 from app.modules.ai.service import AiTask
 from app.modules.ai.service import ask as ai_ask
@@ -31,10 +33,9 @@ from app.modules.auth.models import User
 from app.modules.endorsements import service as endorsements
 from app.modules.jobs import matching
 from app.modules.jobs import service as jobs
-from app.modules.profiles import ats
 from app.modules.profiles import repository as profiles_repository
 
-from . import repository
+from . import ai_write, ats_checks, repository
 from .experience import years_of_experience
 from .marks import prefilled, work_out_marks
 from .models import Cv
@@ -52,6 +53,8 @@ from .schemas import (
     CvSummary,
     CvTailoring,
     CvUpdate,
+    CvWriteRequest,
+    CvWriteResult,
     ImproveRequest,
     SummaryRewrite,
     TailorAdvice,
@@ -240,18 +243,19 @@ async def _render(cv: CvRead) -> bytes:
 async def ats_report(
     session: AsyncSession, limiter: RateLimiter, user_id: uuid.UUID, cv_id: uuid.UUID
 ) -> CvAtsReport:
-    """Scores the saved CV as a hiring system would read it: the PDF is made, its
-    text taken out again, and the fixed rules run on that (profiles/ats.py). A CV
+    """Scores the saved CV with fixed rules on what is written in it
+    (ats_checks.py). The PDF is made too, for its length and page count. A CV
     over the page limit is still reported, since that is when help is needed."""
     await limiter.hit(CV_CHECKS_PER_USER, str(user_id))
-    pdf = await _render(await get_cv(session, user_id, cv_id))
-    text = await run_in_threadpool(extract_text, pdf)
-    checks = ats.checks(text)
+    cv = await get_cv(session, user_id, cv_id)
+    pdf = await _render(cv)
+    words = len((await run_in_threadpool(extract_text, pdf)).split())
+    checks = ats_checks.checks(cv.data, words)
     return CvAtsReport(
         score=sum(check.points for check in checks),
         checks=checks,
         pages=await run_in_threadpool(page_count, pdf),
-        words=len(text.split()),
+        words=words,
     )
 
 
@@ -281,8 +285,11 @@ _BULLET_TASK = AiTask(
     kind=AiTaskKind.CV_IMPROVE,
     instructions=(
         "You improve one bullet point from the experience section of a CV. "
-        "Rewrite it as one line under 200 characters that starts with a verb "
-        "and says what was done and, if the text gives it, the result. "
+        "Rewrite it as one line under 200 characters that starts with a past-tense "
+        "verb naming the work itself and says what was done and, if the text gives "
+        "it, the result. Never start with 'Helped', 'Assisted', 'Worked', "
+        "'Participated' or 'Was responsible', and never claim more than the text "
+        "does: being responsible for something is not managing or leading it. "
         f"{_REWRITE_RULES} "
         'Reply as JSON: {"text": "..."}.'
     ),
@@ -296,15 +303,18 @@ _TAILOR_TASK = AiTask(
         "CV's headline, summary, skills, experience and education, write: a "
         "summary for this job to put on the CV itself (two to four sentences, "
         "under 600 characters, using only facts from the CV, written as a CV "
-        "summary: no 'you' and no 'I'); the skills the job lists that the CV "
+        "summary: no 'you' and no 'I', and no rating of them such as 'strong' or "
+        "'suitable for'); the skills the job lists that the CV "
         "does not, if the CV's experience shows them; and up to five "
         "suggestions, the most useful first. Each suggestion is one sentence "
         "under 250 characters that names where to change (the summary, the "
         "skills, or an experience or project entry by its title), says what to "
         "bring forward, reword or cut, and which job requirement it answers. "
-        "No general advice that would fit any CV. If the job needs something "
-        "the CV does not show, say so plainly rather than suggesting they claim "
-        "it. Never invent experience, employers, numbers or skills. Only the "
+        "No general advice that would fit any CV. Only suggest rewording, "
+        "reordering or cutting what the CV already says; never suggest adding an "
+        "activity, habit or result it does not show. If the job needs something "
+        "the CV does not show, say only that, as 'The job asks for X, which your CV "
+        "does not show.' Never invent experience, employers, numbers or skills. Only the "
         "suggestions speak to them, as 'you'. "
         'Reply as JSON: {"summary": "...", "skills_to_add": ["..."], '
         '"suggestions": ["..."]}.'
@@ -357,6 +367,35 @@ async def improve_text(
     return await ai_ask(
         session, llm, limiter, user_id, task, {"headline": headline, "text": payload.text}
     )
+
+
+async def write_cv(
+    session: AsyncSession,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    user: User,
+    cv_id: uuid.UUID,
+    payload: CvWriteRequest,
+) -> CvWriteResult:
+    """A summary and better bullets for the whole CV at once, and questions for
+    what only the person knows. Nothing is saved; see ai_write.py for what is
+    thrown away before it reaches them."""
+    data = CvData.model_validate((await _owned(session, user.id, cv_id)).data)
+    facts = _without_names(ai_write.facts(data, payload.answers), user.full_name)
+    draft = await ai_ask(session, llm, limiter, user.id, ai_write.TASK, facts)
+    return ai_write.check(data, payload.answers, draft, json.dumps(facts, ensure_ascii=False))
+
+
+def _without_names(value, full_name: str):
+    """Redacts every string in `value`: free text can hold a name, email or
+    phone number, which the model is never given (ADR 0027)."""
+    if isinstance(value, str):
+        return redact(value, full_name) if value else value
+    if isinstance(value, list):
+        return [_without_names(item, full_name) for item in value]
+    if isinstance(value, dict):
+        return {key: _without_names(item, full_name) for key, item in value.items()}
+    return value
 
 
 async def tailor_cv(

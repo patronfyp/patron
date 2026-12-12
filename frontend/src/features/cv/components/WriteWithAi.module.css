@@ -1,0 +1,79 @@
+/* The CV builder's "Write with AI". --patron-* variables from config/theme.js. */
+
+.panel,
+.result,
+.suggestions,
+.questions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel {
+  padding-bottom: 16px;
+}
+
+.run {
+  align-self: flex-start;
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+  border-color: transparent;
+}
+
+.run:not(:disabled):hover {
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-md);
+  background: var(--patron-ai-subtle);
+}
+
+.label {
+  margin: 0;
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
+  color: var(--patron-text-primary);
+}
+
+.text,
+.after,
+.before {
+  margin: 0;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-primary);
+}
+
+.after,
+.before {
+  padding-left: 18px;
+}
+
+.before {
+  color: var(--patron-text-tertiary);
+  text-decoration: line-through;
+}
+
+.muted {
+  margin: 0;
+  font: var(--patron-type-caption-medium);
+  letter-spacing: var(--patron-type-caption-medium-tracking);
+  color: var(--patron-text-tertiary);
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-text-secondary);
+}

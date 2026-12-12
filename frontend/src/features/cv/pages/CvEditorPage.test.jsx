@@ -276,6 +276,13 @@ describe('CvEditorPage', () => {
     expect(await within(report).findByText('70')).toBeInTheDocument()
   })
 
+  it('offers to write the CV with AI', async () => {
+    setup()
+    renderEditor()
+
+    expect(await screen.findByRole('button', { name: /Write my CV with AI/ })).toBeInTheDocument()
+  })
+
   it('says so when the CV is not there', async () => {
     setup({ cv: null })
     renderEditor()

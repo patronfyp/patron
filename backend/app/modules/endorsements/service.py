@@ -574,7 +574,9 @@ async def _explain(
         ],
     }
     answer = await ai_ask(session, llm, limiter, user.id, task, data)
-    said = {line.n: line.reason for line in answer.reasons if line.reason}
+    said = {
+        line.n: line.reason[0].upper() + line.reason[1:] for line in answer.reasons if line.reason
+    }
     return RecommenderReasons(
         items=[
             RecommenderReason(user_id=person.user_id, reason=said[number])
@@ -974,6 +976,15 @@ async def read_candidate_cv(
 # Stands for the candidate's name, which the model is never given (ADR 0027).
 _NAME_SLOT = "CANDIDATE_NAME"
 
+# For both drafts. A model given these as facts turns them into odd sentences
+# ("we both have a verified email") or into a note that was never written.
+_DRAFT_RULES = (
+    "Never mention emails, verification or the platform. Mention a shared "
+    "university or employer only as background in a few natural words, or not at "
+    "all, and never as an 'affiliation' or 'common background'. If there is no candidate_note, say nothing about what the candidate "
+    "told you. "
+)
+
 _SHARED = {
     VerificationKind.UNIVERSITY: "both have a verified email at the same university",
     VerificationKind.EMPLOYER: "both have a verified email at the same employer",
@@ -987,16 +998,21 @@ _DRAFT_TASK = AiTask(
         "(skills the job asks for that the candidate lists), verified_in_common "
         "(what the platform has checked the writer and candidate share, often "
         "nothing) and candidate_note (what the candidate wrote when asking). "
-        "Write a first-person draft, as the recommender, of 120 to 180 words in "
-        "2 or 3 short paragraphs: say who you recommend and for which role; "
-        "connect two or three of their strengths to specific things the job "
-        "requires, naming matched skills; close with a clear recommendation. "
+        "Write a first-person draft, as the recommender, of 90 to 140 words in "
+        "2 short paragraphs: say who you recommend and for which role; connect "
+        "two or three concrete things from their profile to what the job requires, "
+        "naming matched skills; end with one plain sentence recommending them. "
+        "The recommender will add what they saw themselves, so do not write as if "
+        "they had watched the work: say 'their profile shows' or 'they have "
+        "built'. No openers or closers such as 'I am pleased to recommend', "
+        "'confidently endorse', 'without hesitation' or 'immediate value'. "
         "Use only facts in the data. Do not invent projects, numbers, years or "
         "how the two know each other. verified_in_common only means they share "
         "that place: never claim they worked or studied together. The note is "
         "the candidate's own claim: use what is relevant, but do not present it "
         "as something the writer saw. Write plainly, with no empty praise such "
         'as "hardworking", "team player" or "passionate". '
+        f"{_DRAFT_RULES}"
         f"You are not given the candidate's name: write {_NAME_SLOT} where it "
         'first belongs, and "they" after that. Never write [name] or mention '
         "contact details. "
@@ -1030,6 +1046,7 @@ _REFERRAL_DRAFT_TASK = AiTask(
         '"they tell me they ...". Say nothing about the company\'s tools, team or '
         "plans beyond what the job lists. Write plainly, with no empty praise such "
         'as "hardworking", "team player" or "passionate". '
+        f"{_DRAFT_RULES}"
         f"You are not given the candidate's name: write {_NAME_SLOT} where it "
         'first belongs, and "they" after that. Never write [name] or mention '
         "contact details. "
@@ -1071,8 +1088,9 @@ async def draft_recommendation(
         "job": {"title": job.title, "requirements": job.requirements, "skills": job.skills},
         "matched_skills": [skill for skill in job.skills if skill.lower() in listed],
         "verified_in_common": sorted(_SHARED[kind] for kind in shared if kind in _SHARED),
-        "candidate_note": safe(endorsement.request_note),
     }
+    if endorsement.request_note:
+        data["candidate_note"] = safe(endorsement.request_note)
     task = _DRAFT_TASK
     if kind is REFERRAL:
         task = _REFERRAL_DRAFT_TASK

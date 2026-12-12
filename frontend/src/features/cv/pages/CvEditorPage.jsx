@@ -34,6 +34,7 @@ import { useImprove } from '../components/ImproveWithAi'
 import RecommendationPicker from '../components/RecommendationPicker'
 import SectionsPanel from '../components/SectionsPanel'
 import TailorPanel from '../components/TailorPanel'
+import WriteWithAi from '../components/WriteWithAi'
 import { useCv, useDownloadCvPdf, useSaveCv, useUpdateCv } from '../hooks/useCvs'
 import { useReceivedRecommendations } from '../hooks/useReceivedRecommendations'
 import { CvEditorContext } from '../lib/cvEditorContext'
@@ -543,6 +544,10 @@ function CvForm({ cv }) {
             <div className={styles.editPane} data-active={pane === 'edit'}>
               <Section title="ATS report">
                 <AtsReport cvId={cv.id} version={saved.version} template={saved.template} />
+              </Section>
+
+              <Section title="Write with AI">
+                <WriteWithAi />
               </Section>
 
               <Section title="About you">

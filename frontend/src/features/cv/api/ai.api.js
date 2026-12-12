@@ -50,3 +50,17 @@ export async function searchOpenJobs(q) {
   const response = await api.get('/api/v1/jobs', { params: { q: q || undefined, limit: 20 } })
   return response.data.items
 }
+
+/**
+ * POST /api/v1/cvs/{id}/ai/write - a summary and better bullets for the whole
+ * *saved* CV, with questions for what only the person knows. Send the answers
+ * back to write again. Nothing is saved.
+ *
+ * @param {string} cvId
+ * @param {{ question: string, answer: string }[]} answers - at most 5
+ * @returns {Promise<{ summary: string | null, entries: { section: 'experience' | 'projects', index: number, title: string, before: string[], after: string[] }[], questions: string[] }>}
+ */
+export async function writeCv(cvId, answers) {
+  const response = await api.post(`/api/v1/cvs/${cvId}/ai/write`, { answers })
+  return response.data
+}

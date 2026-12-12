@@ -11,6 +11,7 @@ import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 export function aiErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
   const status = error?.response?.status
   if (status === 429) return "You've reached the AI limit for now. Try again in a while."
-  if (status === 503) return 'AI is unavailable right now.'
+  // The server says whether it is busy for a few seconds or not there at all.
+  if (status === 503) return getApiErrorMessage(error, 'AI is unavailable right now.')
   return getApiErrorMessage(error, fallback)
 }

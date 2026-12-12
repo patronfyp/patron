@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 
-import { improveText, searchOpenJobs, tailorCv } from '../api/ai.api'
+import { improveText, searchOpenJobs, tailorCv, writeCv } from '../api/ai.api'
 
 /** `mutate({ cvId, part, text })` -> `{ text }` */
 export function useImproveText() {
@@ -10,6 +10,11 @@ export function useImproveText() {
 /** `mutate({ cvId, jobId })` -> the tailoring */
 export function useTailorCv() {
   return useMutation({ mutationFn: ({ cvId, jobId }) => tailorCv(cvId, jobId) })
+}
+
+/** `mutate({ cvId, answers })` -> the suggested summary, bullets and questions */
+export function useWriteCv() {
+  return useMutation({ mutationFn: ({ cvId, answers }) => writeCv(cvId, answers) })
 }
 
 /** Open jobs matching `text` (already debounced); the first ones when empty. */
