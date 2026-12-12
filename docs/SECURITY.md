@@ -53,6 +53,10 @@ Who could attack what, and what stops each.
 
 On 11 December 2026 `npm audit` and `uv audit` both reported no known vulnerabilities, after moving `vitest` (and its coverage plugin) to 4.1.12 and `mako` to 1.4.3. These were the three moderate advisories in the test tool and the Mako path-traversal advisory, which only affects Windows; all four are fixed, not accepted.
 
+On 12 December 2026 the repository settings were switched on: Dependabot alerts and security updates, malware alerts, secret scanning with push protection, and private vulnerability reporting (section 5). Dependabot alerts: none open. CodeQL's first scan reported one finding, `js/xss-through-dom` in `frontend/src/features/onboarding/components/CompanyStep.jsx`. It is dismissed as a false positive: the value goes into an `<img src>` attribute (React does not turn it into HTML), it is a local `blob:` URL from the file the user chose or our own logo URL, and a `javascript:` URL does not run in an image.
+
+Dependabot's major-version updates (vitest 5, eslint 10) and the Python group that includes SQLAlchemy 2.1 (which no longer installs `greenlet`, so the async database code fails) were postponed until after the 18 December code freeze.
+
 ## 3. Personal data and leaving Patron
 
 - **Collected:** name, email, optional phone, profile, uploaded CV and CVs built in the app, photo, employment documents, connections, Recommendations and Referrals, saved jobs, notifications. The [Privacy page](legal/privacy.md) says the same in plain words.
@@ -76,7 +80,6 @@ Honest list. Each has a reason and a plan; none is hidden.
 | **Login of an unknown email is faster than a wrong password** (no hash is computed) | A small timing difference; mitigated by the login limits | Compute a dummy hash for unknown emails |
 | **Employment letters count as proof while "pending", and nothing ever reviews them** | Referrer onboarding accepts a letter that has not been rejected, on the idea that a person reviews it later; no review screen exists, so none is ever rejected and anyone can upload any PDF as a letter | Build the admin review screen (the `admin` role exists), or stop counting pending letters and keep only the verified work email |
 | **Photos are public by URL** | Deliberate, like a LinkedIn picture; names are random and unlisted | Keep, state in the Privacy page (done) |
-| **Repository switches that need an admin are not on yet** | Dependabot alerts and security updates, secret scanning with push protection, and private vulnerability reporting are repository settings; only an admin (Sir) can switch them on. Weekly update pull requests and CodeQL already run without them | Sir switches them on (checklist in the pull request for #222); this row is then removed |
 | **Frontend security headers and CSP** | The static frontend host does not exist yet; the API already sends its headers | Set CSP and the same headers on the frontend host at deployment |
 | **Access tokens already issued live up to 15 minutes after sign-out** | Stateless tokens cannot be recalled without a lookup on every request | Accepted; short lifetime is the control |
 | **A script running on the page can still act while it is open** | `httpOnly` stops stealing the token, not acting in place | Strict CSP at deployment; keep dependencies updated |
