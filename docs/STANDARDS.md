@@ -1254,6 +1254,7 @@ letting the request through; **allow** means it is skipped with a warning (ADR
 | `cv-save-user` | 120 per minute | CV editor saves | allow |
 | `skill-search-user` | 120 per minute | Skill suggestions while typing | allow |
 | `cv-pdf-user` | 20 per hour | CV PDFs rendered on the server | allow |
+| `cv-check-user` | 300 per hour | ATS reports, which render the PDF too | allow |
 | `invite-user` | 20 per day | Team invites one account sends (each is an email) | refuse |
 | `invite-address` | 3 per day | Invites to one address, from anyone | refuse |
 | `invite-token-ip` | 30 per 15 minutes | Guessing an invite link; only stops floods | allow |
