@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App as AntApp } from 'antd'
 import { AxiosError } from 'axios'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { useAuthStore } from '@/features/auth'
@@ -86,16 +86,19 @@ function unprocessable(config, detail) {
 }
 
 function renderPage() {
+  // A data router, as in the app: the page asks before leaving unsaved changes.
+  const router = createMemoryRouter(
+    [
+      { path: '/profile/edit', element: <EditProfilePage /> },
+      { path: '/profile/:userId', element: <div>Profile screen</div> },
+    ],
+    { initialEntries: ['/profile/edit'] },
+  )
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
       <AntApp>
-        <MemoryRouter initialEntries={['/profile/edit']}>
-          <Routes>
-            <Route path="/profile/edit" element={<EditProfilePage />} />
-            <Route path="/profile/:userId" element={<div>Profile screen</div>} />
-          </Routes>
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </AntApp>
     </QueryClientProvider>,
   )
@@ -260,5 +263,103 @@ describe('EditProfilePage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
 
     await waitFor(() => expect(screen.getByLabelText('Headline')).toBeInTheDocument())
+  })
+})
+
+describe('EditProfilePage - leaving, CV and emails', () => {
+  beforeEach(() => signInAs(['candidate']))
+
+  afterEach(() => {
+    restoreNetwork()
+    useAuthStore.setState({ user: null, accessToken: null })
+  })
+
+  it('leaves at once when nothing was changed', async () => {
+    serve(MY_PROFILE)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByText('Profile screen')).toBeInTheDocument()
+  })
+
+  it('asks before leaving with unsaved changes, and stays when asked to', async () => {
+    serve(MY_PROFILE)
+    renderPage()
+
+    await userEvent.type(await screen.findByLabelText('Headline'), ' and more')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Stay' }))
+    expect(screen.queryByText('Profile screen')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // The first dialog may still be fading out: answer the newest one.
+    const leave = await screen.findAllByRole('button', { name: 'Leave' })
+    await userEvent.click(leave.at(-1))
+    expect(await screen.findByText('Profile screen')).toBeInTheDocument()
+  })
+
+  it('offers the CV upload to a candidate', async () => {
+    serve(MY_PROFILE)
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'CV' })).toBeInTheDocument()
+    expect(screen.getByText('Drop your CV here, or click to choose')).toBeInTheDocument()
+  })
+
+  it('verifies the sign-up email with a code', async () => {
+    const status = { ...NOT_VERIFIED, email_verified: false }
+    const sent = []
+    fakeNetwork((config) => {
+      if (config.method === 'post') {
+        const body = JSON.parse(config.data)
+        sent.push({ url: config.url, body })
+        if (config.url.endsWith('/confirm')) status.email_verified = true
+        return ok(config, {})
+      }
+      return ok(config, config.url.includes('/verification/') ? { ...status } : MY_PROFILE)
+    })
+    renderPage()
+
+    expect(await screen.findByText(/is not verified yet/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }))
+    const group = await screen.findByRole('group', { name: 'Sign-up email verification code' })
+    await userEvent.type(within(group).getAllByRole('textbox')[0], '123456')
+
+    expect(await screen.findByText('Your email is verified')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/is not verified yet/)).not.toBeInTheDocument())
+    expect(screen.getByText('rohan@example.com')).toBeInTheDocument()
+    expect(sent.map((request) => request.body)).toEqual([
+      { email: 'rohan@example.com', kind: 'account' },
+      { email: 'rohan@example.com', kind: 'account', code: '123456' },
+    ])
+  })
+
+  it('asks for the university first before a university email can be verified', async () => {
+    serve(MY_PROFILE)
+    renderPage()
+
+    expect(
+      await screen.findByText('Add your university in the Profile section first.'),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Work email')).toBeInTheDocument()
+  })
+})
+
+describe('EditProfilePage - referrer-only', () => {
+  beforeEach(() => signInAs(['referrer']))
+
+  afterEach(() => {
+    restoreNetwork()
+    useAuthStore.setState({ user: null, accessToken: null })
+  })
+
+  it('has no CV section', async () => {
+    serve(MY_PROFILE)
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Verify your emails' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'CV' })).not.toBeInTheDocument()
   })
 })

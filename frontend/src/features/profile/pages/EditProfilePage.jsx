@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react'
+
 import { useQueryClient } from '@tanstack/react-query'
 import { App, Alert, Button, ConfigProvider, Flex, Form, Spin } from 'antd'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { wizardTheme } from '@/config/theme'
 import { useAuthStore } from '@/features/auth'
 import {
+  CvStep,
   JobTitleFields,
   PreferencesStep,
   ProfileStep,
@@ -18,8 +21,10 @@ import {
 } from '@/features/onboarding'
 import { useVerificationStatus } from '@/features/verification'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
+import { useLeaveGuard } from '@/shared/hooks/useLeaveGuard'
 
 import ProfileCard from '../components/ProfileCard'
+import VerifyEmails from '../components/VerifyEmails'
 import { profileKeys } from '../hooks/usePublicProfile'
 import { fieldErrorsFrom } from '../lib/saveErrors'
 
@@ -33,8 +38,9 @@ import styles from './EditProfilePage.module.css'
  * @param {object} props
  * @param {import('@/features/onboarding/api/onboarding.api').Profile} props.profile
  * @param {string | null} props.verifiedUniversity - for the alumni toggle
+ * @param {import('@/features/verification/api/verification.api').VerificationStatus | undefined} props.status
  */
-function EditProfileForm({ profile, verifiedUniversity }) {
+function EditProfileForm({ profile, verifiedUniversity, status }) {
   const { message } = App.useApp()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -42,6 +48,14 @@ function EditProfileForm({ profile, verifiedUniversity }) {
   const roles = useAuthStore((state) => state.user?.roles)
   const [form] = Form.useForm()
   const updateProfile = useUpdateProfile()
+  const { hash } = useLocation()
+  const [dirty, setDirty] = useState(false)
+  const { allowNextLeave } = useLeaveGuard(dirty)
+
+  // Home's "Verify your email" and the chips link straight to a section.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
+  }, [hash])
 
   const isReferrer = roles?.includes('referrer') ?? false
   const showCandidateSections = !isReferrerOnly(roles)
@@ -57,6 +71,7 @@ function EditProfileForm({ profile, verifiedUniversity }) {
     updateProfile.mutate(toProfileChanges(values), {
       onSuccess: () => {
         message.success('Profile saved')
+        allowNextLeave()
         goToProfile()
       },
       onError: (error) => {
@@ -75,6 +90,7 @@ function EditProfileForm({ profile, verifiedUniversity }) {
         disabled={updateProfile.isPending}
         initialValues={toFormValues(profile)}
         onFinish={handleFinish}
+        onValuesChange={() => setDirty(true)}
         className={styles.form}
       >
         <div className={styles.heading}>
@@ -107,6 +123,21 @@ function EditProfileForm({ profile, verifiedUniversity }) {
           </>
         ) : null}
       </Form>
+      {/* Saved on their own (an upload, a code), so outside the form and its Save. */}
+      <div className={styles.extra}>
+        {showCandidateSections ? (
+          <ProfileCard title="CV">
+            <CvStep profile={profile} />
+          </ProfileCard>
+        ) : null}
+        {status ? (
+          <div id="emails" className={styles.anchor}>
+            <ProfileCard title="Verify your emails">
+              <VerifyEmails status={status} profile={profile} />
+            </ProfileCard>
+          </div>
+        ) : null}
+      </div>
     </ConfigProvider>
   )
 }
@@ -144,6 +175,7 @@ function EditProfilePage() {
       <EditProfileForm
         profile={profile}
         verifiedUniversity={status?.university_email ? profile.university : null}
+        status={status}
       />
     </div>
   )

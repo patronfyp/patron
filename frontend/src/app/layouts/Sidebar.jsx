@@ -1,5 +1,5 @@
 import { Dropdown } from 'antd'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 
 import patronMark from '@/assets/brand/patron-mark.svg'
 import awardIcon from '@/assets/icons/award-20.svg'
@@ -11,7 +11,7 @@ import searchIcon from '@/assets/icons/search-15.svg'
 import shareIcon from '@/assets/icons/share-16.svg'
 import userIcon from '@/assets/icons/user-16.svg'
 import usersIcon from '@/assets/icons/users-16.svg'
-import { useAuthStore, useLogout } from '@/features/auth'
+import { useAuthStore } from '@/features/auth'
 import { useMyCompany } from '@/features/companies'
 import { useConnectionRequests } from '@/features/connections'
 import { useProfile } from '@/features/onboarding'
@@ -21,6 +21,7 @@ import Icon from '@/shared/components/Icon/Icon'
 
 import { getInitials } from './greeting'
 import styles from './Sidebar.module.css'
+import { useAccountMenu } from './useAccountMenu'
 
 const ROLE_LABELS = {
   candidate: 'Candidate',
@@ -63,8 +64,6 @@ function Avatar({ name, photoUrl }) {
  * logo, search, the workspace links, and the account menu at the bottom.
  */
 function Sidebar({ onSearch }) {
-  const navigate = useNavigate()
-  const logout = useLogout()
   const user = useAuthStore((state) => state.user)
   const { data: profile } = useProfile()
   // The Connections link's chip: how many people are waiting for an answer.
@@ -79,28 +78,14 @@ function Sidebar({ onSearch }) {
   // The headline under the name, as Figma shows it; the role until one is written.
   const subline = profile?.headline || ROLE_LABELS[user?.roles?.[0]] || ''
 
-  const menu = {
-    items: [
-      { key: 'profile', label: 'View profile' },
-      { key: 'edit', label: 'Edit profile' },
-      { key: 'settings', label: 'Settings' },
-      { type: 'divider' },
-      { key: 'logout', label: 'Sign out', danger: true },
-    ],
-    onClick: ({ key }) => {
-      if (key === 'logout') logout()
-      if (key === 'profile') navigate(`/profile/${user?.id}`)
-      if (key === 'edit') navigate('/profile/edit')
-      if (key === 'settings') navigate('/settings')
-    },
-  }
+  const menu = useAccountMenu()
 
   return (
     <aside className={styles.sidebar} aria-label="Main">
-      <div className={styles.logo}>
+      <Link to="/" className={styles.logo} aria-label="PATRON home">
         <img src={patronMark} alt="" width={26} height={26} />
         <span className={styles.wordmark}>PATRON</span>
-      </div>
+      </Link>
 
       <button type="button" className={styles.search} onClick={onSearch}>
         <Icon src={searchIcon} size={15} />

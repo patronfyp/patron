@@ -19,7 +19,13 @@ export function verificationChips(status) {
       return { key, label: `${name} verified`, icon: checkCircleIcon, tone: 'verified' }
     }
     if (pending(key)) return { key, label: `${name} · pending`, icon: clockIcon, tone: 'pending' }
-    return { key, label: `Verify ${name.toLowerCase()}`, icon: plusIcon, tone: 'todo' }
+    return {
+      key,
+      label: `Verify ${name.toLowerCase()}`,
+      icon: plusIcon,
+      tone: 'todo',
+      to: '/profile/edit#emails',
+    }
   }
 
   return [
