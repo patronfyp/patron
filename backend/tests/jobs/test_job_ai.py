@@ -40,8 +40,25 @@ async def test_drafts_a_description_from_the_basics(
     assert response.status_code == 200
     assert response.json() == DRAFT
     assert len(llm.calls) == 1
-    # No invented company details went in - only what the recruiter typed.
+    # The company's industry and size set the tone, but its name never goes in.
+    assert '"industry"' in llm.calls[0]["user"]
     assert "Garner" not in llm.calls[0]["user"]
+
+
+async def test_contact_details_in_the_notes_never_reach_the_model(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender, llm: FakeLLM
+) -> None:
+    owner = await garner_owner(client, sender)
+    llm.reply(DRAFT)
+
+    await client.post(
+        AI_URL,
+        headers=owner,
+        json={"title": "Office Manager", "notes": "Send CVs to hr@example.com or 0300 1234567."},
+    )
+
+    assert "hr@example.com" not in llm.calls[0]["user"]
+    assert "1234567" not in llm.calls[0]["user"]
 
 
 async def test_only_a_title_is_required(

@@ -63,6 +63,13 @@ describe('RegisterPage', () => {
     expect(screen.getByRole('button', { name: /create account/i })).toBeVisible()
   })
 
+  it('links to the Terms and Privacy pages', () => {
+    renderPage()
+
+    expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms')
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy')
+  })
+
   it('shows validation errors on empty submit', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -80,7 +87,7 @@ describe('RegisterPage', () => {
   it('calls the API with the right payload and logs in on success', async () => {
     const user = userEvent.setup()
     register.mockResolvedValue({ id: 1, email: 'jane@example.com' })
-    login.mockResolvedValue({ access_token: 'token-123', refresh_token: 'refresh-123' })
+    login.mockResolvedValue({ access_token: 'token-123' })
     renderPage()
 
     await fillValidForm(user)
@@ -103,7 +110,7 @@ describe('RegisterPage', () => {
   it('starts on Candidate and sends whichever role card is picked', async () => {
     const user = userEvent.setup()
     register.mockResolvedValue({ id: 'user-1', email: 'jane@example.com' })
-    login.mockResolvedValue({ access_token: 'token-123', refresh_token: 'refresh-123' })
+    login.mockResolvedValue({ access_token: 'token-123' })
     renderPage()
 
     expect(screen.getByRole('radio', { name: /get referred/i })).toBeChecked()
@@ -198,7 +205,7 @@ describe('RegisterPage', () => {
     })
     acceptCompanyInvite.mockResolvedValue({ id: 'c-1', name: 'Garner' })
     register.mockResolvedValue({ id: 'user-1', email: 'new.hire@garner.com' })
-    login.mockResolvedValue({ access_token: 'token-123', refresh_token: 'refresh-123' })
+    login.mockResolvedValue({ access_token: 'token-123' })
     renderPage(['/register?invite=tok-1'])
 
     await screen.findByDisplayValue('new.hire@garner.com')
@@ -226,7 +233,7 @@ describe('RegisterPage', () => {
       response: { data: { detail: 'This invite has already been used.' } },
     })
     register.mockResolvedValue({ id: 'user-1', email: 'new.hire@garner.com' })
-    login.mockResolvedValue({ access_token: 'token-123', refresh_token: 'refresh-123' })
+    login.mockResolvedValue({ access_token: 'token-123' })
     renderPage(['/register?invite=tok-1'])
 
     await screen.findByDisplayValue('new.hire@garner.com')

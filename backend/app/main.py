@@ -7,7 +7,7 @@ Run locally (from backend/):
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -49,6 +49,10 @@ app = FastAPI(
     version="0.1.0",
     description="Vouched, Verified, Hired.",
     lifespan=lifespan,
+    # In production the endpoint list is not published (#221).
+    docs_url="/docs" if settings.api_docs_enabled else None,
+    redoc_url="/redoc" if settings.api_docs_enabled else None,
+    openapi_url="/openapi.json" if settings.api_docs_enabled else None,
 )
 
 # Added before CORS so CORS wraps it: even a 500 carries CORS headers, and the
@@ -61,7 +65,8 @@ app.add_middleware(
     allow_credentials=True,
     # Only what the frontend uses, not "*".
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    # X-Requested-With: the app sends it on the cookie-based auth calls (ADR 0034).
+    allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
     # Lets the frontend read how long a 429 asks it to wait, and the name a
     # downloaded file (a CV's PDF, an uploaded CV) should be saved under.
     expose_headers=["Retry-After", "Content-Disposition"],
@@ -94,13 +99,17 @@ app.include_router(cvs_router, prefix=settings.api_v1_prefix)
 app.include_router(skills_router, prefix=settings.api_v1_prefix)
 
 
-@app.get("/health", tags=["system"])
-async def health(session: SessionDep) -> dict[str, str]:
-    """Liveness check. Reports the database separately from the API."""
+@app.get(
+    "/health",
+    tags=["system"],
+    responses={503: {"description": "The database cannot be reached"}},
+)
+async def health(session: SessionDep, response: Response) -> dict[str, str]:
+    """For load balancers and monitors: 200 when the API and its database answer,
+    503 when the database does not. It says nothing else about the server."""
     try:
         await session.execute(text("SELECT 1"))
-        database = "ok"
     except SQLAlchemyError:
-        database = "unreachable"
-
-    return {"status": "ok", "env": settings.app_env, "database": database}
+        response.status_code = 503
+        return {"status": "unavailable"}
+    return {"status": "ok"}

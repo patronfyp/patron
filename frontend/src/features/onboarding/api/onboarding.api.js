@@ -92,7 +92,8 @@ export async function removeCv() {
 
 /**
  * @typedef {object} CvReview
- * @property {number} ats_score - 0-100
+ * @property {number} ats_score - 0-100, from fixed rules, not the AI
+ * @property {{label: string, points: number, max_points: number, tip: ?string}[]} ats_checks
  * @property {string[]} weak_sections
  * @property {string[]} missing_keywords
  * @property {string[]} formatting_issues

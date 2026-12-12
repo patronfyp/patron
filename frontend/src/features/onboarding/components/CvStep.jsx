@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-import { App, Button } from 'antd'
+import { App, Button, Progress } from 'antd'
 
 import fileIcon from '@/assets/icons/file-20.svg'
 import sparkleIcon from '@/assets/icons/sparkle-16.svg'
@@ -27,9 +27,32 @@ function reviewErrorMessage(error) {
   return getApiErrorMessage(error, 'Could not review this CV. Please try again.')
 }
 
-/** The AI's feedback on the uploaded CV: weak sections, missing keywords,
- * formatting issues, an ATS score, and skills to add - one tap each,
- * nothing added silently (#149). */
+/** The score and how it was earned: fixed rules on the server, not the AI. */
+function AtsScore({ score, checks }) {
+  return (
+    <div className={styles.reviewSection}>
+      <p className={styles.atsScore}>ATS score: {score}/100</p>
+      <Progress percent={score} showInfo={false} aria-label="ATS score" />
+      <ul className={styles.atsChecks}>
+        {checks.map((check) => (
+          <li key={check.label}>
+            <span className={styles.atsRow}>
+              <span>{check.label}</span>
+              <span>
+                {check.points}/{check.max_points}
+              </span>
+            </span>
+            {check.tip ? <span className={styles.atsTip}>{check.tip}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Feedback on the uploaded CV: a rule-based ATS score, then the AI's weak
+ * sections, missing keywords, formatting issues, and skills to add - one tap
+ * each, nothing added silently (#149). */
 function ReviewPanel({ profile }) {
   const { message } = App.useApp()
   const review = useReviewCv()
@@ -69,7 +92,7 @@ function ReviewPanel({ profile }) {
 
       {result ? (
         <div className={styles.reviewResult} aria-live="polite">
-          <p className={styles.atsScore}>ATS score: {result.ats_score}/100</p>
+          <AtsScore score={result.ats_score} checks={result.ats_checks} />
 
           {result.weak_sections.length > 0 ? (
             <div className={styles.reviewSection}>

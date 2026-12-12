@@ -153,6 +153,13 @@ describe('Sidebar', () => {
     expect(within(nav).getByRole('link', { name: 'CV Builder' })).toHaveAttribute('href', '/cvs')
   })
 
+  it('links to the Terms and Privacy pages (#223)', () => {
+    renderAt('/')
+
+    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
+  })
+
   it('marks Profile current on the profile page', () => {
     renderAt('/profile/u-1')
 

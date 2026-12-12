@@ -1,0 +1,49 @@
+# Weekly check for outdated or vulnerable packages (#222). Dependabot opens a pull
+# request; it goes through the same CI and review as any other change.
+#
+# Minor and patch updates of one ecosystem arrive together in a single pull
+# request, so a week's updates are one review, not twenty. A major version
+# (a breaking change) always gets its own pull request. `open-pull-requests-limit`
+# caps how many can be waiting at once.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels: ["type:chore", "area:frontend"]
+    groups:
+      npm-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels: ["type:chore", "area:backend"]
+    groups:
+      python-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  # Also keeps the pinned commit SHAs in the workflows up to date (step 3 of #222).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    labels: ["type:chore"]
+    groups:
+      actions:
+        update-types: ["minor", "patch"]

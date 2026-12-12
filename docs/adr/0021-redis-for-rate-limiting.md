@@ -1,6 +1,6 @@
 # ADR 0021: Redis for rate limiting, failing open
 
-- **Status:** accepted
+- **Status:** accepted. The fail-open rule is amended by [ADR 0033](0033-rate-limits-fail-closed-and-default-for-writes.md): limits marked `strict` now refuse.
 - **Date:** 2026-11-19
 - **Decision by:** Rafay
 

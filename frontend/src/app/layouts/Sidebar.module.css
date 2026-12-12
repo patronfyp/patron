@@ -142,13 +142,32 @@
   color: var(--patron-text-secondary);
 }
 
-/* Pushed to the bottom; the whole row opens the account menu. */
+/* Pushed to the bottom, with the account button below it. */
+.footer {
+  display: flex;
+  gap: 14px;
+  margin-top: auto;
+  padding: 12px 10px 0;
+  font: var(--patron-type-caption);
+  letter-spacing: var(--patron-type-caption-tracking);
+}
+
+.footer a {
+  color: var(--patron-text-tertiary);
+  text-decoration: none;
+}
+
+.footer a:hover {
+  color: var(--patron-text-secondary);
+  text-decoration: underline;
+}
+
+/* The whole row opens the account menu. */
 .account {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  margin-top: auto;
   padding: 12px 8px 0;
   border: 0;
   background: none;

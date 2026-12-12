@@ -10,7 +10,8 @@ export const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10_000,
   headers: { 'Content-Type': 'application/json' },
-  // Cross-origin in dev; needed so the LinkedIn state cookie is stored.
+  // Cross-origin in dev; needed so the LinkedIn state cookie is stored and the
+  // refresh cookie (path /api/v1/auth) is sent and replaced (ADR 0034).
   withCredentials: true,
 })
 
@@ -60,8 +61,8 @@ api.interceptors.request.use((config) => {
 })
 
 // A 401 from these is an answer, not an expired session: wrong credentials, or
-// a refresh token that no longer works. Refreshing on them would loop.
-const NO_REFRESH_PATHS = /\/auth\/(login|register|refresh)$/
+// a refresh cookie that no longer works. Refreshing on them would loop.
+const NO_REFRESH_PATHS = /\/auth\/(login|register|refresh|logout)$/
 
 api.interceptors.response.use(undefined, async (error) => {
   const { config, response } = error

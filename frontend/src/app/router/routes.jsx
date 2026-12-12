@@ -20,6 +20,7 @@ import {
   JobEditorPage,
   JobsBoardPage,
 } from '@/features/jobs'
+import { PrivacyPage, TermsPage } from '@/features/legal'
 import { AllSetPage, OnboardingPage, ResumeOnboardingRedirect } from '@/features/onboarding'
 import { EditProfilePage, ProfilePage } from '@/features/profile'
 import {
@@ -39,6 +40,10 @@ export const router = createBrowserRouter([
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
   { path: '/auth/linkedin/callback', element: <LinkedInCallbackPage /> },
+  // Public, whether signed in or not - the register checkbox and the app
+  // footer link here (#223).
+  { path: '/terms', element: <TermsPage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
   {
     path: '/',
     element: <ProtectedRoute />,

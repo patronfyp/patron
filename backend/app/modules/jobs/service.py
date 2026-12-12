@@ -23,6 +23,7 @@ from app.core.exceptions import (
 )
 from app.core.llm import LLMClient
 from app.core.rate_limit import RateLimiter
+from app.core.redaction import redact
 from app.modules.ai.models import AiTaskKind
 from app.modules.ai.service import AiTask
 from app.modules.ai.service import ask as ai_ask
@@ -86,6 +87,53 @@ async def _get(session: AsyncSession, company_id: uuid.UUID, job_id: uuid.UUID) 
     if job is None:
         raise NotFoundError("No such job at your company")
     return job
+
+
+# A company cannot pile up postings without end (#227). Closed and expired jobs
+# are not counted: only what is live, and what is waiting to be.
+MAX_OPEN_JOBS = 30
+MAX_DRAFTS = 20
+
+
+async def _refuse_a_duplicate(
+    session: AsyncSession,
+    company_id: uuid.UUID,
+    *,
+    title: str,
+    location: str,
+    exclude_id: uuid.UUID | None = None,
+) -> None:
+    """One draft or open job per title and location. The answer says which one."""
+    existing = await repository.find_duplicate(
+        session, company_id, title=title, location=location, exclude_id=exclude_id
+    )
+    if existing is None:
+        return
+    which = "a draft" if existing.status == JobStatus.DRAFT else "this job open"
+    error = ConflictError(
+        f"Your company already has {which} with this title and location. "
+        "Edit that one, or change the title or location."
+    )
+    error.extra["existing_job_id"] = str(existing.id)
+    raise error
+
+
+async def _refuse_too_many_drafts(session: AsyncSession, company_id: uuid.UUID) -> None:
+    drafts = await repository.count_for_company(
+        session, company_id, status=JobStatus.DRAFT, now=datetime.now(UTC)
+    )
+    if drafts >= MAX_DRAFTS:
+        raise ConflictError(
+            f"Your company has {MAX_DRAFTS} drafts already. Publish or delete one first."
+        )
+
+
+async def _refuse_too_many_open(session: AsyncSession, company_id: uuid.UUID) -> None:
+    live = await repository.count_for_company(
+        session, company_id, status=JobStatus.OPEN, now=datetime.now(UTC)
+    )
+    if live >= MAX_OPEN_JOBS:
+        raise ConflictError(f"Your company has {MAX_OPEN_JOBS} open jobs already. Close one first.")
 
 
 def _check_salary(job: Job) -> None:
@@ -162,13 +210,15 @@ async def answer_job_recommendation(
     """The company's owner or a recruiter answers; interviewers only read."""
     company_id = await _company_id(session, user, write=True)
     job = await _get(session, company_id, job_id)
-    company = await session.get(Company, company_id)
+    company = await companies_repository.get(session, company_id)
     return await endorsements.answer(session, job, company, endorsement_id, status)
 
 
 async def create_job(session: AsyncSession, user: User, payload: JobCreate) -> JobRead:
     """A new job always starts as a draft."""
     company_id = await _company_id(session, user, write=True)
+    await _refuse_a_duplicate(session, company_id, title=payload.title, location=payload.location)
+    await _refuse_too_many_drafts(session, company_id)
     fields = payload.model_dump(mode="json", exclude_none=True)
     job = Job(company_id=company_id, created_by=user.id, **fields)
     await skills_service.record(session, [], job.skills or [])
@@ -181,8 +231,18 @@ async def update_job(
     """Change only the fields sent. An open job can't lose what publishing needs."""
     company_id = await _company_id(session, user, write=True)
     job = await _get(session, company_id, job_id)
+    sent = payload.model_dump(mode="json", exclude_unset=True)
+    if job.status != JobStatus.CLOSED and ("title" in sent or "location" in sent):
+        await _refuse_a_duplicate(
+            session,
+            company_id,
+            # An explicit null is refused below, with its own message.
+            title=sent.get("title") or job.title,
+            location=sent.get("location") or job.location,
+            exclude_id=job.id,
+        )
     skills_before = list(job.skills or [])
-    for field, value in payload.model_dump(mode="json", exclude_unset=True).items():
+    for field, value in sent.items():
         if value is None and field not in _CLEARABLE:
             raise UnprocessableError(f"{field} can't be empty")
         if field == "skills" and value is None:
@@ -205,6 +265,7 @@ async def publish_job(
         raise ConflictError("Only a draft can be published; reopen a closed job instead.")
     if missing := _missing_to_publish(job):
         raise UnprocessableError(f"To publish, add {', '.join(missing)}.")
+    await _refuse_too_many_open(session, company_id)
     _open(job, payload.open_days)
     return JobRead.model_validate(await repository.save(session, job))
 
@@ -232,6 +293,10 @@ async def reopen_job(
         raise ConflictError("This job is already open.")
     if missing := _missing_to_publish(job):
         raise UnprocessableError(f"To reopen, add {', '.join(missing)}.")
+    await _refuse_a_duplicate(
+        session, company_id, title=job.title, location=job.location, exclude_id=job.id
+    )
+    await _refuse_too_many_open(session, company_id)
     _open(job, payload.open_days)
     return JobRead.model_validate(await repository.save(session, job))
 
@@ -390,11 +455,21 @@ async def unsave_job(session: AsyncSession, user: User, job_id: uuid.UUID) -> No
 _DESCRIPTION_TASK = AiTask(
     kind=AiTaskKind.JOB_DESCRIPTION,
     instructions=(
-        "You write job postings for a hiring platform. Given a role's title, "
-        "level, job type, work mode, skills and the recruiter's own notes, "
-        "write a complete, professional job description and a separate "
-        "requirements list. Do not invent a company name, salary, benefits "
-        "or location - describe only the role itself. "
+        "You write job postings for a hiring platform in Pakistan. Given a "
+        "role's title, level, job type, work mode, skills, the recruiter's own "
+        "notes and the company's industry and size, write two plain-text "
+        "fields, with no markdown. description (120 to 220 words): one short "
+        "paragraph on what the role is for, a blank line, then the line "
+        '"What you will do:" and 4 to 6 lines each starting with "- ". '
+        "requirements (60 to 120 words): 4 to 7 lines each starting with "
+        '"- ", what a candidate must have; add the line "Nice to have:" and up '
+        "to 3 more lines only if the notes or skills support them. Match the "
+        "expectations to the level: never ask a junior or intern for years of "
+        "experience. Include what the notes ask for. Do not invent a company "
+        "name, products, salary, benefits, location or years of experience that "
+        'nothing supports. No buzzwords such as "rockstar", "ninja", '
+        '"fast-paced" or "passionate", and nothing about age, gender, marital '
+        "status or religion. "
         'Reply as JSON: {"description": "...", "requirements": "..."}.'
     ),
     output=JobDescriptionDraft,
@@ -410,8 +485,13 @@ async def draft_description(
 ) -> JobDescriptionDraft:
     """A description + requirements draft from the role's basic details. The
     recruiter edits it before anything is saved (#141)."""
-    await _company_id(session, user, write=True)
+    company_id = await _company_id(session, user, write=True)
+    company = await companies_repository.get(session, company_id)
     data = payload.model_dump(mode="json", exclude_none=True)
+    if payload.notes:
+        data["notes"] = redact(payload.notes)
+    # Enough to set the tone. Not the name, so nothing is "known" about them.
+    data["company"] = {"industry": company.industry, "size": f"{company.size} people"}
     return await ai_ask(session, llm, limiter, user.id, _DESCRIPTION_TASK, data)
 
 

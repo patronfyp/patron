@@ -33,12 +33,12 @@ function renderPage() {
 describe('LinkedInCallbackPage', () => {
   afterEach(() => {
     window.location.hash = ''
-    useAuthStore.setState({ user: null, accessToken: null, refreshToken: null })
+    useAuthStore.setState({ user: null, accessToken: null })
     vi.clearAllMocks()
   })
 
-  it('stores the session from the URL fragment and navigates home', async () => {
-    window.location.hash = '#access_token=access-1&refresh_token=refresh-1'
+  it('stores the session from the access token in the URL fragment and navigates home', async () => {
+    window.location.hash = '#access_token=access-1'
     getCurrentUser.mockResolvedValue({ id: 1, email: 'jane@example.com', roles: ['candidate'] })
 
     renderPage()
@@ -46,7 +46,6 @@ describe('LinkedInCallbackPage', () => {
     expect(await screen.findByText('Home screen')).toBeInTheDocument()
     expect(getCurrentUser).toHaveBeenCalledWith('access-1')
     expect(useAuthStore.getState().accessToken).toBe('access-1')
-    expect(useAuthStore.getState().refreshToken).toBe('refresh-1')
     expect(useAuthStore.getState().user).toEqual({
       id: 1,
       email: 'jane@example.com',
@@ -54,7 +53,7 @@ describe('LinkedInCallbackPage', () => {
     })
   })
 
-  it('redirects to /login when the fragment has no tokens', async () => {
+  it('redirects to /login when the fragment has no access token', async () => {
     window.location.hash = ''
 
     renderPage()
@@ -64,7 +63,7 @@ describe('LinkedInCallbackPage', () => {
   })
 
   it('redirects to /login when fetching the user fails', async () => {
-    window.location.hash = '#access_token=access-1&refresh_token=refresh-1'
+    window.location.hash = '#access_token=access-1'
     getCurrentUser.mockRejectedValue(new Error('network error'))
 
     renderPage()

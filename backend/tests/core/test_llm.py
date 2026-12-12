@@ -11,8 +11,31 @@ from app.core.llm import GroqClient, LLMUnavailableError, UnconfiguredLLM, get_l
 API_KEY = "gsk_test_key_never_logged"
 
 
-def _client(handler) -> GroqClient:
-    return GroqClient(API_KEY, "test-model", 5.0, transport=httpx.MockTransport(handler))
+def _client(handler, model: str = "test-model") -> GroqClient:
+    return GroqClient(API_KEY, model, 5.0, transport=httpx.MockTransport(handler))
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record how long a retry would wait, without waiting."""
+    seen: list[float] = []
+
+    async def no_sleep(seconds: float) -> None:
+        seen.append(seconds)
+
+    monkeypatch.setattr("app.core.llm.asyncio.sleep", no_sleep)
+    return seen
+
+
+def _in_turn(*responses: httpx.Response):
+    """A fake Groq giving these responses one per request, and the call count."""
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return responses[len(calls) - 1]
+
+    return handler, calls
 
 
 def _answer(content: str) -> httpx.Response:
@@ -69,6 +92,90 @@ async def test_an_odd_shaped_answer_is_unavailable() -> None:
 
     with pytest.raises(LLMUnavailableError):
         await _client(odd).complete("system", "user")
+
+
+@pytest.mark.parametrize(
+    ("model", "effort"), [("openai/gpt-oss-120b", "low"), ("llama-3.3-70b-versatile", None)]
+)
+async def test_only_gpt_oss_is_told_how_hard_to_think(model: str, effort: str | None) -> None:
+    handler, calls = _in_turn(_answer("{}"))
+
+    await _client(handler, model).complete("system", "user")
+
+    payload = json.loads(calls[0].content)
+    assert payload.get("reasoning_effort") == effort
+    assert payload["max_completion_tokens"] == 3000
+
+
+@pytest.mark.parametrize(
+    ("refusal", "wait"),
+    [
+        (httpx.Response(429, headers={"retry-after": "2"}), 2.0),
+        (httpx.Response(503), 1.0),
+        (httpx.Response(400, json={"error": {"code": "json_validate_failed"}}), 0.0),
+    ],
+)
+async def test_a_passing_problem_is_tried_once_more(
+    refusal: httpx.Response, wait: float, waits: list[float]
+) -> None:
+    handler, calls = _in_turn(refusal, _answer('{"ok": true}'))
+
+    answer = await _client(handler).complete("system", "user")
+
+    assert answer == '{"ok": true}'
+    assert len(calls) == 2
+    assert waits == [wait]
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        httpx.Response(429, headers={"retry-after": "600"}),
+        httpx.Response(401, json={"error": {"message": "Invalid API Key"}}),
+    ],
+)
+async def test_a_lasting_problem_is_not_tried_again(refusal: httpx.Response) -> None:
+    handler, calls = _in_turn(refusal)
+
+    with pytest.raises(LLMUnavailableError):
+        await _client(handler).complete("system", "user")
+
+    assert len(calls) == 1
+
+
+async def test_a_cut_off_answer_is_unavailable(caplog: pytest.LogCaptureFixture) -> None:
+    cut = httpx.Response(
+        200, json={"choices": [{"finish_reason": "length", "message": {"content": '{"a'}}]}
+    )
+    handler, _calls = _in_turn(cut)
+
+    with caplog.at_level(logging.ERROR), pytest.raises(LLMUnavailableError):
+        await _client(handler).complete("system", "user")
+
+    assert "ran out of tokens" in caplog.text
+
+
+async def test_a_refusal_never_logs_the_half_written_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    failed = httpx.Response(
+        400,
+        json={
+            "error": {
+                "code": "json_validate_failed",
+                "message": "Failed to generate JSON",
+                "failed_generation": "text from a candidate's CV",
+            }
+        },
+    )
+    handler, calls = _in_turn(failed, failed)
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(LLMUnavailableError):
+        await _client(handler).complete("system", "user")
+
+    assert len(calls) == 2
+    assert "Failed to generate JSON" in caplog.text
+    assert "text from a candidate's CV" not in caplog.text
 
 
 async def test_no_key_means_unavailable_but_the_app_still_starts(

@@ -44,15 +44,15 @@ async def test_me_rejects_a_malformed_token(client: AsyncClient, clean_users_tab
     assert response.status_code == 401
 
 
-async def test_me_rejects_a_refresh_token_used_as_an_access_token(
+async def test_me_rejects_the_refresh_token_used_as_an_access_token(
     client: AsyncClient, clean_users_table: None
 ) -> None:
     """The type check from #15 works both directions - a refresh token is not
     a valid access token either, even though nothing in this issue's spec
     required checking that. It falls out of the design for free."""
-    tokens = await _register_and_get_tokens(client)
+    await _register_and_get_tokens(client)
 
-    response = await client.get(ME_URL, headers=_auth_header(tokens["refresh_token"]))
+    response = await client.get(ME_URL, headers=_auth_header(client.cookies.get("patron_refresh")))
 
     assert response.status_code == 401
 

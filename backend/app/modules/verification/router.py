@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser, LimiterDep
 from app.core.database import get_session
 from app.core.email import EmailSender, get_email_sender
-from app.core.rate_limit import VERIFICATION_SEND_PER_USER
+from app.core.rate_limit import UPLOADS_PER_USER, VERIFICATION_SEND_PER_USER
 from app.core.storage import FileStorage, get_file_storage
 
 from . import service
@@ -59,11 +59,13 @@ async def upload_document(
     current_user: CurrentUser,
     session: SessionDep,
     storage: StorageDep,
+    limiter: LimiterDep,
     kind: Annotated[VerificationKind, Form(description="university or employer")],
     file: Annotated[UploadFile, File(description="A PDF, JPG or PNG, up to 5 MB")],
 ) -> DocumentRead:
     """Upload a transcript, degree or employment letter, stored as pending
     until a person reviews it (Module 13)."""
+    await limiter.hit(UPLOADS_PER_USER, str(current_user.id))
     row = await service.upload_document(session, current_user, kind, file, storage)
     return DocumentRead.model_validate(row)
 

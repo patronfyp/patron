@@ -48,6 +48,18 @@
   height: 18px;
 }
 
+/* The Terms/Privacy links (#223) - a separate line, so clicking them while
+   filling the form can't also toggle the checkbox above. */
+.legalLinks {
+  margin: -8px 0 0;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-tertiary);
+}
+
+.legalLinks a {
+  color: var(--patron-text-tertiary);
+}
+
 /* A team invite link's banner (#105) - not part of the Figma "Create
    account" frame, which has no invite flow of its own. */
 .inviteBanner {

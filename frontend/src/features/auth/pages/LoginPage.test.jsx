@@ -37,7 +37,7 @@ describe('LoginPage', () => {
   })
 
   afterEach(() => {
-    useAuthStore.setState({ user: null, accessToken: null, refreshToken: null, keepSignedIn: true })
+    useAuthStore.setState({ user: null, accessToken: null, keepSignedIn: true })
     // Some CI/local environments' jsdom doesn't implement localStorage at all
     // (Node's own global can shadow it) - clearing is best-effort.
     try {
@@ -58,7 +58,7 @@ describe('LoginPage', () => {
 
   it('logs in successfully and redirects to the protected home page', async () => {
     const user = userEvent.setup()
-    login.mockResolvedValue({ access_token: 'access-1', refresh_token: 'refresh-1' })
+    login.mockResolvedValue({ access_token: 'access-1' })
     getCurrentUser.mockResolvedValue({ id: 1, email: 'jane@example.com' })
     renderPage()
 
@@ -67,7 +67,11 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByText('Protected home')).toBeVisible()
-    expect(login).toHaveBeenCalledWith({ email: 'jane@example.com', password: 'password123' })
+    expect(login).toHaveBeenCalledWith({
+      email: 'jane@example.com',
+      password: 'password123',
+      keepSignedIn: true,
+    })
   })
 
   it('shows the security note', () => {
@@ -82,7 +86,7 @@ describe('LoginPage', () => {
 
   it('keeps "Keep me signed in" checked by default, and passes it through on login', async () => {
     const user = userEvent.setup()
-    login.mockResolvedValue({ access_token: 'access-1', refresh_token: 'refresh-1' })
+    login.mockResolvedValue({ access_token: 'access-1' })
     getCurrentUser.mockResolvedValue({ id: 1, email: 'jane@example.com' })
     renderPage()
 
@@ -93,12 +97,16 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     await screen.findByText('Protected home')
-    expect(login).toHaveBeenCalledWith({ email: 'jane@example.com', password: 'password123' })
+    expect(login).toHaveBeenCalledWith({
+      email: 'jane@example.com',
+      password: 'password123',
+      keepSignedIn: true,
+    })
   })
 
   it('unchecking "Keep me signed in" carries false into the session', async () => {
     const user = userEvent.setup()
-    login.mockResolvedValue({ access_token: 'access-1', refresh_token: 'refresh-1' })
+    login.mockResolvedValue({ access_token: 'access-1' })
     getCurrentUser.mockResolvedValue({ id: 1, email: 'jane@example.com' })
     renderPage()
 
@@ -109,6 +117,8 @@ describe('LoginPage', () => {
 
     await screen.findByText('Protected home')
     expect(useAuthStore.getState().keepSignedIn).toBe(false)
+    // The server is told too: it makes the refresh cookie a session cookie.
+    expect(login).toHaveBeenCalledWith(expect.objectContaining({ keepSignedIn: false }))
   })
 
   it('links to the forgot-password page', () => {

@@ -61,7 +61,9 @@ async def test_only_a_connection_only_an_open_job_and_a_real_recommendation(
 ) -> None:
     owner, job_id, ali, sara = await setup(client, sender)
     stranger = await user(client, "zoe")
-    draft = (await client.post(JOBS_URL, headers=owner, json=POSTING)).json()["id"]
+    draft = (
+        await client.post(JOBS_URL, headers=owner, json={**POSTING, "title": "Draft role"})
+    ).json()["id"]
 
     yourself = await recommend(client, sara, sara, job_id)
     not_connected = await recommend(client, sara, stranger, job_id)

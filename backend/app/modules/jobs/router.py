@@ -6,7 +6,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Query, status
 
 from app.api.deps import CurrentUser, LimiterDep, LLMDep, SessionDep
-from app.core.rate_limit import COMPANY_ANSWERS_PER_USER, JOB_SEARCH_PER_USER
+from app.core.rate_limit import (
+    COMPANY_ANSWERS_PER_USER,
+    JOB_CREATES_PER_USER,
+    JOB_PUBLISHES_PER_USER,
+    JOB_SEARCH_PER_USER,
+)
 from app.modules.endorsements.schemas import (
     CompanyRecommendation,
     CompanyRecommendationPage,
@@ -126,11 +131,26 @@ async def answer_job_recommendation(
         **_UNAUTHORIZED,
         **_NO_COMPANY,
         **_NOT_WRITER,
-        422: {"description": "Invalid fields, or minimum salary above maximum"},
+        409: {
+            "description": "The same title and location is already a draft or open "
+            "(`existing_job_id` says which), or 20 drafts already"
+        },
+        422: {
+            "description": "Invalid fields: contact details or repeated punctuation or all "
+            "capitals in the title, contact details in the description, a salary of 0 or "
+            "minimum above maximum"
+        },
     },
 )
-async def create_job(payload: JobCreate, current_user: CurrentUser, session: SessionDep) -> JobRead:
-    """Add a role your company is hiring for. It starts as a draft."""
+async def create_job(
+    payload: JobCreate, current_user: CurrentUser, session: SessionDep, limiter: LimiterDep
+) -> JobRead:
+    """Add a role your company is hiring for. It starts as a draft.
+
+    A posting carries no email address, phone number or link, a title does not shout,
+    and a company has one draft or open job per title and location. A very wide salary
+    range is saved, with a message in `warnings`."""
+    await limiter.hit(JOB_CREATES_PER_USER, str(current_user.id))
     return await service.create_job(session, current_user, payload)
 
 
@@ -178,7 +198,11 @@ async def get_job(job_id: uuid.UUID, current_user: CurrentUser, session: Session
         **_UNAUTHORIZED,
         **_NO_JOB,
         **_NOT_WRITER,
-        422: {"description": "Invalid fields, or an open job losing a required field"},
+        409: {"description": "The new title and location is already a draft or open job"},
+        422: {
+            "description": "Invalid fields (the same rules as adding a job), or an open job "
+            "losing a required field"
+        },
     },
 )
 async def update_job(
@@ -196,14 +220,19 @@ async def update_job(
         **_UNAUTHORIZED,
         **_NO_JOB,
         **_NOT_WRITER,
-        409: {"description": "Not a draft"},
+        409: {"description": "Not a draft, or 30 jobs are open already"},
         422: {"description": "Missing a description, job type or level, or bad open_days"},
     },
 )
 async def publish_job(
-    job_id: uuid.UUID, current_user: CurrentUser, session: SessionDep, payload: PublishBody
+    job_id: uuid.UUID,
+    current_user: CurrentUser,
+    session: SessionDep,
+    payload: PublishBody,
+    limiter: LimiterDep,
 ) -> JobRead:
     """Open the job for `open_days` (7-90, default 30). After that it shows as expired."""
+    await limiter.hit(JOB_PUBLISHES_PER_USER, str(current_user.id))
     return await service.publish_job(session, current_user, job_id, payload)
 
 
@@ -225,7 +254,10 @@ async def close_job(job_id: uuid.UUID, current_user: CurrentUser, session: Sessi
         **_UNAUTHORIZED,
         **_NO_JOB,
         **_NOT_WRITER,
-        409: {"description": "A draft, or already open"},
+        409: {
+            "description": "A draft, already open, the same title and location is open or a "
+            "draft already, or 30 jobs are open"
+        },
         422: {"description": "Missing a required field, or bad open_days"},
     },
 )

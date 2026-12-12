@@ -10,6 +10,7 @@ from sqlalchemy import select, update
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.modules.auth.models import PasswordResetToken, User
+from tests.auth.helpers import FROM_THE_APP
 from tests.fakes import RecordingSender
 
 REGISTER_URL = "/api/v1/auth/register"
@@ -232,12 +233,12 @@ async def test_reset_signs_out_existing_sessions(
     async with SessionLocal() as session:
         user_id = (await session.scalar(select(User).where(User.email == _EMAIL))).id
     old_access = _token_issued_seconds_ago(user_id, "access", 10)
-    old_refresh = _token_issued_seconds_ago(user_id, "refresh", 10)
+    await client.post(LOGIN_URL, json={"email": _EMAIL, "password": _OLD_PASSWORD})
     # Both work before the reset.
     assert (
         await client.get(ME_URL, headers={"Authorization": f"Bearer {old_access}"})
     ).status_code == 200
-    assert (await client.post(REFRESH_URL, json={"refresh_token": old_refresh})).status_code == 200
+    assert (await client.post(REFRESH_URL, headers=FROM_THE_APP)).status_code == 200
 
     await client.post(REQUEST_URL, json={"email": _EMAIL})
     await client.post(
@@ -245,7 +246,7 @@ async def test_reset_signs_out_existing_sessions(
     )
 
     me = await client.get(ME_URL, headers={"Authorization": f"Bearer {old_access}"})
-    refresh = await client.post(REFRESH_URL, json={"refresh_token": old_refresh})
+    refresh = await client.post(REFRESH_URL, headers=FROM_THE_APP)
     assert me.status_code == 401
     assert refresh.status_code == 401
 
@@ -263,7 +264,7 @@ async def test_login_right_after_a_reset_works(
     login = await client.post(LOGIN_URL, json={"email": _EMAIL, "password": _NEW_PASSWORD})
     tokens = login.json()
     me = await client.get(ME_URL, headers={"Authorization": f"Bearer {tokens['access_token']}"})
-    refresh = await client.post(REFRESH_URL, json={"refresh_token": tokens["refresh_token"]})
+    refresh = await client.post(REFRESH_URL, headers=FROM_THE_APP)
 
     assert me.status_code == 200
     assert refresh.status_code == 200

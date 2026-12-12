@@ -18,6 +18,10 @@ const PROFILE = {
 
 const REVIEW = {
   ats_score: 72,
+  ats_checks: [
+    { label: 'Summary section', points: 0, max_points: 10, tip: 'Add a summary.' },
+    { label: 'Length', points: 15, max_points: 15, tip: null },
+  ],
   weak_sections: ['No professional summary'],
   missing_keywords: ['Docker'],
   formatting_issues: ['Dates are inconsistent'],
@@ -104,6 +108,7 @@ describe('CvStep', () => {
     await user.click(await screen.findByRole('button', { name: 'Get AI feedback' }))
 
     expect(await screen.findByText('ATS score: 72/100')).toBeInTheDocument()
+    expect(screen.getByText('Add a summary.')).toBeInTheDocument()
     expect(screen.getByText('No professional summary')).toBeInTheDocument()
     expect(screen.getByText('Docker')).toBeInTheDocument()
 

@@ -36,7 +36,7 @@ describe('SelectRolePage', () => {
   })
 
   afterEach(() => {
-    useAuthStore.setState({ user: null, accessToken: null, refreshToken: null })
+    useAuthStore.setState({ user: null, accessToken: null })
     vi.clearAllMocks()
   })
 

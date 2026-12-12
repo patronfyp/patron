@@ -17,6 +17,7 @@ that company (Employee Referral), or a verified alumnus of their university
 |---|---|
 | this README | setting the project up, or looking for a command |
 | [docs/STANDARDS.md](docs/STANDARDS.md) | before writing your first feature — architecture, naming, API design, security, accessibility, Definition of Done |
+| [docs/SECURITY.md](docs/SECURITY.md) | what is protected and what is not — threat model, controls and where they live, known gaps, how to report a vulnerability |
 | [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) | before your first branch — branching, commits, PRs, reviews, and fixes for common Git errors |
 | [docs/AGILE_PLAN.md](docs/AGILE_PLAN.md) | who does what, the sprint calendar to May 2027, and how work is tracked on GitHub |
 | [docs/DOCUMENTATION_GUIDE.md](docs/DOCUMENTATION_GUIDE.md) | what to write and when — SRS, ADRs, API descriptions, user manual, sprint reports |
@@ -59,6 +60,12 @@ Then open `backend/.env` and fill in two values:
 | `SECRET_KEY` | run `uv run python -c "import secrets; print(secrets.token_urlsafe(32))"` and paste the output |
 | `DATABASE_URL` | replace `YOUR_PASSWORD` with your postgres password |
 
+Create the tables, once and after every pull that adds a migration:
+
+```powershell
+cd backend ; uv run alembic upgrade head
+```
+
 Run it — **two terminals**:
 
 ```powershell
@@ -66,7 +73,8 @@ cd backend  ; uv run uvicorn app.main:app --reload    # → http://localhost:800
 cd frontend ; npm run dev                          # → http://localhost:5173
 ```
 
-You should see a green **"Backend connected"** box at `localhost:5173`.
+Open `localhost:5173` and register. Verification codes and reset links are not
+emailed in development: they are printed in the backend terminal.
 
 Missing a tool, or something broke? Full walkthrough in
 **[First-time setup](#first-time-setup)** below.
@@ -95,8 +103,9 @@ patron/
 │   ├── app/
 │   │   ├── main.py   app, middleware, routers, /health
 │   │   ├── api/      shared dependencies (CurrentUser)
-│   │   ├── core/     config, database, logging, security, email, storage
-│   │   └── modules/  one folder per domain: auth, profiles, verification, ...
+│   │   ├── core/     config, database, security, email, storage, AI, PDF, limits
+│   │   └── modules/  auth, profiles, verification, companies, jobs, connections,
+│   │                 endorsements, cvs, skills, notifications, ai
 │   ├── migrations/   Alembic migration scripts
 │   └── tests/        pytest suite, one folder per module
 ├── docs/         standards, git workflow, agile plan, documentation, testing
@@ -315,12 +324,11 @@ uv run uvicorn app.main:app --reload
 
 | URL | What it is |
 |---|---|
-| <http://localhost:8000/health> | liveness check → `{"status":"ok","env":"development","database":"ok"}` |
+| <http://localhost:8000/health> | liveness check → `{"status":"ok"}`, or 503 when the database cannot be reached |
 | <http://localhost:8000/docs> | auto-generated interactive API docs (Swagger UI) |
 
-If `"database"` says `unreachable`, the API is up but Postgres is not — check
-that the `postgresql-x64-18` service is running and that `DATABASE_URL` is
-correct.
+If it answers 503, the API is up but Postgres is not — check that the
+`postgresql-x64-18` service is running and that `DATABASE_URL` is correct.
 
 ### 6. Recommended VS Code extensions
 
@@ -404,6 +412,23 @@ change the schema.
 | `frontend/.env.local` | **no** | your local values |
 | `backend/.env.example` | yes | template |
 | `backend/.env` | **no** | your local values, including `SECRET_KEY` and `DATABASE_URL` |
+
+### Settings production insists on
+
+With `APP_ENV=production` the API refuses to start, and lists every problem
+at once, unless:
+
+| Setting | Must be |
+|---|---|
+| `DEBUG` | off |
+| `CORS_ORIGINS`, `FRONTEND_URL` | `https` and not `localhost` |
+| `REDIS_URL` | set (without it rate limits are off, ADR 0033) |
+| `EMAIL_BACKEND` | `resend`, not `console` |
+| `LINKEDIN_REDIRECT_URI` | `https`, when LinkedIn sign-in is used |
+| `SECRET_KEY` | 32+ characters, not the placeholder (every environment) |
+
+Production also hides `/docs`, `/redoc` and `/openapi.json`. `APP_ENV` is
+`development`, `test` or `production`; any other spelling stops the app.
 
 Rule: templates are committed, real values never are. If you add a new setting,
 add it to the `.env.example` too — otherwise the next person's app breaks with
@@ -527,14 +552,23 @@ becomes a single readable commit.
 
 ## Project status
 
+As of December 2026 (end of Sprint 9). Everything below runs locally; Patron is
+not deployed yet.
+
 | Area | State |
 |---|---|
-| Repo, branching, branch rules | done |
-| Frontend scaffold + tooling | done |
-| Backend scaffold + tooling | done |
-| Frontend ↔ backend integration | done |
-| PostgreSQL + SQLAlchemy + Alembic | done — configured, no models yet |
-| Feature modules | not started |
+| Accounts: email and LinkedIn sign-in, four roles, onboarding | done |
+| University and work email verification | done |
+| Profiles, photo and CV upload, AI feedback on the CV | done |
+| Companies, team invites, job posting, job board, match score | done |
+| Connections and people search | done |
+| **Recommendations** (ask, offer, consent, company's answer) | done |
+| **Employee Referrals** (verified employees, reference code, bonus flag) | done |
+| CV Builder: templates, versions, verified marks, PDF, AI help | done |
+| In-app notifications | done |
+| **Alumni Referrals** | Sprints 10-11 |
+| Recruiter dashboard | Sprint 12 |
+| Cloud uploads, email delivery, deployment | not started |
 
 Phase 1 (MVP) scope is Modules 1–10 (the core loop) from the feature
 specification — see `docs/AGILE_PLAN.md`'s MoSCoW table for the full

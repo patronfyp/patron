@@ -3,17 +3,29 @@ dates or author - status changes go through publish / close / reopen."""
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Literal, NoReturn
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    computed_field,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 
 from app.modules.companies.schemas import logo_url
 from app.modules.profiles.models import WorkMode
 
+from . import text_rules
 from .models import JobLevel, JobType
 
 # Monthly PKR - catches a typo with three extra zeros, as on profiles.
 MAX_SALARY = 10_000_000
+# A range whose top is more than this many times its bottom gets a warning, not a refusal.
+WIDE_SALARY_FACTOR = 3
 _MAX_OPENINGS = 50
 _MAX_DESCRIPTION = 10_000
 _MAX_REQUIREMENTS = 5_000
@@ -48,6 +60,20 @@ def _clean_skills(skills: list[str] | None) -> list[str] | None:
     return result
 
 
+def _refuse(code: str, message: str) -> NoReturn:
+    """A field error whose message is exactly `message`, with no "Value error," in front."""
+    raise PydanticCustomError(code, message)
+
+
+def _posting_text(value: str, field: str) -> str:
+    """Text for the title, location, description or requirements: no contact details."""
+    if problem := text_rules.contact_problem(value, field):
+        _refuse("contact_details", problem)
+    if field == "title" and (problem := text_rules.title_style_problem(value)):
+        _refuse("title_style", problem)
+    return value
+
+
 def _strip_text(value: str | None) -> str | None:
     if value is None:
         return None
@@ -68,8 +94,9 @@ class _JobFields(BaseModel):
 
     @field_validator("description", "requirements")
     @classmethod
-    def _text(cls, value: str | None) -> str | None:
-        return _strip_text(value)
+    def _text(cls, value: str | None, info: ValidationInfo) -> str | None:
+        cleaned = _strip_text(value)
+        return _posting_text(cleaned, info.field_name) if cleaned else cleaned
 
     @field_validator("skills")
     @classmethod
@@ -83,19 +110,19 @@ class JobCreate(_JobFields):
     title: str = Field(min_length=1, max_length=150)
     location: str = Field(min_length=1, max_length=100)
     work_mode: WorkMode
-    salary_min: int | None = Field(default=None, ge=0, le=MAX_SALARY)
-    salary_max: int | None = Field(default=None, ge=0, le=MAX_SALARY)
+    salary_min: int | None = Field(default=None, ge=1, le=MAX_SALARY)
+    salary_max: int | None = Field(default=None, ge=1, le=MAX_SALARY)
     openings: int = Field(default=1, ge=1, le=_MAX_OPENINGS)
     # A referral for this job earns the referrer a bonus (ADR 0032).
     referral_bonus: bool = False
 
     @field_validator("title", "location")
     @classmethod
-    def _strip(cls, value: str) -> str:
+    def _strip(cls, value: str, info: ValidationInfo) -> str:
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("This field is required")
-        return cleaned
+        return _posting_text(cleaned, info.field_name)
 
     @model_validator(mode="after")
     def _salary_range(self) -> "JobCreate":
@@ -115,10 +142,20 @@ class JobUpdate(_JobFields):
     title: str | None = Field(default=None, min_length=1, max_length=150)
     location: str | None = Field(default=None, min_length=1, max_length=100)
     work_mode: WorkMode | None = None
-    salary_min: int | None = Field(default=None, ge=0, le=MAX_SALARY)
-    salary_max: int | None = Field(default=None, ge=0, le=MAX_SALARY)
+    salary_min: int | None = Field(default=None, ge=1, le=MAX_SALARY)
+    salary_max: int | None = Field(default=None, ge=1, le=MAX_SALARY)
     openings: int | None = Field(default=None, ge=1, le=_MAX_OPENINGS)
     referral_bonus: bool | None = None
+
+    @field_validator("title", "location")
+    @classmethod
+    def _rules(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("This field is required")
+        return _posting_text(cleaned, info.field_name)
 
 
 class JobPublish(BaseModel):
@@ -160,6 +197,22 @@ class JobRead(BaseModel):
     @property
     def status(self) -> DisplayStatus:
         return "expired" if self.is_expired else self.status_stored
+
+    @computed_field
+    @property
+    def warnings(self) -> list[str]:
+        """Things worth a second look that do not stop the job being saved."""
+        wide = (
+            self.salary_min is not None
+            and self.salary_max is not None
+            and self.salary_max > WIDE_SALARY_FACTOR * self.salary_min
+        )
+        if not wide:
+            return []
+        return [
+            f"The salary range is unusually wide: the maximum is more than {WIDE_SALARY_FACTOR} "
+            "times the minimum. Candidates trust a narrower range more."
+        ]
 
 
 class JobPage(BaseModel):

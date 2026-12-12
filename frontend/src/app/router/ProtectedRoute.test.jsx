@@ -21,7 +21,7 @@ function renderRoutes(initialEntries = ['/']) {
 }
 
 afterEach(() => {
-  useAuthStore.setState({ user: null, accessToken: null, refreshToken: null })
+  useAuthStore.setState({ user: null, accessToken: null })
 })
 
 describe('ProtectedRoute', () => {

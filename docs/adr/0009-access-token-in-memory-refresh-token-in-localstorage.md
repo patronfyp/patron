@@ -1,6 +1,6 @@
 # ADR 0009: Access token in memory, refresh token in localStorage
 
-- **Status:** accepted
+- **Status:** superseded by [ADR 0034](0034-refresh-token-cookie-rotation-and-logout.md). The access token still lives in memory only; the refresh token is now in an httpOnly cookie.
 - **Date:** 2026-09-27
 - **Decision by:** Rohan
 - **Supersedes:** —

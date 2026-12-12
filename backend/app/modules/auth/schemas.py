@@ -32,26 +32,13 @@ class LoginRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(min_length=1, max_length=72)
-
-
-class TokenPair(BaseModel):
-    """Returned by /login: both tokens for a fresh session."""
-
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"  # noqa: S105 -- the OAuth2 token type literal, not a secret
-
-
-class RefreshRequest(BaseModel):
-    """What a client sends to POST /api/v1/auth/refresh."""
-
-    refresh_token: str
+    # "Keep me signed in": the refresh cookie outlives the browser, or not.
+    keep_signed_in: bool = True
 
 
 class AccessTokenResponse(BaseModel):
-    """Returned by /refresh: a new access token only. The refresh token the
-    client already holds keeps working until it expires or is rotated by a
-    later change - not reissued here."""
+    """Returned by login, refresh and password change: the access token. The
+    refresh token is never in a body; it travels in an httpOnly cookie (ADR 0034)."""
 
     access_token: str
     token_type: str = "bearer"  # noqa: S105 -- the OAuth2 token type literal, not a secret

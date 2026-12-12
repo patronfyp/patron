@@ -34,7 +34,7 @@
   box-sizing: border-box;
   width: 794px;
   padding: 60px;
-  background: #fff;
+  background: var(--patron-bg-surface);
   color: var(--patron-text-primary);
   box-shadow: var(--patron-elevation-button);
 }

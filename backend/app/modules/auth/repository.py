@@ -3,11 +3,11 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .models import PasswordResetToken, User, UserIdentity, UserRoleAssignment
+from .models import PasswordResetToken, RefreshToken, User, UserIdentity, UserRoleAssignment
 from .schemas import RegisterRequest
 
 
@@ -180,6 +180,9 @@ async def set_password(
     every token issued before `now` stop working."""
     user.password = password_hash
     user.password_changed_at = now
+    # Every sign-in ends with the same commit, so there is no moment when the
+    # old password is gone but a stolen session still works.
+    await _revoke_user_tokens(session, user.id, now)
     await session.commit()
 
 
@@ -192,4 +195,76 @@ async def reset_password(
     user.password = password_hash
     user.password_changed_at = now
     row.used_at = now
+    await _revoke_user_tokens(session, user.id, now)
     await session.commit()
+
+
+# --- Refresh tokens (ADR 0034) ------------------------------------------------
+
+
+async def get_refresh_token(
+    session: AsyncSession, token_hash: str, *, lock: bool = False
+) -> RefreshToken | None:
+    """The row for this hash. `lock` holds it until the commit, so two requests
+    with the same token are handled one after the other."""
+    stmt = select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+    if lock:
+        stmt = stmt.with_for_update()
+    return await session.scalar(stmt)
+
+
+async def add_refresh_token(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    family_id: uuid.UUID,
+    token_hash: str,
+    persistent: bool,
+    expires_at: datetime,
+    now: datetime,
+    replaces: RefreshToken | None = None,
+) -> None:
+    """Store a new token and mark the one it replaces, in one commit. This user's
+    expired tokens go too, so the table does not grow without end."""
+    await session.execute(
+        delete(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.expires_at <= now)
+    )
+    if replaces is not None:
+        replaces.rotated_at = now
+    session.add(
+        RefreshToken(
+            user_id=user_id,
+            family_id=family_id,
+            token_hash=token_hash,
+            persistent=persistent,
+            expires_at=expires_at,
+        )
+    )
+    await session.commit()
+
+
+async def revoke_family(session: AsyncSession, family_id: uuid.UUID, now: datetime) -> None:
+    """End one sign-in: every token that came from it."""
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    await session.commit()
+
+
+async def revoke_all_refresh_tokens(
+    session: AsyncSession, user_id: uuid.UUID, now: datetime
+) -> None:
+    """Sign out everywhere."""
+    await _revoke_user_tokens(session, user_id, now)
+    await session.commit()
+
+
+async def _revoke_user_tokens(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
+    """Without committing: a password change does it in the same commit."""
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
