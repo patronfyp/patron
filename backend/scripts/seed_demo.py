@@ -1259,7 +1259,8 @@ def report(demo: Demo) -> None:
         f"\nDone: {c['people']} people, {c['companies']} companies, {c['jobs']} jobs, "
         f"{c['connections']} connections, {c['recs']} recommendations, {c['refs']} referrals."
     )
-    print(f"\nEvery account's password is {DEMO_PASSWORD}\n")
+    # Not printed: it is written in docs/DEMO.md, and logging a password is a bad habit.
+    print("\nEvery account has the same password, written in docs/DEMO.md.\n")
     print(f"{'Role':<12}{'Name':<18}{'Email'}")
     for person in PEOPLE:
         role = person.role
