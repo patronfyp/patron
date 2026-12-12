@@ -11,6 +11,7 @@ from httpx import AsyncClient
 from sqlalchemy import text
 
 from app.core.database import SessionLocal, engine
+from tests.fakes import MemoryStorage
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "seed_demo.py"
 
@@ -29,7 +30,9 @@ def seed_demo() -> ModuleType:
 
 
 @pytest.fixture
-async def seeded(seed_demo: ModuleType, clean_users_table: None) -> AsyncIterator[ModuleType]:
+async def seeded(
+    seed_demo: ModuleType, clean_users_table: None, storage: MemoryStorage
+) -> AsyncIterator[ModuleType]:
     await seed_demo.refuse_unless_safe(True)
     seed_demo.DEMO = await seed_demo.seed()
     yield seed_demo
@@ -225,3 +228,45 @@ async def test_the_live_demo_path_works(seeded: ModuleType, client: AsyncClient)
     )
     assert agreed.status_code == 200
     assert agreed.json()["status"] == "submitted"
+
+
+async def test_the_main_demo_profile_is_complete(seeded: ModuleType, client: AsyncClient) -> None:
+    """Everything Home's readiness card counts, so the demo does not show "56% ready"."""
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "ali.hassan@patron-demo.com", "password": seeded.DEMO_PASSWORD},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    profile = (await client.get("/api/v1/profile/me", headers=headers)).json()
+    status = (await client.get("/api/v1/verification/me", headers=headers)).json()
+
+    for field in ("photo_url", "headline", "bio", "linkedin_url", "cv", "skills", "desired_roles"):
+        assert profile[field], field
+    assert status["email_verified"] is True
+    assert status["university_email"]
+
+    photo = await client.get(profile["photo_url"])
+    assert photo.status_code == 200 and photo.content.startswith(b"\x89PNG")
+
+    cvs = (await client.get("/api/v1/cvs", headers=headers)).json()
+    cv = (await client.get(f"/api/v1/cvs/{cvs['items'][0]['id']}", headers=headers)).json()["data"]
+    assert cv["basics"]["phone"] and len(cv["basics"]["links"]) == 2
+    assert cv["experience"][0]["start"]
+    assert cv["projects"] and cv["certifications"] and cv["languages"]
+
+
+async def test_only_the_new_user_is_left_bare(seeded: ModuleType, client: AsyncClient) -> None:
+    for person in seeded.PEOPLE:
+        login = await client.post(
+            "/api/v1/auth/login", json={"email": person.email, "password": seeded.DEMO_PASSWORD}
+        )
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        profile = (await client.get("/api/v1/profile/me", headers=headers)).json()
+        me = (await client.get("/api/v1/auth/me", headers=headers)).json()
+
+        bare = person.key == seeded.NEW_USER
+        assert bool(profile["photo_url"]) is not bare, person.email
+        assert me["is_email_verified"] is not bare, person.email
+        if person.role == "candidate":
+            assert bool(profile["cv"]) is not bare, person.email
