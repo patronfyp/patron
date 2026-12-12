@@ -285,8 +285,11 @@ _BULLET_TASK = AiTask(
     kind=AiTaskKind.CV_IMPROVE,
     instructions=(
         "You improve one bullet point from the experience section of a CV. "
-        "Rewrite it as one line under 200 characters that starts with a verb "
-        "and says what was done and, if the text gives it, the result. "
+        "Rewrite it as one line under 200 characters that starts with a past-tense "
+        "verb naming the work itself and says what was done and, if the text gives "
+        "it, the result. Never start with 'Helped', 'Assisted', 'Worked', "
+        "'Participated' or 'Was responsible', and never claim more than the text "
+        "does: being responsible for something is not managing or leading it. "
         f"{_REWRITE_RULES} "
         'Reply as JSON: {"text": "..."}.'
     ),
@@ -300,15 +303,18 @@ _TAILOR_TASK = AiTask(
         "CV's headline, summary, skills, experience and education, write: a "
         "summary for this job to put on the CV itself (two to four sentences, "
         "under 600 characters, using only facts from the CV, written as a CV "
-        "summary: no 'you' and no 'I'); the skills the job lists that the CV "
+        "summary: no 'you' and no 'I', and no rating of them such as 'strong' or "
+        "'suitable for'); the skills the job lists that the CV "
         "does not, if the CV's experience shows them; and up to five "
         "suggestions, the most useful first. Each suggestion is one sentence "
         "under 250 characters that names where to change (the summary, the "
         "skills, or an experience or project entry by its title), says what to "
         "bring forward, reword or cut, and which job requirement it answers. "
-        "No general advice that would fit any CV. If the job needs something "
-        "the CV does not show, say so plainly rather than suggesting they claim "
-        "it. Never invent experience, employers, numbers or skills. Only the "
+        "No general advice that would fit any CV. Only suggest rewording, "
+        "reordering or cutting what the CV already says; never suggest adding an "
+        "activity, habit or result it does not show. If the job needs something "
+        "the CV does not show, say only that, as 'The job asks for X, which your CV "
+        "does not show.' Never invent experience, employers, numbers or skills. Only the "
         "suggestions speak to them, as 'you'. "
         'Reply as JSON: {"summary": "...", "skills_to_add": ["..."], '
         '"suggestions": ["..."]}.'

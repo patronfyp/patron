@@ -6,7 +6,13 @@ import logging
 import httpx
 import pytest
 
-from app.core.llm import GroqClient, LLMUnavailableError, UnconfiguredLLM, get_llm_client
+from app.core.llm import (
+    GroqClient,
+    LLMBusyError,
+    LLMUnavailableError,
+    UnconfiguredLLM,
+    get_llm_client,
+)
 
 API_KEY = "gsk_test_key_never_logged"
 
@@ -208,3 +214,15 @@ class _Settings:
         self.groq_api_key = groq_api_key
         self.groq_model = "configured-model"
         self.ai_timeout_seconds = 5.0
+
+
+async def test_a_per_minute_limit_is_reported_as_busy(waits: list[float]) -> None:
+    refusal = httpx.Response(429, headers={"retry-after": "12"})
+    handler, calls = _in_turn(refusal, refusal)
+
+    with pytest.raises(LLMBusyError):
+        await _client(handler).complete("system", "user")
+
+    # Waited it out once before giving up.
+    assert waits == [12.0]
+    assert len(calls) == 2

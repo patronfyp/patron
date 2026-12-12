@@ -24,7 +24,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AiUnavailableError
-from app.core.llm import LLMClient, LLMUnavailableError
+from app.core.llm import LLMBusyError, LLMClient, LLMUnavailableError
 from app.core.rate_limit import AI_PER_USER, RateLimiter
 
 from . import repository
@@ -42,6 +42,7 @@ _GROUND_RULES = (
 )
 
 _UNAVAILABLE = "AI is unavailable right now. Please try again later."
+_BUSY = "The AI is busy right now. Wait a few seconds and try again."
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,8 @@ async def ask[Out: BaseModel](
     for _attempt in range(2):
         try:
             answer = await llm.complete(system, user)
+        except LLMBusyError as exc:
+            raise AiUnavailableError(_BUSY) from exc
         except LLMUnavailableError as exc:
             raise AiUnavailableError(_UNAVAILABLE) from exc
         parsed = _parse(task, answer)

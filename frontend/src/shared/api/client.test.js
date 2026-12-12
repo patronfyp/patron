@@ -217,3 +217,32 @@ describe('api client', () => {
     })
   })
 })
+
+describe('how long a request is given', () => {
+  const originalAdapter = api.defaults.adapter
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
+  })
+
+  it('gives AI calls much longer than the rest, so a slow answer is not cut off', async () => {
+    const given = {}
+    api.defaults.adapter = async (config) => {
+      given[config.url] = config.timeout
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config }
+    }
+
+    for (const url of [
+      '/api/v1/cvs/1/ai/write',
+      '/api/v1/recommendations/1/ai/draft',
+      '/api/v1/referrals/options/explain',
+      '/api/v1/profile/me/cv/review',
+      '/api/v1/jobs/1/match',
+      '/api/v1/jobs',
+    ]) {
+      await api.get(url)
+    }
+
+    expect(Object.values(given)).toEqual([45_000, 45_000, 45_000, 45_000, 45_000, 10_000])
+  })
+})

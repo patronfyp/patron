@@ -15,6 +15,16 @@ export const api = axios.create({
   withCredentials: true,
 })
 
+// An AI answer takes longer than anything else: the model writes it, and a busy
+// provider is waited out once on the server.
+const AI_TIMEOUT_MS = 45_000
+const AI_PATHS = /\/ai\/|\/explain$|\/cv\/review$|\/match$/
+
+api.interceptors.request.use((config) => {
+  if (AI_PATHS.test(config.url ?? '')) config.timeout = AI_TIMEOUT_MS
+  return config
+})
+
 // shared/ can't import features/, so the auth feature plugs its tokens in here.
 let authHandlers = { getAccessToken: () => null }
 

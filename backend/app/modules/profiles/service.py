@@ -1,5 +1,6 @@
 """Business rules for the profiles module."""
 
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -291,7 +292,9 @@ _REVIEW_TASK = AiTask(
         "You review a candidate's CV for a hiring platform, as a recruiter who "
         "wants them to improve it. You are given the text read from their PDF. "
         "[name], [email], [phone] and [link] mark details we removed: they are "
-        "not problems. A separate score already checks section headings, bullet "
+        "not problems. The text was extracted from a PDF, so odd symbols, ticks, "
+        "spacing, line breaks, separators, bullet marks and repeated punctuation "
+        "come from the extraction: never report them. A separate score already checks section headings, bullet "
         "points, length and contact details, so spend your points on the "
         "content. weak_sections: the weakest parts, each naming the section or "
         "quoting a few words of the line, saying what is wrong and how to fix "
@@ -300,7 +303,8 @@ _REVIEW_TASK = AiTask(
         "the candidate adds only those they really have. formatting_issues: only "
         "what the text itself shows, such as mixed date styles, spelling "
         "mistakes or long paragraphs; you cannot see layout, fonts or colours. "
-        "suggested_skills: skills the text clearly shows. "
+        "suggested_skills: technologies or skills the text clearly shows, never "
+        "certificate or course names. "
         "Never invent experience, employers or skills. Do not repeat a point. "
         "At most 6 per list, most important first; each point one sentence "
         "under 150 characters. An empty list is fine when there is nothing "
@@ -315,6 +319,19 @@ _REVIEW_TASK = AiTask(
 async def skills_of(session: AsyncSession, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
     """The skills on each user's profile, in one query."""
     return await repository.skills_of(session, user_ids)
+
+
+# The review reads text taken out of a PDF, and the model reports what that does
+# to ticks, spacing and bullet marks as if the candidate had typed it.
+_EXTRACTION_NOISE = re.compile(
+    r"✓|symbol|spacing|whitespace|line ?break|bullet (?:style|mark)|separator|punctuation|"
+    r"double period|missing space",
+    re.IGNORECASE,
+)
+
+
+def _without_noise(points: list[str]) -> list[str]:
+    return [point for point in points if not _EXTRACTION_NOISE.search(point)]
 
 
 async def review_cv(
@@ -353,6 +370,12 @@ async def review_cv(
         raise UnprocessableError("Could not read text from this CV. Try re-uploading it.")
 
     feedback = await ai_ask(session, llm, limiter, user.id, _REVIEW_TASK, {"cv_text": redacted})
+    feedback = feedback.model_copy(
+        update={
+            "weak_sections": _without_noise(feedback.weak_sections),
+            "formatting_issues": _without_noise(feedback.formatting_issues),
+        }
+    )
     have = {skill.strip().lower() for skill in profile.skills}
     new_skills = [skill for skill in feedback.suggested_skills if skill.strip().lower() not in have]
     # Scored here, on the unredacted text, which never leaves the server.

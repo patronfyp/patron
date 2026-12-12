@@ -22,12 +22,16 @@ _REASONING_EFFORT = "low"
 _MAX_COMPLETION_TOKENS = 3000
 
 # The longest we keep a user waiting before trying once more.
-_MAX_RETRY_WAIT = 8.0
+_MAX_RETRY_WAIT = 15.0
 _DEFAULT_RETRY_WAIT = 1.0
 
 
 class LLMUnavailableError(Exception):
     """No answer: no key set, provider unreachable, timed out, or refused."""
+
+
+class LLMBusyError(LLMUnavailableError):
+    """Refused for now because of the provider's per-minute limit."""
 
 
 class LLMClient(Protocol):
@@ -105,7 +109,9 @@ class GroqClient:
                 response.status_code,
                 _error(response).get("message", "no message"),
             )
-            raise LLMUnavailableError(f"Groq returned {response.status_code}")
+            busy = response.status_code == 429
+            error = LLMBusyError if busy else LLMUnavailableError
+            raise error(f"Groq returned {response.status_code}")
 
         try:
             choice = response.json()["choices"][0]

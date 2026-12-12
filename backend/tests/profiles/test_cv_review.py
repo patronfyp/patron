@@ -8,6 +8,7 @@ from app.core.llm import UnconfiguredLLM, get_llm_client
 from app.core.pdf import render_pdf
 from app.core.rate_limit import CV_REVIEWS_PER_USER, RateLimiter
 from app.main import app
+from app.modules.profiles.service import _without_noise
 from tests.fakes import FakeLLM, MemoryStorage
 
 REGISTER_URL = "/api/v1/auth/register"
@@ -190,3 +191,16 @@ async def test_needs_sign_in(client: AsyncClient) -> None:
     response = await client.post(REVIEW_URL)
 
     assert response.status_code == 401
+
+
+def test_noise_from_reading_the_pdf_is_not_reported_as_the_persons_mistake() -> None:
+    reported = [
+        "Extra symbols like ✓ appear in education line",
+        "Inconsistent spacing around dashes",
+        "Long paragraph in summary without line breaks",
+        "Mixed bullet styles",
+        "Mixed date styles: 'Jun 2025' and '2026'",
+        "Experience bullets do not say what changed",
+    ]
+
+    assert _without_noise(reported) == reported[-2:]
