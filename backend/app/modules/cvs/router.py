@@ -18,6 +18,8 @@ from .schemas import (
     CvSave,
     CvTailoring,
     CvUpdate,
+    CvWriteRequest,
+    CvWriteResult,
     ImproveRequest,
     SummaryRewrite,
     TailorRequest,
@@ -165,6 +167,27 @@ async def improve_text(
 ) -> SummaryRewrite | BulletRewrite:
     """Nothing is saved: the editor shows the rewrite and the user decides."""
     return await service.improve_text(session, llm, limiter, current_user.id, cv_id, payload)
+
+
+@router.post(
+    "/{cv_id}/ai/write",
+    response_model=CvWriteResult,
+    summary="Write the whole CV with AI",
+    responses=_AI,
+)
+async def write_cv(
+    cv_id: uuid.UUID,
+    payload: CvWriteRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> CvWriteResult:
+    """A summary and better bullets for every job and project, plus up to five
+    questions whose answers would make it stronger; send the answers back to
+    write again. Numbers the CV and answers never gave are removed. Nothing is
+    saved: the editor shows each change and the user decides."""
+    return await service.write_cv(session, llm, limiter, current_user, cv_id, payload)
 
 
 @router.post(

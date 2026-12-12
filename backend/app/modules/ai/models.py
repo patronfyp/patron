@@ -26,6 +26,7 @@ class AiTaskKind(StrEnum):
     RECOMMENDATION_DRAFT = "recommendation_draft"
     REFERRAL_DRAFT = "referral_draft"
     CV_IMPROVE = "cv_improve"
+    CV_WRITE = "cv_write"
     CV_TAILOR = "cv_tailor"
     CV_REVIEW = "cv_review"
     RECOMMENDER_REASONS = "recommender_reasons"

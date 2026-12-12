@@ -270,3 +270,32 @@ class CvAtsReport(BaseModel):
     checks: list[AtsCheck]
     pages: int
     words: int
+
+
+class WriteAnswer(_Strict):
+    """The person's answer to a question "Write with AI" asked."""
+
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class CvWriteRequest(_Strict):
+    answers: Annotated[list[WriteAnswer], Field(max_length=5)] = []
+
+
+class CvWriteEntry(BaseModel):
+    """New bullets for one job or project, next to the ones it has."""
+
+    section: Literal["experience", "projects"]
+    index: int
+    title: str
+    before: list[str]
+    after: list[str]
+
+
+class CvWriteResult(BaseModel):
+    """A suggestion only: nothing is saved until the user takes it."""
+
+    summary: str | None
+    entries: list[CvWriteEntry]
+    questions: list[str]

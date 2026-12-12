@@ -1,6 +1,7 @@
 """Rules for CVs (Module 2, ADR 0030): up to 5 per user, one default, owner
 only, and saves that name the version they started from. STANDARDS.md §2.3."""
 
+import json
 import logging
 import re
 import uuid
@@ -24,6 +25,7 @@ from app.core.rate_limit import (
     CV_SAVES_PER_USER,
     RateLimiter,
 )
+from app.core.redaction import redact
 from app.modules.ai.models import AiTaskKind
 from app.modules.ai.service import AiTask
 from app.modules.ai.service import ask as ai_ask
@@ -33,7 +35,7 @@ from app.modules.jobs import matching
 from app.modules.jobs import service as jobs
 from app.modules.profiles import repository as profiles_repository
 
-from . import ats_checks, repository
+from . import ai_write, ats_checks, repository
 from .experience import years_of_experience
 from .marks import prefilled, work_out_marks
 from .models import Cv
@@ -51,6 +53,8 @@ from .schemas import (
     CvSummary,
     CvTailoring,
     CvUpdate,
+    CvWriteRequest,
+    CvWriteResult,
     ImproveRequest,
     SummaryRewrite,
     TailorAdvice,
@@ -357,6 +361,35 @@ async def improve_text(
     return await ai_ask(
         session, llm, limiter, user_id, task, {"headline": headline, "text": payload.text}
     )
+
+
+async def write_cv(
+    session: AsyncSession,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    user: User,
+    cv_id: uuid.UUID,
+    payload: CvWriteRequest,
+) -> CvWriteResult:
+    """A summary and better bullets for the whole CV at once, and questions for
+    what only the person knows. Nothing is saved; see ai_write.py for what is
+    thrown away before it reaches them."""
+    data = CvData.model_validate((await _owned(session, user.id, cv_id)).data)
+    facts = _without_names(ai_write.facts(data, payload.answers), user.full_name)
+    draft = await ai_ask(session, llm, limiter, user.id, ai_write.TASK, facts)
+    return ai_write.check(data, payload.answers, draft, json.dumps(facts, ensure_ascii=False))
+
+
+def _without_names(value, full_name: str):
+    """Redacts every string in `value`: free text can hold a name, email or
+    phone number, which the model is never given (ADR 0027)."""
+    if isinstance(value, str):
+        return redact(value, full_name) if value else value
+    if isinstance(value, list):
+        return [_without_names(item, full_name) for item in value]
+    if isinstance(value, dict):
+        return {key: _without_names(item, full_name) for key, item in value.items()}
+    return value
 
 
 async def tailor_cv(
