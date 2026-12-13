@@ -42,7 +42,7 @@ from app.modules.endorsements.schemas import (
 from app.modules.profiles import service as profiles
 from app.modules.skills import service as skills_service
 
-from . import matching, repository
+from . import matching, repository, salary
 from .models import Job, JobStatus
 from .schemas import (
     MIN_DESCRIPTION,
@@ -59,6 +59,8 @@ from .schemas import (
     JobSearch,
     JobUpdate,
     MatchExplanation,
+    SalaryEstimate,
+    SalaryEstimateRequest,
 )
 
 _WRITERS = {MemberRole.OWNER, MemberRole.RECRUITER, MemberRole.HIRING_MANAGER}
@@ -564,3 +566,33 @@ async def job_match(
         missing_skills=found.missing_skills,
         explanation=explanation,
     )
+
+
+# Enough of the market to compare with, without reading every job ever posted.
+_SALARY_SAMPLE = 500
+
+
+async def salary_estimate(
+    session: AsyncSession,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    user: User,
+    payload: SalaryEstimateRequest,
+) -> SalaryEstimate:
+    """The AI's market estimate for this role and place, beside the range of our
+    own open jobs like it. With the AI down, ours is still returned."""
+    rows = await repository.open_salaries(session, datetime.now(UTC), limit=_SALARY_SAMPLE)
+    ours = salary.guide(rows, title=payload.title, level=payload.level, skills=payload.skills)
+    data = {
+        "title": redact(payload.title),
+        "city": redact(payload.location) if payload.location else "not given",
+        "level": payload.level,
+        "job_type": payload.job_type,
+        "work_mode": payload.work_mode,
+        "skills": payload.skills,
+    }
+    try:
+        draft = await ai_ask(session, llm, limiter, user.id, salary.TASK, data)
+    except AiUnavailableError:
+        return SalaryEstimate(market=None, ours=ours)
+    return SalaryEstimate(market=salary.checked(draft), ours=ours)

@@ -381,3 +381,41 @@ class JobMatch(BaseModel):
     missing_skills: list[str]
     # None when there is no score, or the AI is unavailable right now.
     explanation: MatchExplanation | None
+
+
+class SalaryGuide(BaseModel):
+    """What open jobs like this one pay. No range until there are enough."""
+
+    count: int
+    low: int | None
+    high: int | None
+    # False when too few jobs of that level were found, so all levels were used.
+    same_level: bool
+
+
+class SalaryEstimateRequest(BaseModel):
+    """The job to price: what it is and where."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=150)
+    location: str = Field(default="", max_length=100)
+    level: JobLevel | None = None
+    job_type: JobType | None = None
+    work_mode: WorkMode | None = None
+    skills: list[str] = Field(default_factory=list, max_length=_MAX_SKILLS * 2)
+
+
+class MarketSalary(BaseModel):
+    """The AI's estimate of the market, monthly PKR. Not from live data."""
+
+    low: int
+    high: int
+    note: str
+
+
+class SalaryEstimate(BaseModel):
+    # Null when the AI is unavailable or its answer made no sense.
+    market: MarketSalary | None
+    # What our own open jobs like this pay, to compare with.
+    ours: SalaryGuide

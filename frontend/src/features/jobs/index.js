@@ -1,4 +1,5 @@
 export { default as RecommendedJobs } from './components/RecommendedJobs'
+export { default as SalaryGuide } from './components/SalaryGuide'
 export { useJobSearch } from './hooks/useBoard'
 export {
   JOBS_KEY,

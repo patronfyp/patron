@@ -37,6 +37,8 @@ from .schemas import (
     JobRead,
     JobSearch,
     JobUpdate,
+    SalaryEstimate,
+    SalaryEstimateRequest,
 )
 
 router = APIRouter(prefix="/companies/me/jobs", tags=["jobs"])
@@ -377,6 +379,25 @@ async def list_saved_jobs(
 ) -> JobCardPage:
     """Last saved first. A job that has since closed or expired stays, with that status."""
     return await service.list_saved(session, current_user, limit=limit, offset=offset)
+
+
+@board_router.post(
+    "/ai/salary",
+    response_model=SalaryEstimate,
+    summary="Estimate the market salary for a job",
+    responses={**_UNAUTHORIZED, 429: {"description": "Over the AI limit"}},
+)
+async def salary_estimate(
+    payload: SalaryEstimateRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> SalaryEstimate:
+    """Monthly PKR for this title, level and city, estimated by the AI from its
+    own knowledge (not live market data), with our own open jobs beside it. An
+    answer that makes no sense is dropped."""
+    return await service.salary_estimate(session, llm, limiter, current_user, payload)
 
 
 @board_router.get(

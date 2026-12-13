@@ -252,3 +252,18 @@ async def unsave_job(session: AsyncSession, me: uuid.UUID, job_id: uuid.UUID) ->
         sql_delete(SavedJob).where(SavedJob.user_id == me, SavedJob.job_id == job_id)
     )
     await session.commit()
+
+
+async def open_salaries(session: AsyncSession, now: datetime, *, limit: int) -> list[tuple]:
+    """(title, level, skills, salary_min, salary_max) of the newest open jobs
+    that state a salary."""
+    result = await session.execute(
+        select(Job.title, Job.level, Job.skills, Job.salary_min, Job.salary_max)
+        .where(
+            status_filter(JobStatus.OPEN, now),
+            or_(Job.salary_min.is_not(None), Job.salary_max.is_not(None)),
+        )
+        .order_by(Job.published_at.desc(), Job.id)
+        .limit(limit)
+    )
+    return [tuple(row) for row in result.all()]

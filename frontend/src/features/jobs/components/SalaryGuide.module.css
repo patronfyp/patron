@@ -1,0 +1,38 @@
+/* The salary estimate under a salary field. --patron-* variables from config/theme.js. */
+
+.guide,
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.guide {
+  margin-bottom: 16px;
+}
+
+.run {
+  color: var(--patron-ai-text);
+  background: var(--patron-ai-subtle);
+  border-color: transparent;
+}
+
+.result {
+  padding: 12px 14px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-md);
+  background: var(--patron-ai-subtle);
+}
+
+.figure {
+  margin: 0;
+  font: var(--patron-type-title);
+  color: var(--patron-text-primary);
+}
+
+.note {
+  margin: 0;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
+}

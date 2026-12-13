@@ -29,6 +29,7 @@ class AiTaskKind(StrEnum):
     CV_WRITE = "cv_write"
     CV_BUILD = "cv_build"
     REQUEST_NOTE = "request_note"
+    SALARY_ESTIMATE = "salary_estimate"
     CV_TAILOR = "cv_tailor"
     CV_REVIEW = "cv_review"
     RECOMMENDER_REASONS = "recommender_reasons"
