@@ -348,6 +348,12 @@ async def shared_verifications_with(
     }
 
 
+async def count_of(session: AsyncSession, user_id: uuid.UUID) -> int:
+    """How many connections someone has: a number only, for their profile."""
+    _, total = await repository.list_connections(session, user_id, query=None, limit=1, offset=0)
+    return total
+
+
 async def connected_people(
     session: AsyncSession, user: User, *, query: str | None, limit: int
 ) -> list[PersonSummary]:

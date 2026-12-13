@@ -1,0 +1,83 @@
+/* The trust parts of a profile. --patron-* variables from config/theme.js. */
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-surface);
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.count {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
+}
+
+.count strong {
+  font: var(--patron-type-number-l);
+  color: var(--patron-text-primary);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.list,
+.todo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo {
+  gap: 6px;
+  font: var(--patron-type-body-s);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quote,
+.by,
+.hint {
+  margin: 0;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-primary);
+}
+
+.by,
+.hint {
+  color: var(--patron-text-secondary);
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--patron-type-caption-medium);
+  color: var(--patron-text-tertiary);
+}

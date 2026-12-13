@@ -31,6 +31,7 @@ export function profileStrength(profile, status) {
     percent: Math.round((done / items.length) * 100),
     nextStep: next?.todo ?? null,
     nextPath: next?.to ?? null,
+    missing: items.filter((item) => !item.done).map(({ todo, to }) => ({ todo, to })),
     isOneAway: items.length - done === 1,
     remaining: items.length - done,
   }

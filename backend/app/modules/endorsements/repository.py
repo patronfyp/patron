@@ -233,3 +233,37 @@ async def lock(session: AsyncSession, endorsement: Endorsement) -> None:
     """Re-read it holding its row until the commit, so a withdrawal and the
     company's answer can't both go through."""
     await session.refresh(endorsement, with_for_update=True)
+
+
+async def count_submitted_about(session: AsyncSession, candidate_id: uuid.UUID) -> dict[str, int]:
+    """How many submitted endorsements of each type this person has received."""
+    rows = await session.execute(
+        select(Endorsement.type, func.count())
+        .where(
+            Endorsement.candidate_id == candidate_id,
+            Endorsement.status == EndorsementStatus.SUBMITTED,
+        )
+        .group_by(Endorsement.type)
+    )
+    return dict(rows.all())
+
+
+async def list_for_profile(
+    session: AsyncSession, candidate_id: uuid.UUID, *, type: str, only_shown: bool, limit: int
+) -> list[tuple[Endorsement, Job, Company]]:
+    """Submitted endorsements about this person, newest first, with their job."""
+    stmt = (
+        select(Endorsement, Job, Company)
+        .join(Job, Job.id == Endorsement.job_id)
+        .join(Company, Company.id == Job.company_id)
+        .where(
+            Endorsement.candidate_id == candidate_id,
+            Endorsement.type == type,
+            Endorsement.status == EndorsementStatus.SUBMITTED,
+        )
+        .order_by(Endorsement.responded_at.desc().nulls_last(), Endorsement.id)
+        .limit(limit)
+    )
+    if only_shown:
+        stmt = stmt.where(Endorsement.show_on_profile.is_(True))
+    return [(e, job, company) for e, job, company in (await session.execute(stmt)).all()]

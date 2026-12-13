@@ -1,0 +1,46 @@
+import { useProfileTrust } from '../hooks/usePublicProfile'
+
+import ProfileChip from './ProfileChip'
+import styles from './Trust.module.css'
+
+const COMMON = { university: 'Same university as you', employer: 'Same employer as you' }
+
+function Count({ value, one, many }) {
+  return (
+    <li className={styles.count}>
+      <strong>{value}</strong>
+      <span>{value === 1 ? one : many}</span>
+    </li>
+  )
+}
+
+/** At a glance: who vouched, how connected, verified, and what you share (#260, #263). */
+function TrustStrip({ profile }) {
+  const { data } = useProfileTrust(profile.user_id)
+  if (!data?.shown) return null
+
+  return (
+    <section className={styles.strip} aria-label="Trust">
+      <ul className={styles.counts}>
+        <Count value={data.recommendations} one="recommendation" many="recommendations" />
+        <Count value={data.referrals} one="referral" many="referrals" />
+        <Count value={data.connections} one="connection" many="connections" />
+      </ul>
+      <div className={styles.chips}>
+        {profile.university_verified ? (
+          <ProfileChip tone="success">Verified university</ProfileChip>
+        ) : null}
+        {profile.employer_verified ? (
+          <ProfileChip tone="success">Verified employer</ProfileChip>
+        ) : null}
+        {data.in_common.map((kind) => (
+          <ProfileChip key={kind} tone="accent">
+            {COMMON[kind]}
+          </ProfileChip>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export default TrustStrip
