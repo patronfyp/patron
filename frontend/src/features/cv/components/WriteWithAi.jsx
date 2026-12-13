@@ -10,6 +10,7 @@ import { useWriteCv } from '../hooks/useCvAi'
 import { aiErrorMessage } from '../lib/aiMessages'
 import { useCvEditor } from '../lib/cvEditorContext'
 
+import BuildFromNotes from './BuildFromNotes'
 import styles from './WriteWithAi.module.css'
 
 const MAX_ANSWERS = 5
@@ -178,6 +179,7 @@ function WriteWithAi() {
         Write my CV with AI
       </Button>
       {available === false ? <p className={styles.muted}>AI is unavailable right now.</p> : null}
+      <BuildFromNotes disabled={available === false} />
       {result ? (
         <div aria-live="polite" className={styles.result}>
           <Suggestions key={round} result={result} />

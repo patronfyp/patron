@@ -201,3 +201,48 @@ async def test_a_referral_is_drafted_with_its_own_prompt(
     data = json.loads(llm.calls[0]["user"].removeprefix("<data>").removesuffix("</data>"))
     assert data["company"] == "Garner"
     assert profile["full_name"] not in llm.calls[0]["user"]
+
+
+async def test_a_note_for_a_request_can_be_drafted_without_names(
+    client: AsyncClient,
+    clean_users_table: None,
+    clean_ai_cache: None,
+    sender: RecordingSender,
+    llm: FakeLLM,
+) -> None:
+    _, job_id, ali, sara = await setup(client, sender)
+    # Free text can hold their own name: it must be taken out.
+    await client.patch("/api/v1/profile/me", headers=ali[0], json={"bio": "I am Ali, a developer."})
+    llm.reply({"note": "Could you recommend me for the Backend Engineer role?"})
+
+    response = await client.post(
+        "/api/v1/recommendations/requests/ai/note",
+        headers=ali[0],
+        json={"job_id": job_id, "endorser_id": sara[1]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"note": "Could you recommend me for the Backend Engineer role?"}
+    sent = llm.calls[0]["user"]
+    assert "Backend Engineer" in sent
+    assert "Ali" not in sent and "Sara" not in sent
+    assert "a developer" in sent
+    # Drafting is not asking: nothing was created.
+    mine = await client.get("/api/v1/recommendations?as=candidate", headers=ali[0])
+    assert mine.json()["total"] == 0
+
+
+async def test_no_note_is_drafted_for_a_request_you_could_not_send(
+    client: AsyncClient, clean_users_table: None, sender: RecordingSender, llm: FakeLLM
+) -> None:
+    _, job_id, ali, _ = await setup(client, sender)
+    stranger = await user(client, "tariq")
+
+    response = await client.post(
+        "/api/v1/recommendations/requests/ai/note",
+        headers=ali[0],
+        json={"job_id": job_id, "endorser_id": stranger[1]},
+    )
+
+    assert response.status_code >= 400
+    assert llm.calls == []

@@ -211,7 +211,12 @@ function DeleteAccountSection() {
   )
 }
 
-function SettingsPage() {
+/**
+ * @param {object} props
+ * @param {import('react').ReactNode} [props.children] - settings owned by other
+ *   features, which the app puts in (auth cannot import them)
+ */
+function SettingsPage({ children }) {
   return (
     <Flex justify="center" className={styles.page}>
       <Card className={styles.card}>
@@ -223,6 +228,13 @@ function SettingsPage() {
         </Paragraph>
 
         <ChangePasswordForm />
+
+        {children ? (
+          <>
+            <Divider />
+            {children}
+          </>
+        ) : null}
 
         <Divider />
         <LogOutEverywhere />

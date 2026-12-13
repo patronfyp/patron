@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { App, Button, Input, Modal, Select } from 'antd'
 import { useNavigate } from 'react-router-dom'
 
+import { useAiStatus } from '@/features/ai'
 import { useCvs } from '@/features/cv'
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import PersonAvatar from '@/shared/components/PersonAvatar/PersonAvatar'
 
-import { useRequestRecommendation } from '../hooks/useRecommendations'
+import { useDraftRequestNote, useRequestRecommendation } from '../hooks/useRecommendations'
 import { RECOMMENDATION } from '../lib/kinds'
 import { MAX_NOTE } from '../lib/recommendationOptions'
 
@@ -38,6 +39,8 @@ function AskRecommendationModal({
   const { message } = App.useApp()
   const navigate = useNavigate()
   const requestRecommendation = useRequestRecommendation(kind)
+  const draftNote = useDraftRequestNote(kind)
+  const { data: aiAvailable } = useAiStatus()
   const [picked, setEndorser] = useState(null)
   const endorser = fixedEndorser ?? picked
   const [note, setNote] = useState('')
@@ -81,6 +84,16 @@ function AskRecommendationModal({
     )
   }
 
+  const writeNote = () =>
+    draftNote.mutate(
+      { jobId: job.id, endorserId: endorser.user_id },
+      {
+        onSuccess: ({ note: written }) => setNote(written),
+        onError: (error) =>
+          message.error(getApiErrorMessage(error, 'Could not write a note just now.')),
+      },
+    )
+
   const viewRequest = () => {
     const to = kind.sentLink(requestRecommendation.data?.id)
     close()
@@ -118,9 +131,16 @@ function AskRecommendationModal({
             </Button>
           )}
         </div>
-        <label className={styles.label} htmlFor="recommendation-note">
-          Add a note (optional)
-        </label>
+        <div className={styles.noteHead}>
+          <label className={styles.label} htmlFor="recommendation-note">
+            Add a note (optional)
+          </label>
+          {aiAvailable ? (
+            <Button size="small" loading={draftNote.isPending} onClick={writeNote}>
+              Write it with AI
+            </Button>
+          ) : null}
+        </div>
         <Input.TextArea
           id="recommendation-note"
           rows={4}

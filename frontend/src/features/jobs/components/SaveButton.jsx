@@ -2,6 +2,8 @@ import { App, Button } from 'antd'
 
 import bookmarkButtonIcon from '@/assets/icons/bookmark-16.svg'
 import bookmarkIcon from '@/assets/icons/bookmark-18.svg'
+import bookmarkFilledButtonIcon from '@/assets/icons/bookmark-filled-16.svg'
+import bookmarkFilledIcon from '@/assets/icons/bookmark-filled-18.svg'
 import Icon from '@/shared/components/Icon/Icon'
 
 import { useToggleSaved } from '../hooks/useBoard'
@@ -31,11 +33,12 @@ function SaveButton({ job, variant = 'icon' }) {
 
   const label = job.saved ? `Unsave ${job.title}` : `Save ${job.title}`
   // Figma draws the card's bookmark at 18px (7:658) and the button's at 16px (10:1247).
+  // Filled once saved: colour alone did not read as "saved".
   const icon =
     variant === 'icon' ? (
-      <Icon src={bookmarkIcon} size={18} />
+      <Icon src={job.saved ? bookmarkFilledIcon : bookmarkIcon} size={18} />
     ) : (
-      <Icon src={bookmarkButtonIcon} size={16} />
+      <Icon src={job.saved ? bookmarkFilledButtonIcon : bookmarkButtonIcon} size={16} />
     )
 
   if (variant === 'button') {

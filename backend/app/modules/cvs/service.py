@@ -45,6 +45,8 @@ from .schemas import (
     MAX_PDF_PAGES,
     BulletRewrite,
     CvAtsReport,
+    CvBuildRequest,
+    CvBuildResult,
     CvCreate,
     CvData,
     CvList,
@@ -396,6 +398,30 @@ def _without_names(value, full_name: str):
     if isinstance(value, dict):
         return {key: _without_names(item, full_name) for key, item in value.items()}
     return value
+
+
+async def build_cv(
+    session: AsyncSession,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    user: User,
+    cv_id: uuid.UUID,
+    payload: CvBuildRequest,
+) -> CvBuildResult:
+    """CV content from a few lines the person wrote about themselves. Nothing is
+    saved; see ai_write.check_build for what is dropped."""
+    data = CvData.model_validate((await _owned(session, user.id, cv_id)).data)
+    facts = _without_names(
+        {
+            "notes": payload.notes,
+            "headline": data.basics.headline,
+            "skills": data.skills,
+            "education": [e.title for e in data.education],
+        },
+        user.full_name,
+    )
+    draft = await ai_ask(session, llm, limiter, user.id, ai_write.BUILD_TASK, facts)
+    return ai_write.check_build(draft, json.dumps(facts, ensure_ascii=False))
 
 
 async def tailor_cv(

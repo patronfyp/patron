@@ -17,6 +17,7 @@ import {
   getReferralOptions,
   listRecommendations,
   recommendSomeone,
+  draftRequestNote,
   requestRecommendation,
   submitRecommendation,
   withdrawRecommendation,
@@ -108,6 +109,10 @@ function useRecommendationWrite(mutationFn, kind) {
     },
   })
 }
+
+/** `mutate({ jobId, endorserId })` -> `{ note }`, to edit before sending */
+export const useDraftRequestNote = (kind = RECOMMENDATION) =>
+  useMutation({ mutationFn: (values) => draftRequestNote(values, kind) })
 
 /** `mutate({ jobId, endorserId, note, cvId? })` */
 export const useRequestRecommendation = (kind = RECOMMENDATION) =>

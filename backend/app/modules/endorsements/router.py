@@ -34,6 +34,8 @@ from .schemas import (
     RecommenderReasons,
     RecommenderSuggestionPage,
     ReferralOptions,
+    RequestNoteDraft,
+    RequestNoteDraftRequest,
 )
 
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
@@ -215,6 +217,28 @@ async def download_candidate_cv(
         session, current_user, endorsement_id, storage, limiter
     )
     return _file(data, kind, filename)
+
+
+@router.post(
+    "/requests/ai/note",
+    response_model=RequestNoteDraft,
+    summary="Draft the note for a recommendation request",
+    responses={
+        **_UNAUTHORIZED,
+        422: {"description": "You could not send this request"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def draft_request_note(
+    payload: RequestNoteDraftRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RequestNoteDraft:
+    """A short note from your profile and the job, for you to edit. Nothing is sent."""
+    return await service.draft_request_note(session, current_user, llm, limiter, payload)
 
 
 @router.post(
@@ -464,6 +488,28 @@ async def download_referral_cv(
         session, current_user, endorsement_id, storage, limiter, REFERRAL
     )
     return _file(data, kind, filename)
+
+
+@referrals_router.post(
+    "/requests/ai/note",
+    response_model=RequestNoteDraft,
+    summary="Draft the note for a referral request",
+    responses={
+        **_UNAUTHORIZED,
+        422: {"description": "You could not send this request"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def draft_referral_note(
+    payload: RequestNoteDraftRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RequestNoteDraft:
+    """A short note from your profile and the job, for you to edit. Nothing is sent."""
+    return await service.draft_request_note(session, current_user, llm, limiter, payload, REFERRAL)
 
 
 @referrals_router.post(

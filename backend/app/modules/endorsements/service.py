@@ -74,6 +74,8 @@ from .schemas import (
     RecommenderSuggestionPage,
     ReferralOptions,
     Referrer,
+    RequestNoteDraft,
+    RequestNoteDraftRequest,
 )
 
 logger = logging.getLogger(__name__)
@@ -584,6 +586,64 @@ async def _explain(
             if number in said
         ]
     )
+
+
+# --- the note sent with a request ---------------------------------------------
+
+_NOTE_TASK = AiTask(
+    kind=AiTaskKind.REQUEST_NOTE,
+    instructions=(
+        "You help a job seeker write the short note sent with a request to a "
+        "connection: asking them to recommend or refer the job seeker for one job. "
+        "The data has what is being asked, the job, matched_skills (skills the job "
+        "asks for that the job seeker lists) and the job seeker's profile. Write two "
+        "or three sentences, under 350 characters, in the first person: say which "
+        "role and ask plainly, give one concrete thing from the profile that makes "
+        "you a fit, and make it easy to say no. No greeting, no name, no sign-off, "
+        "no flattery, and never claim you have worked or studied together. Use only "
+        "facts in the data. "
+        'Reply as JSON: {"note": "..."}.'
+    ),
+    output=RequestNoteDraft,
+)
+
+
+async def draft_request_note(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    payload: RequestNoteDraftRequest,
+    kind: Kind = RECOMMENDATION,
+) -> RequestNoteDraft:
+    """A note for a request the user is allowed to make: the same checks as
+    making it. Nothing is created or sent, and no names reach the model."""
+    job = await _open_place(
+        session,
+        user,
+        kind,
+        job_id=payload.job_id,
+        candidate_id=user.id,
+        endorser_id=payload.endorser_id,
+    )
+    profile = await profiles.get_profile(session, user.id)
+    skills = profile.skills if profile else []
+    listed = {skill.lower() for skill in skills}
+
+    def safe(text: str | None) -> str | None:
+        return redact(text, user.full_name) if text else None
+
+    data = {
+        "asking_for": kind.noun,
+        "job": {"title": job.title, "skills": job.skills},
+        "matched_skills": [skill for skill in job.skills if skill.lower() in listed],
+        "profile": {
+            "headline": safe(profile.headline if profile else None),
+            "bio": safe(profile.bio if profile else None),
+            "skills": skills,
+        },
+    }
+    return await ai_ask(session, llm, limiter, user.id, _NOTE_TASK, data)
 
 
 # --- starting one -------------------------------------------------------------

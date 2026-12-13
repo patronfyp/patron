@@ -15,7 +15,7 @@ import {
   Select,
   Spin,
 } from 'antd'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import arrowLeftIcon from '@/assets/icons/arrow-left.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
@@ -61,6 +61,23 @@ function Section({ title, count, children }) {
       </h2>
       {children}
     </section>
+  )
+}
+
+/** "Write with AI", scrolled into view for a CV made "with AI" (?ai=1). */
+function AiSection() {
+  const [params] = useSearchParams()
+  const ref = useRef(null)
+  const wanted = params.get('ai') === '1'
+  useEffect(() => {
+    if (wanted) ref.current?.scrollIntoView({ block: 'start' })
+  }, [wanted])
+  return (
+    <div ref={ref}>
+      <Section title="Write with AI">
+        <WriteWithAi />
+      </Section>
+    </div>
   )
 }
 
@@ -546,9 +563,7 @@ function CvForm({ cv }) {
                 <AtsReport cvId={cv.id} version={saved.version} template={saved.template} />
               </Section>
 
-              <Section title="Write with AI">
-                <WriteWithAi />
-              </Section>
+              <AiSection />
 
               <Section title="About you">
                 <Row gutter={12}>

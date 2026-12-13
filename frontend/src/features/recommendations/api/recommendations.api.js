@@ -199,3 +199,17 @@ export async function getReferralOptions(jobId) {
   const response = await api.get('/api/v1/referrals/options', { params: { job_id: jobId } })
   return response.data
 }
+
+/**
+ * POST /api/v1/{kind}/requests/ai/note - a short note for a request, written by
+ * the AI from my profile and the job. Nothing is sent.
+ *
+ * @returns {Promise<{ note: string }>}
+ */
+export async function draftRequestNote({ jobId, endorserId }, kind = RECOMMENDATION) {
+  const response = await api.post(`${base(kind)}/requests/ai/note`, {
+    job_id: jobId,
+    endorser_id: endorserId,
+  })
+  return response.data
+}

@@ -15,7 +15,15 @@ from pydantic import BaseModel, StringConstraints
 from app.modules.ai.models import AiTaskKind
 from app.modules.ai.service import AiTask
 
-from .schemas import MAX_BULLETS, CvData, CvWriteEntry, CvWriteResult, WriteAnswer
+from .schemas import (
+    MAX_BULLETS,
+    CvBuildResult,
+    CvData,
+    CvWriteEntry,
+    CvWriteResult,
+    Entry,
+    WriteAnswer,
+)
 
 # A CV can be large; a prompt needs far less.
 _ENTRIES = 6
@@ -169,4 +177,100 @@ def check(data: CvData, answers: list[WriteAnswer], draft: WriteDraft, told: str
         summary=summary if summary != data.summary else None,
         entries=entries,
         questions=_questions(data, draft.questions),
+    )
+
+
+# --- from a few lines about yourself --------------------------------------------
+
+_Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+
+class _Built(BaseModel):
+    title: _Short = ""
+    organisation: _Short = ""
+    start: _Short | None = None
+    end: _Short | None = None
+    current: bool = False
+    bullets: list[_Line] = []
+
+
+class BuildDraft(BaseModel):
+    summary: _Line = ""
+    experience: list[_Built] = []
+    projects: list[_Built] = []
+    skills: list[_Short] = []
+
+
+BUILD_TASK = AiTask(
+    kind=AiTaskKind.CV_BUILD,
+    instructions=(
+        "A job seeker describes what they have done in their own words, in any style "
+        "or language mix. Turn it into CV content in English. experience: one item per "
+        "job or internship, with a short title, the organisation as they named it, "
+        "start and end as YYYY-MM only if they gave the time, current true if they "
+        "still do it, and one bullet per thing they said they did there, about that job only; one bullet is fine.  projects: one item per "
+        "thing they built on their own or for study ('also built', 'bhi banaya'), "
+        "never folded into a job, "
+        "with a name, the tools used in organisation, and bullets for what they said about it. Each bullet "
+        "is one line under 180 characters starting with a past-tense verb, saying "
+        "what was done, with what, and the result if they gave it. skills: every tool "
+        "and skill named anywhere in their notes (frameworks and databases too), then "
+        "those already listed. summary: three sentences, 45 to 70 words, saying who "
+        "they are, what they have done, and what role they are looking for; no 'I', no "
+        "praise words. Use only what they wrote and the facts given: never invent an "
+        "employer, project, tool, number, date or result. Leave out what you do not "
+        "know. "
+        'Reply as JSON: {"summary": "...", "experience": [{"title": "...", '
+        '"organisation": "...", "start": null, "end": null, "current": false, '
+        '"bullets": ["..."]}], "projects": [{"title": "...", "organisation": "tool, tool", "bullets": ["..."]}], "skills": ["..."]}.'
+    ),
+    output=BuildDraft,
+)
+
+_MONTH = re.compile(r"^(\d{4})(-(0[1-9]|1[0-2]))?$")
+
+
+def _said(text: str, told: str) -> bool:
+    return bool(text) and text.lower() in told.lower()
+
+
+def _when(value: str | None, told: str) -> str | None:
+    """A month only when the year was really given."""
+    found = _MONTH.match(value or "")
+    return value if found and found.group(1) in told else None
+
+
+def _built(item: _Built, told: str, known: set[str], is_project: bool) -> Entry | None:
+    bullets = [b for b in item.bullets if len(b) <= 300 and _honest(b, known)][:MAX_BULLETS]
+    # A company they never named is not put on their CV; a project's tools are
+    # only the ones they mentioned.
+    if is_project:
+        tools = [t.strip() for t in item.organisation.split(",")]
+        organisation = ", ".join(t for t in tools if _said(t, told))
+    else:
+        organisation = item.organisation if _said(item.organisation, told) else ""
+    title = item.title[:150] if _honest(item.title, known) else ""
+    if not title or not (bullets or organisation):
+        return None
+    start, end = _when(item.start, told), _when(item.end, told)
+    return Entry(
+        title=title,
+        organisation=organisation[:200],
+        start=start,
+        end=None if item.current else end,
+        current=item.current,
+        bullets=bullets,
+    )
+
+
+def check_build(draft: BuildDraft, told: str) -> CvBuildResult:
+    """Keep only what `told` (everything the model was given) supports."""
+    known = _numbers(told)
+    experience = [_built(item, told, known, False) for item in draft.experience[:_ENTRIES]]
+    projects = [_built(item, told, known, True) for item in draft.projects[:_ENTRIES]]
+    return CvBuildResult(
+        summary=draft.summary if _honest(draft.summary, known) else None,
+        experience=[e for e in experience if e],
+        projects=[p for p in projects if p],
+        skills=list(dict.fromkeys(s for s in draft.skills if len(s) <= 40 and _said(s, told)))[:30],
     )

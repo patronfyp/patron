@@ -299,3 +299,18 @@ class CvWriteResult(BaseModel):
     summary: str | None
     entries: list[CvWriteEntry]
     questions: list[str]
+
+
+class CvBuildRequest(_Strict):
+    """What the person has done, in their own words."""
+
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, min_length=30, max_length=2000)]
+
+
+class CvBuildResult(BaseModel):
+    """A CV drafted from those words. A suggestion only: nothing is saved."""
+
+    summary: str | None
+    experience: list[Entry]
+    projects: list[Entry]
+    skills: list[str]

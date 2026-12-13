@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.modules.connections.models import ConnectionType
 from app.modules.connections.schemas import PersonSummary
@@ -239,3 +239,18 @@ class CompanyResponse(BaseModel):
 class CompanyRecommendationPage(BaseModel):
     items: list[CompanyRecommendation]
     total: int
+
+
+class RequestNoteDraftRequest(BaseModel):
+    """Who I am about to ask, and for which job."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: uuid.UUID
+    endorser_id: uuid.UUID
+
+
+class RequestNoteDraft(BaseModel):
+    """An AI-drafted note to send with a request. The candidate edits it."""
+
+    note: str = Field(min_length=1, max_length=600)

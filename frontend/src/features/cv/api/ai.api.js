@@ -64,3 +64,16 @@ export async function writeCv(cvId, answers) {
   const response = await api.post(`/api/v1/cvs/${cvId}/ai/write`, { answers })
   return response.data
 }
+
+/**
+ * POST /api/v1/cvs/{id}/ai/build - CV content from a few lines the person wrote
+ * about themselves. Nothing is saved.
+ *
+ * @param {string} cvId
+ * @param {string} notes - 30 to 2000 characters
+ * @returns {Promise<{ summary: string | null, experience: object[], projects: object[], skills: string[] }>}
+ */
+export async function buildCv(cvId, notes) {
+  const response = await api.post(`/api/v1/cvs/${cvId}/ai/build`, { notes })
+  return response.data
+}
