@@ -3,6 +3,12 @@
 export const LINKEDIN_PATTERN =
   /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[A-Za-z0-9\-_%]{3,100}\/?$/i
 
+export const GITHUB_PATTERN =
+  /^(?:https?:\/\/)?(?:www\.)?github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/?$/i
+
+export const WEB_PATTERN =
+  /^(?:https?:\/\/)?(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}(?::\d{1,5})?(?:[/?#]\S*)?$/i
+
 // "250,000", "250000 - 350000", "250,000 – 350,000" (an en dash, as the
 // design writes it).
 export const SALARY_RANGE_PATTERN = /^\s*[\d,]+\s*(?:[-–]\s*[\d,]+\s*)?$/

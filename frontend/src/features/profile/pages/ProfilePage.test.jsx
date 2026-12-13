@@ -140,6 +140,24 @@ describe('ProfilePage', () => {
     )
   })
 
+  it('links the GitHub and portfolio the person added', async () => {
+    getPublicProfile.mockResolvedValue({
+      ...PROFILE,
+      github_url: 'https://github.com/sarah',
+      portfolio_url: 'https://sarah.dev',
+    })
+    renderPage()
+
+    expect(await screen.findByRole('link', { name: 'GitHub' })).toHaveAttribute(
+      'href',
+      'https://github.com/sarah',
+    )
+    expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute(
+      'href',
+      'https://sarah.dev',
+    )
+  })
+
   it('lists the skills', async () => {
     renderPage()
 

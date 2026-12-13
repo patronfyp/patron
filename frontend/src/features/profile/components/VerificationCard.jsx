@@ -48,7 +48,7 @@ function VerificationRow({ icon, tone, title, detail, chip, href, to, label }) {
   )
 }
 
-/** One row per check we hold something for: university, employer, LinkedIn. */
+/** One row per check or link we hold: university, employer, LinkedIn, GitHub, portfolio. */
 function verificationRows(profile, isOwn) {
   const rows = []
 
@@ -101,6 +101,26 @@ function verificationRows(profile, isOwn) {
       detail: 'Profile linked',
       chip: <ProfileChip tone="accent">Linked</ProfileChip>,
     })
+  }
+
+  // Links the person typed in: added, not checked by us.
+  for (const [key, title, value] of [
+    ['github', 'GitHub', profile.github_url],
+    ['portfolio', 'Portfolio', profile.portfolio_url],
+  ]) {
+    const url = safeWebUrl(value)
+    if (url) {
+      rows.push({
+        key,
+        icon: linkIcon,
+        tone: 'accent',
+        title,
+        detail: url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''),
+        href: url,
+        label: title,
+        chip: <ProfileChip tone="accent">Added</ProfileChip>,
+      })
+    }
   }
 
   return rows

@@ -45,6 +45,9 @@
 }
 
 .detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: var(--patron-type-caption);
   color: var(--patron-text-tertiary);
 }

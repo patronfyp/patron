@@ -110,6 +110,9 @@ class Profile(Base):
     # Digits with a leading +, e.g. "+923001234567".
     phone: Mapped[str | None] = mapped_column(String(20), default=None)
     linkedin_url: Mapped[str | None] = mapped_column(String(255), default=None)
+    # Typed by the user and not checked: shown as added, never as verified.
+    github_url: Mapped[str | None] = mapped_column(String(255), default=None)
+    portfolio_url: Mapped[str | None] = mapped_column(String(255), default=None)
     bio: Mapped[str | None] = mapped_column(String(280), default=None)
     # Storage key, e.g. "photos/<uuid>.jpg" - never a URL; ProfileRead builds that.
     photo_key: Mapped[str | None] = mapped_column(String(100), default=None)

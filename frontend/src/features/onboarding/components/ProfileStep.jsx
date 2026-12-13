@@ -13,9 +13,15 @@ import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
 import Icon from '@/shared/components/Icon/Icon'
 
 import { useRemovePhoto, useUploadPhoto } from '../hooks/useProfile'
-import { LINKEDIN_PATTERN } from '../lib/validation'
+import { GITHUB_PATTERN, LINKEDIN_PATTERN, WEB_PATTERN } from '../lib/validation'
 
 import styles from './ProfileStep.module.css'
+
+// An address shown without its "https://", and cleared to null when emptied.
+const shortUrl = {
+  getValueProps: (value) => ({ value: value?.replace(/^https?:\/\/(www\.)?/, '') ?? '' }),
+  normalize: (value) => value || null,
+}
 
 const BIO_LIMIT = 280
 
@@ -200,6 +206,29 @@ function ProfileStep({ profile }) {
           maxLength={255}
         />
       </Form.Item>
+
+      <Row gutter={16}>
+        <Col xs={24} sm={12}>
+          <Form.Item
+            name="github_url"
+            label="GitHub (optional)"
+            {...shortUrl}
+            rules={[{ pattern: GITHUB_PATTERN, message: 'Use e.g. github.com/your-name' }]}
+          >
+            <Input placeholder="github.com/your-name" maxLength={255} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item
+            name="portfolio_url"
+            label="Portfolio or website (optional)"
+            {...shortUrl}
+            rules={[{ pattern: WEB_PATTERN, message: 'Use a web address, e.g. yourname.dev' }]}
+          >
+            <Input placeholder="yourname.dev" maxLength={255} />
+          </Form.Item>
+        </Col>
+      </Row>
 
       <Form.Item
         name="bio"

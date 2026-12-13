@@ -76,6 +76,8 @@ async def get_public_profile(session: AsyncSession, user_id: uuid.UUID) -> Publi
         city=profile.city if profile else None,
         bio=profile.bio if profile else None,
         linkedin_url=profile.linkedin_url if profile else None,
+        github_url=profile.github_url if profile else None,
+        portfolio_url=profile.portfolio_url if profile else None,
         university=profile.university if profile else None,
         degree=profile.degree if profile else None,
         graduation_year=profile.graduation_year if profile else None,

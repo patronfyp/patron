@@ -96,7 +96,11 @@ def prefilled(user: User, profile: Profile | None) -> CvData:
         "headline": fits(profile.headline, 120),
         "city": fits(profile.city, 100),
         "phone": fits(profile.phone, 30),
-        "links": [link for link in [fits(profile.linkedin_url, 200)] if link],
+        "links": [
+            link
+            for url in (profile.linkedin_url, profile.github_url, profile.portfolio_url)
+            if (link := fits(url, 200))
+        ],
     }
     data["summary"] = fits(profile.bio, 1000)
     data["skills"] = [skill for skill in (profile.skills or []) if 0 < len(skill) <= 40][:50]
