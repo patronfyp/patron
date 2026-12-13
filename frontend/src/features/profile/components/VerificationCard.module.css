@@ -34,8 +34,14 @@
   text-decoration: none;
 }
 
-.link:hover {
+.link:hover .title {
   text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--patron-accent-primary);
+  outline-offset: 4px;
+  border-radius: var(--patron-radius-sm);
 }
 
 .detail {

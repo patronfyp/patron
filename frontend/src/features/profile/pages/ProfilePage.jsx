@@ -5,6 +5,7 @@ import { useAuthStore } from '@/features/auth'
 
 import AboutCard from '../components/AboutCard'
 import CompletenessCard from '../components/CompletenessCard'
+import EducationCard from '../components/EducationCard'
 import ExperienceCard from '../components/ExperienceCard'
 import OpenToCard from '../components/OpenToCard'
 import ProfileHeader from '../components/ProfileHeader'
@@ -70,17 +71,18 @@ function ProfilePage() {
   return (
     <div className={styles.page}>
       <ProfileHeader profile={profile} isOwn={userId === currentUserId} />
-      <TrustStrip profile={profile} />
+      <TrustStrip profile={profile} isOwn={userId === currentUserId} />
       <div className={styles.columns}>
         <div className={styles.main}>
           <AboutCard bio={profile.bio} />
           <ExperienceCard profile={profile} />
+          <EducationCard profile={profile} />
           <ProfileRecommendations userId={userId} isOwn={userId === currentUserId} />
         </div>
         <div className={styles.side}>
           {userId === currentUserId ? <CompletenessCard /> : null}
           <OpenToCard userId={userId} />
-          <VerificationCard profile={profile} />
+          <VerificationCard profile={profile} isOwn={userId === currentUserId} />
           <SkillsCard skills={profile.skills} />
         </div>
       </div>

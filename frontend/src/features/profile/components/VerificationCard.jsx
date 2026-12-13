@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+
 import checkCircleIcon from '@/assets/icons/check-circle-16.svg'
 import clockIcon from '@/assets/icons/clock-16.svg'
 import linkIcon from '@/assets/icons/link-16.svg'
@@ -9,21 +11,45 @@ import ProfileCard from './ProfileCard'
 import ProfileChip from './ProfileChip'
 import styles from './VerificationCard.module.css'
 
-function VerificationRow({ icon, tone, title, detail, chip }) {
-  return (
-    <li className={styles.row}>
+/** `href` opens another site in a new tab; `to` goes somewhere in the app. */
+function VerificationRow({ icon, tone, title, detail, chip, href, to, label }) {
+  const content = (
+    <>
       <Icon src={icon} size={16} className={styles[tone]} />
       <span className={styles.text}>
         <span className={styles.title}>{title}</span>
         <span className={styles.detail}>{detail}</span>
       </span>
       {chip}
+    </>
+  )
+  const action = `${styles.row} ${styles.link}`
+
+  return (
+    <li>
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={action}
+          aria-label={label}
+        >
+          {content}
+        </a>
+      ) : to ? (
+        <Link to={to} className={action} aria-label={label}>
+          {content}
+        </Link>
+      ) : (
+        <span className={styles.row}>{content}</span>
+      )}
     </li>
   )
 }
 
 /** One row per check we hold something for: university, employer, LinkedIn. */
-function verificationRows(profile) {
+function verificationRows(profile, isOwn) {
   const rows = []
 
   const check = (isVerified) =>
@@ -44,6 +70,9 @@ function verificationRows(profile) {
       key: 'university',
       title: `University · ${shortUniversity(profile.university)}`,
       detail: profile.university_verified ? 'University email' : 'Not verified yet',
+      ...(isOwn && !profile.university_verified
+        ? { to: '/profile/edit#emails', label: 'Verify your university email' }
+        : {}),
       ...check(profile.university_verified),
     })
   }
@@ -53,6 +82,9 @@ function verificationRows(profile) {
       key: 'employer',
       title: `Employer · ${profile.employer_name}`,
       detail: profile.employer_verified ? 'Work email' : 'Not verified yet',
+      ...(isOwn && !profile.employer_verified
+        ? { to: '/profile/edit#emails', label: 'Verify your work email' }
+        : {}),
       ...check(profile.employer_verified),
     })
   }
@@ -63,11 +95,9 @@ function verificationRows(profile) {
       key: 'linkedin',
       icon: linkIcon,
       tone: 'accent',
-      title: (
-        <a href={linkedin} target="_blank" rel="noopener noreferrer" className={styles.link}>
-          LinkedIn
-        </a>
-      ),
+      title: 'LinkedIn',
+      href: linkedin,
+      label: 'LinkedIn',
       detail: 'Profile linked',
       chip: <ProfileChip tone="accent">Linked</ProfileChip>,
     })
@@ -77,8 +107,8 @@ function verificationRows(profile) {
 }
 
 /** Figma Verification center (14:317). */
-function VerificationCard({ profile }) {
-  const rows = verificationRows(profile)
+function VerificationCard({ profile, isOwn = false }) {
+  const rows = verificationRows(profile, isOwn)
 
   return (
     <ProfileCard title="Verification center" column="side">

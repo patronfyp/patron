@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+
 import ProfileCard from './ProfileCard'
 import ProfileChip from './ProfileChip'
 import styles from './SkillsCard.module.css'
@@ -10,9 +12,15 @@ function SkillsCard({ skills }) {
         <ul className={styles.chips}>
           {skills.map((skill) => (
             <li key={skill}>
-              <ProfileChip tone="neutral" large>
-                {skill}
-              </ProfileChip>
+              <Link
+                to={`/jobs?skills=${encodeURIComponent(skill)}`}
+                className={styles.chipLink}
+                title={`Jobs asking for ${skill}`}
+              >
+                <ProfileChip tone="neutral" large>
+                  {skill}
+                </ProfileChip>
+              </Link>
             </li>
           ))}
         </ul>

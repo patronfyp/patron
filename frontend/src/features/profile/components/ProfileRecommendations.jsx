@@ -28,7 +28,7 @@ function ProfileRecommendations({ userId, isOwn }) {
     )
 
   return (
-    <ProfileCard title="Recommendations">
+    <ProfileCard id="recommendations" title="Recommendations">
       {isOwn ? (
         <p className={styles.hint}>
           Only the ones you turn on are visible to others. The rest stay private.

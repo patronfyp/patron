@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+
 import { useProfileTrust } from '../hooks/usePublicProfile'
 
 import ProfileCard from './ProfileCard'
@@ -10,6 +12,14 @@ const ROLES = {
   platform_devops: 'Platform / DevOps',
   data_engineer: 'Data Engineer',
   frontend_engineer: 'Frontend Engineer',
+}
+// What to search the board for: a job's title rarely repeats the whole role.
+const SEARCH = {
+  backend_engineer: 'Backend',
+  full_stack_engineer: 'Full-Stack',
+  platform_devops: 'DevOps',
+  data_engineer: 'Data',
+  frontend_engineer: 'Frontend',
 }
 const MODES = { on_site: 'On-site', hybrid: 'Hybrid', remote: 'Remote' }
 
@@ -29,9 +39,14 @@ function OpenToCard({ userId }) {
       {open.desired_roles.length ? (
         <div className={styles.chips}>
           {open.desired_roles.map((role) => (
-            <ProfileChip key={role} tone="accent">
-              {ROLES[role] ?? role}
-            </ProfileChip>
+            <Link
+              key={role}
+              to={`/jobs?q=${encodeURIComponent(SEARCH[role] ?? role)}`}
+              className={styles.chipLink}
+              title="See these jobs"
+            >
+              <ProfileChip tone="accent">{ROLES[role] ?? role}</ProfileChip>
+            </Link>
           ))}
         </div>
       ) : null}

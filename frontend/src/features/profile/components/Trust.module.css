@@ -29,6 +29,30 @@
   color: var(--patron-text-secondary);
 }
 
+.action {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.action:hover span {
+  color: var(--patron-accent-text);
+  text-decoration: underline;
+}
+
+.action:focus-visible,
+.chipLink:focus-visible {
+  outline: 2px solid var(--patron-accent-primary);
+  outline-offset: 2px;
+  border-radius: var(--patron-radius-sm);
+}
+
+.chipLink:hover > * {
+  text-decoration: underline;
+}
+
 .count strong {
   font: var(--patron-type-number-l);
   color: var(--patron-text-primary);

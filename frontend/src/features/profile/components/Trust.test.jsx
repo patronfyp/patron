@@ -71,6 +71,29 @@ describe('TrustStrip', () => {
   })
 })
 
+describe('TrustStrip links', () => {
+  it('on your own profile, the counts lead to their pages', async () => {
+    renderPart(<TrustStrip profile={{ user_id: 'u-1' }} isOwn />)
+
+    expect(await screen.findByRole('link', { name: /connections/ })).toHaveAttribute(
+      'href',
+      '/connections',
+    )
+    expect(screen.getByRole('link', { name: /referrals/ })).toHaveAttribute(
+      'href',
+      '/referrals?tab=sent',
+    )
+    expect(screen.getByRole('button', { name: /recommendation/ })).toBeInTheDocument()
+  })
+
+  it('on someone else’s, their connections and referrals are only counts', async () => {
+    renderPart(<TrustStrip profile={{ user_id: 'u-2' }} />)
+
+    expect(await screen.findByText('connections')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+})
+
 describe('ProfileRecommendations', () => {
   it('on your own profile, turns one on', async () => {
     const sent = renderPart(<ProfileRecommendations userId="u-1" isOwn />)

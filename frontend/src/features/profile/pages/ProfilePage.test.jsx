@@ -122,6 +122,24 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('button', { name: 'Edit profile' })).not.toBeInTheDocument()
   })
 
+  it('keeps the degree in Education, not under Experience', async () => {
+    renderPage()
+    await screen.findByRole('heading', { name: 'Sarah Chen' })
+    const card = (name) => screen.getByRole('heading', { name }).closest('section')
+
+    expect(card('Education')).toHaveTextContent(PROFILE.degree)
+    expect(card('Experience')).not.toHaveTextContent(PROFILE.degree)
+  })
+
+  it('opens the jobs that ask for a skill', async () => {
+    renderPage()
+
+    expect(await screen.findByRole('link', { name: 'React' })).toHaveAttribute(
+      'href',
+      '/jobs?skills=React',
+    )
+  })
+
   it('lists the skills', async () => {
     renderPage()
 
@@ -164,7 +182,8 @@ describe('ProfilePage', () => {
 
     await screen.findByRole('heading', { name: 'Sarah Chen' })
     expect(screen.getByText('No bio added yet.')).toBeInTheDocument()
-    expect(screen.getByText('No employer or education added yet.')).toBeInTheDocument()
+    expect(screen.getByText('No work experience added yet.')).toBeInTheDocument()
+    expect(screen.getByText('No education added yet.')).toBeInTheDocument()
     expect(screen.getByText('Nothing to verify yet.')).toBeInTheDocument()
     expect(screen.getByText('No skills added yet.')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: 'Verified' })).not.toBeInTheDocument()
