@@ -180,3 +180,95 @@ def test_a_question_names_the_entry_not_its_internal_id() -> None:
     result = _check(_draft(questions=["For experience-0, who used it?", "A", "B", "C"]))
 
     assert result.questions == ["For Backend Intern, who used it?", "A", "B"]
+
+
+NOTES = (
+    "I interned at Nexa Labs from June 2025 doing backend work in Django, fixed slow queries. "
+    "Also built a campus marketplace with PostgreSQL used by 300 students."
+)
+
+
+def _built(**changes) -> dict:
+    return {
+        "summary": "Backend developer who works with Django.",
+        "experience": [
+            {
+                "title": "Backend Intern",
+                "organisation": "Nexa Labs",
+                "start": "2025-06",
+                "bullets": ["Fixed slow queries in Django"],
+            }
+        ],
+        "projects": [
+            {
+                "title": "Campus marketplace",
+                "organisation": "PostgreSQL, Kubernetes",
+                "bullets": ["Built a marketplace used by 300 students"],
+            }
+        ],
+        "skills": ["Django", "PostgreSQL", "Kubernetes"],
+        **changes,
+    }
+
+
+def _build(draft: dict):
+    return ai_write.check_build(ai_write.BuildDraft.model_validate(draft), NOTES)
+
+
+def test_what_they_wrote_becomes_cv_entries() -> None:
+    result = _build(_built())
+
+    [job] = result.experience
+    assert (job.title, job.organisation, job.start) == ("Backend Intern", "Nexa Labs", "2025-06")
+    assert job.bullets == ["Fixed slow queries in Django"]
+    assert result.skills == ["Django", "PostgreSQL"]
+    # Kubernetes was never mentioned.
+    assert result.projects[0].organisation == "PostgreSQL"
+
+
+def test_an_employer_number_or_date_they_never_wrote_is_dropped() -> None:
+    result = _build(
+        _built(
+            summary="Developer with 5 years of experience.",
+            experience=[
+                {
+                    "title": "Engineer",
+                    "organisation": "Google",
+                    "start": "2019-01",
+                    "bullets": ["Cut costs by 70%", "Wrote services"],
+                }
+            ],
+        )
+    )
+
+    [job] = result.experience
+    assert (job.organisation, job.start, job.bullets) == ("", None, ["Wrote services"])
+    assert result.summary is None
+
+
+async def test_building_sends_their_words_without_their_name(
+    client: AsyncClient, clean_users_table: None, clean_ai_cache: None, llm: FakeLLM
+) -> None:
+    ali, _ = await user(client, "ali")
+    cv = await _cv(client, ali, {"skills": ["Python"]})
+    llm.reply(_built())
+
+    response = await client.post(
+        f"{CVS}/{cv['id']}/ai/build", headers=ali, json={"notes": f"I am Ali. {NOTES}"}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["experience"][0]["organisation"] == "Nexa Labs"
+    assert "Ali" not in llm.calls[0]["user"]
+
+
+async def test_too_little_to_work_with_is_refused(
+    client: AsyncClient, clean_users_table: None, llm: FakeLLM
+) -> None:
+    ali, _ = await user(client, "ali")
+    cv = await _cv(client, ali, {})
+
+    response = await client.post(f"{CVS}/{cv['id']}/ai/build", headers=ali, json={"notes": "hi"})
+
+    assert response.status_code == 422
+    assert llm.calls == []

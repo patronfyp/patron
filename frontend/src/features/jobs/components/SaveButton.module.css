@@ -1,5 +1,5 @@
-/* icon/bookmark at 18px in text/secondary (7:658); saved, it takes the
-   accent - Figma has no filled bookmark, so colour carries the state. */
+/* icon/bookmark at 18px in text/secondary (7:658); saved, it is filled and takes
+   the accent. Figma draws no filled one, but colour alone did not read as saved. */
 
 .bookmark {
   display: inline-flex;

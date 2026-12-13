@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App as AntApp } from 'antd'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { saveBlob } from '@/shared/lib/saveBlob'
@@ -50,6 +50,11 @@ function setup(items, { pdf } = {}) {
   return writes
 }
 
+function EditorStub() {
+  const { search } = useLocation()
+  return <p>{`Editor open ${search}`.trim()}</p>
+}
+
 function renderList() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -58,7 +63,7 @@ function renderList() {
         <MemoryRouter initialEntries={['/cvs']}>
           <Routes>
             <Route path="/cvs" element={<CvListPage />} />
-            <Route path="/cvs/:cvId" element={<p>Editor open</p>} />
+            <Route path="/cvs/:cvId" element={<EditorStub />} />
           </Routes>
         </MemoryRouter>
       </AntApp>
@@ -111,6 +116,21 @@ describe('CvListPage', () => {
         body: { name: 'Backend roles', template: 'compact', prefill: false },
       },
     ])
+  })
+
+  it('starts from the profile and opens the AI panel when "written with AI" is chosen', async () => {
+    const writes = setup([])
+    renderList()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New CV' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New CV' })
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Main')
+    await userEvent.click(within(dialog).getByRole('radio', { name: /write it with AI/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create CV' }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toEqual({ name: 'Main', template: 'classic', prefill: true })
+    expect(await screen.findByText('Editor open ?ai=1')).toBeInTheDocument()
   })
 
   it('starts from the profile and the classic template unless told otherwise', async () => {

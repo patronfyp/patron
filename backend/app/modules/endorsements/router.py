@@ -23,6 +23,7 @@ from app.core.uploads import CONTENT_TYPES, FileKind
 from . import service
 from .kinds import REFERRAL
 from .schemas import (
+    ProfileTrust,
     RecommendationDecline,
     RecommendationDraft,
     RecommendationListParams,
@@ -34,6 +35,9 @@ from .schemas import (
     RecommenderReasons,
     RecommenderSuggestionPage,
     ReferralOptions,
+    RequestNoteDraft,
+    RequestNoteDraftRequest,
+    ShowOnProfile,
 )
 
 router = APIRouter(prefix="/recommendations", tags=["recommendations"])
@@ -215,6 +219,61 @@ async def download_candidate_cv(
         session, current_user, endorsement_id, storage, limiter
     )
     return _file(data, kind, filename)
+
+
+@router.post(
+    "/requests/ai/note",
+    response_model=RequestNoteDraft,
+    summary="Draft the note for a recommendation request",
+    responses={
+        **_UNAUTHORIZED,
+        422: {"description": "You could not send this request"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def draft_request_note(
+    payload: RequestNoteDraftRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RequestNoteDraft:
+    """A short note from your profile and the job, for you to edit. Nothing is sent."""
+    return await service.draft_request_note(session, current_user, llm, limiter, payload)
+
+
+@router.get(
+    "/about/{user_id}",
+    response_model=ProfileTrust,
+    summary="Why to trust the person on a profile",
+    responses={**_UNAUTHORIZED, 404: {"description": "No such user"}},
+)
+async def profile_trust(
+    user_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> ProfileTrust:
+    """Recommendation, referral and connection counts, the recommendations they
+    chose to show, what they are open to and what you have in common."""
+    return await service.profile_trust(session, current_user, user_id)
+
+
+@router.put(
+    "/{endorsement_id}/profile",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Show or hide a recommendation on my profile",
+    responses={
+        **_UNAUTHORIZED,
+        **_NOT_YOURS,
+        409: {"description": "Not a submitted recommendation"},
+    },
+)
+async def show_on_profile(
+    endorsement_id: uuid.UUID,
+    payload: ShowOnProfile,
+    current_user: CurrentUser,
+    session: SessionDep,
+) -> None:
+    await service.show_on_profile(session, current_user, endorsement_id, payload.show)
 
 
 @router.post(
@@ -464,6 +523,28 @@ async def download_referral_cv(
         session, current_user, endorsement_id, storage, limiter, REFERRAL
     )
     return _file(data, kind, filename)
+
+
+@referrals_router.post(
+    "/requests/ai/note",
+    response_model=RequestNoteDraft,
+    summary="Draft the note for a referral request",
+    responses={
+        **_UNAUTHORIZED,
+        422: {"description": "You could not send this request"},
+        429: {"description": "Over the AI limit"},
+        503: {"description": "AI is unavailable right now"},
+    },
+)
+async def draft_referral_note(
+    payload: RequestNoteDraftRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> RequestNoteDraft:
+    """A short note from your profile and the job, for you to edit. Nothing is sent."""
+    return await service.draft_request_note(session, current_user, llm, limiter, payload, REFERRAL)
 
 
 @referrals_router.post(

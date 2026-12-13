@@ -3,9 +3,10 @@ import { DatePicker, Form, Input, Segmented, Select } from 'antd'
 import calendarIcon from '@/assets/icons/calendar.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
 import xIcon from '@/assets/icons/x-12.svg'
+import { SalaryGuide } from '@/features/jobs'
 import Icon from '@/shared/components/Icon/Icon'
 
-import { SALARY_RANGE_PATTERN } from '../lib/validation'
+import { SALARY_RANGE_PATTERN, formatSalaryRange } from '../lib/validation'
 
 import styles from './PreferencesStep.module.css'
 import ToggleCard from './ToggleCard'
@@ -38,6 +39,23 @@ const LOCATIONS = [
 ].map((city) => ({ value: city, label: city }))
 
 /** Step 7 - what the user is looking for (Figma 65:545). */
+/** Under "Expected salary": the market for the first role and city picked. */
+function ExpectedSalaryGuide() {
+  const form = Form.useFormInstance()
+  const roles = Form.useWatch('desired_roles', form)
+  const role = DESIRED_ROLES.find((item) => item.value === roles?.[0])
+  const places = Form.useWatch('preferred_locations', form)
+  const workMode = Form.useWatch('work_mode', form)
+  return (
+    <SalaryGuide
+      title={role?.label}
+      location={places?.[0]}
+      workMode={workMode}
+      onUse={({ low, high }) => form.setFieldValue('salary_range', formatSalaryRange(low, high))}
+    />
+  )
+}
+
 function PreferencesStep() {
   return (
     <div className={styles.fields}>
@@ -102,6 +120,8 @@ function PreferencesStep() {
           />
         </Form.Item>
       </div>
+
+      <ExpectedSalaryGuide />
 
       <Form.Item name="open_to_referrers" valuePropName="value">
         <ToggleCard

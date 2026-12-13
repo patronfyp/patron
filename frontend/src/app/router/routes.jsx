@@ -7,7 +7,6 @@ import {
   RegisterPage,
   ResetPasswordPage,
   SelectRolePage,
-  SettingsPage,
 } from '@/features/auth'
 import { ConnectionsPage } from '@/features/connections'
 import { CvEditorPage, CvListPage } from '@/features/cv'
@@ -33,6 +32,7 @@ import {
 import AppLayout from '../layouts/AppLayout'
 import NotFoundPage from '../pages/NotFoundPage'
 import RouteErrorPage from '../pages/RouteErrorPage'
+import SettingsScreen from '../pages/SettingsScreen'
 
 import ProtectedRoute from './ProtectedRoute'
 
@@ -203,7 +203,7 @@ const routes = [
           },
           {
             path: 'settings',
-            element: <SettingsPage />,
+            element: <SettingsScreen />,
             handle: { breadcrumb: [{ label: 'Home', to: '/' }, 'Settings'], title: null },
           },
           {

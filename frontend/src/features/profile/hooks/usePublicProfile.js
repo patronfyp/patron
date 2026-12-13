@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { getPublicProfile } from '../api/profile.api'
+import { getProfileTrust, setShownOnProfile } from '../api/trust.api'
 
 export const profileKeys = {
   all: ['profile'],
@@ -26,5 +27,25 @@ export function usePublicProfile(userId) {
     queryFn: () => getPublicProfile(userId),
     enabled: Boolean(userId),
     retry: retryUnlessClientError,
+  })
+}
+
+/** Why to trust the person: counts, shown recommendations, open to, in common. */
+export function useProfileTrust(userId) {
+  return useQuery({
+    queryKey: [...profileKeys.all, 'trust', userId],
+    queryFn: () => getProfileTrust(userId),
+    enabled: Boolean(userId),
+    retry: retryUnlessClientError,
+  })
+}
+
+/** `mutate({ id, show })` - then the profile's recommendations are read again. */
+export function useShowOnProfile(userId) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: setShownOnProfile,
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: [...profileKeys.all, 'trust', userId] }),
   })
 }

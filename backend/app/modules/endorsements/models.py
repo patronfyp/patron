@@ -115,6 +115,9 @@ class Endorsement(Base):
         DateTime(timezone=True), default=None
     )
     bonus_eligible: Mapped[bool | None] = mapped_column(default=None)
+    # The candidate turned this recommendation on for their profile (#261).
+    # Off by default: one person's words about another are not public on their own.
+    show_on_profile: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # The CV the candidate chose from the CV Builder for this request (#170). The
     # endorser reads it only while the request waits; with none (or once that CV
     # is deleted) the uploaded CV is used, as before.

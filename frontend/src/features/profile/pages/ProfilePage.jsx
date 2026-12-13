@@ -4,9 +4,13 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuthStore } from '@/features/auth'
 
 import AboutCard from '../components/AboutCard'
+import CompletenessCard from '../components/CompletenessCard'
 import ExperienceCard from '../components/ExperienceCard'
+import OpenToCard from '../components/OpenToCard'
 import ProfileHeader from '../components/ProfileHeader'
+import ProfileRecommendations from '../components/ProfileRecommendations'
 import SkillsCard from '../components/SkillsCard'
+import TrustStrip from '../components/TrustStrip'
 import VerificationCard from '../components/VerificationCard'
 import { usePublicProfile } from '../hooks/usePublicProfile'
 
@@ -66,12 +70,16 @@ function ProfilePage() {
   return (
     <div className={styles.page}>
       <ProfileHeader profile={profile} isOwn={userId === currentUserId} />
+      <TrustStrip profile={profile} />
       <div className={styles.columns}>
         <div className={styles.main}>
           <AboutCard bio={profile.bio} />
           <ExperienceCard profile={profile} />
+          <ProfileRecommendations userId={userId} isOwn={userId === currentUserId} />
         </div>
         <div className={styles.side}>
+          {userId === currentUserId ? <CompletenessCard /> : null}
+          <OpenToCard userId={userId} />
           <VerificationCard profile={profile} />
           <SkillsCard skills={profile.skills} />
         </div>

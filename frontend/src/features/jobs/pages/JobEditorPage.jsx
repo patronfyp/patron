@@ -29,6 +29,7 @@ import Icon from '@/shared/components/Icon/Icon'
 import JobPreviewCard from '../components/JobPreviewCard'
 import JobStatusChip from '../components/JobStatusChip'
 import OpenJobDialog from '../components/OpenJobDialog'
+import SalaryGuide from '../components/SalaryGuide'
 import { useCompanyJob, useCreateJob, useDraftJobDescription, useUpdateJob } from '../hooks/useJobs'
 import { JOB_LEVELS, JOB_TYPES, MIN_DESCRIPTION, WORK_MODES } from '../lib/jobOptions'
 
@@ -266,6 +267,10 @@ function JobForm({ job, company, readOnly }) {
   const jobType = Form.useWatch('job_type', { form, preserve: true })
   const level = Form.useWatch('level', { form, preserve: true })
   const description = Form.useWatch('description', { form, preserve: true })
+  const jobTitle = Form.useWatch('title', { form, preserve: true })
+  const jobSkills = Form.useWatch('skills', { form, preserve: true })
+  const jobLocation = Form.useWatch('location', { form, preserve: true })
+  const jobWorkMode = Form.useWatch('work_mode', { form, preserve: true })
   const checklist = [
     { label: 'Pick a job type', step: 1, done: Boolean(jobType) },
     { label: 'Pick a level', step: 1, done: Boolean(level) },
@@ -524,6 +529,19 @@ function JobForm({ job, company, readOnly }) {
                 </Form.Item>
               </Col>
             </Row>
+            {readOnly ? null : (
+              <SalaryGuide
+                title={jobTitle}
+                location={jobLocation}
+                level={level}
+                jobType={jobType}
+                workMode={jobWorkMode}
+                skills={jobSkills}
+                onUse={({ low, high }) =>
+                  form.setFieldsValue({ salary_min: low, salary_max: high })
+                }
+              />
+            )}
             <Form.Item
               name="skills"
               label="Skills"

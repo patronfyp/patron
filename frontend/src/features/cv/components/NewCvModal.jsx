@@ -42,12 +42,14 @@ function NewCvModal({ open, onClose }) {
     } catch {
       return
     }
+    // "With AI" starts from the profile too, then opens the editor at the AI panel.
+    const { start, ...rest } = values
     createCv.mutate(
-      { ...values, name: values.name.trim() },
+      { ...rest, name: values.name.trim(), prefill: start !== 'blank' },
       {
         onSuccess: (cv) => {
           onClose()
-          navigate(`/cvs/${cv.id}`)
+          navigate(start === 'ai' ? `/cvs/${cv.id}?ai=1` : `/cvs/${cv.id}`)
         },
         onError: (error) =>
           message.error(getApiErrorMessage(error, 'Could not create this CV. Please try again.')),
@@ -71,7 +73,7 @@ function NewCvModal({ open, onClose }) {
         layout="vertical"
         requiredMark={false}
         preserve={false}
-        initialValues={{ name: '', template: 'classic', prefill: true }}
+        initialValues={{ name: '', template: 'classic', start: 'profile' }}
       >
         <Form.Item
           name="name"
@@ -94,11 +96,12 @@ function NewCvModal({ open, onClose }) {
           </Radio.Group>
         </Form.Item>
 
-        <Form.Item name="prefill" label="Start from">
+        <Form.Item name="start" label="Start from">
           <Radio.Group
             options={[
-              { value: true, label: 'My profile (education, work, skills)' },
-              { value: false, label: 'A blank page' },
+              { value: 'profile', label: 'My profile (education, work, skills)' },
+              { value: 'ai', label: 'My profile, then write it with AI' },
+              { value: 'blank', label: 'A blank page' },
             ]}
           />
         </Form.Item>

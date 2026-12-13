@@ -53,11 +53,21 @@ from app.modules.verification.models import VerificationKind
 
 from . import fit, repository
 from .kinds import RECOMMENDATION, REFERRAL, Kind
-from .models import WAITING, CompanyStatus, Endorsement, EndorsementStatus, Initiator
+from .models import (
+    WAITING,
+    CompanyStatus,
+    Endorsement,
+    EndorsementStatus,
+    EndorsementType,
+    Initiator,
+)
 from .schemas import (
     CompanyRecommendation,
     CompanyRecommendationPage,
     JobBrief,
+    OpenTo,
+    ProfileRecommendation,
+    ProfileTrust,
     ReceivedRecommendation,
     RecommendationDecline,
     RecommendationDraft,
@@ -74,6 +84,8 @@ from .schemas import (
     RecommenderSuggestionPage,
     ReferralOptions,
     Referrer,
+    RequestNoteDraft,
+    RequestNoteDraftRequest,
 )
 
 logger = logging.getLogger(__name__)
@@ -584,6 +596,141 @@ async def _explain(
             if number in said
         ]
     )
+
+
+# --- what a profile shows (#260 to #263) --------------------------------------
+
+_PROFILE_LIMIT = 20
+
+
+async def profile_trust(session: AsyncSession, viewer: User, user_id: uuid.UUID) -> ProfileTrust:
+    """Counts, the recommendations the person chose to show, what they are open
+    to and what the viewer has in common with them. Your own profile lists every
+    submitted recommendation, so you can turn each on or off."""
+    person = await auth_repository.get_by_id(session, user_id)
+    if person is None or not person.is_active:
+        raise NotFoundError("Profile not found")
+    own = user_id == viewer.id
+    counts = await repository.count_submitted_about(session, user_id)
+
+    rows = await repository.list_for_profile(
+        session, user_id, type=_TYPE, only_shown=not own, limit=_PROFILE_LIMIT
+    )
+    ids = {e.endorser_id for e, _, _ in rows}
+    people = await connections.people(session, ids) if ids else {}
+    types = await connections.pair_types(session, [(i, user_id) for i in ids]) if ids else {}
+    shown = [
+        ProfileRecommendation(
+            id=e.id,
+            recommender=people[e.endorser_id],
+            relationship=types[(e.endorser_id, user_id)],
+            recommendation=e.recommendation or "",
+            job_title=job.title,
+            company_name=company.name,
+            shown=e.show_on_profile,
+        )
+        for e, job, company in rows
+    ]
+
+    shared = set() if own else await connections.shared_verifications(session, viewer.id, user_id)
+    return ProfileTrust(
+        recommendations=counts.get(_TYPE, 0),
+        referrals=counts.get(EndorsementType.EMPLOYEE_REFERRAL, 0),
+        connections=await connections.count_of(session, user_id),
+        shown=shown,
+        open_to=await _open_to(session, user_id, shared),
+        in_common=sorted(shared),
+    )
+
+
+async def _open_to(
+    session: AsyncSession, user_id: uuid.UUID, shared: set[VerificationKind]
+) -> OpenTo | None:
+    """What they are looking for. Hidden when they asked not to be found, and
+    from anyone at their current employer - onboarding promises that."""
+    profile = await profiles.get_profile(session, user_id)
+    if profile is None or not profile.open_to_referrers:
+        return None
+    if VerificationKind.EMPLOYER in shared:
+        return None
+    if not (profile.desired_roles or profile.work_mode or profile.preferred_locations):
+        return None
+    return OpenTo(
+        desired_roles=profile.desired_roles,
+        work_mode=profile.work_mode,
+        preferred_locations=profile.preferred_locations,
+        available_from=profile.available_from,
+    )
+
+
+async def show_on_profile(
+    session: AsyncSession, user: User, endorsement_id: uuid.UUID, show: bool
+) -> None:
+    """The person a recommendation is about puts it on their profile, or takes it
+    off. Only a submitted one can be shown."""
+    endorsement, _, _ = await _as(session, user, endorsement_id, "candidate", RECOMMENDATION)
+    if show and endorsement.status != EndorsementStatus.SUBMITTED:
+        raise ConflictError("Only a submitted recommendation can be shown.")
+    endorsement.show_on_profile = show
+    await repository.save(session, endorsement)
+
+
+# --- the note sent with a request ---------------------------------------------
+
+_NOTE_TASK = AiTask(
+    kind=AiTaskKind.REQUEST_NOTE,
+    instructions=(
+        "You help a job seeker write the short note sent with a request to a "
+        "connection: asking them to recommend or refer the job seeker for one job. "
+        "The data has what is being asked, the job, matched_skills (skills the job "
+        "asks for that the job seeker lists) and the job seeker's profile. Write two "
+        "or three sentences, under 350 characters, in the first person: say which "
+        "role and ask plainly, give one concrete thing from the profile that makes "
+        "you a fit, and make it easy to say no. No greeting, no name, no sign-off, "
+        "no flattery, and never claim you have worked or studied together. Use only "
+        "facts in the data. "
+        'Reply as JSON: {"note": "..."}.'
+    ),
+    output=RequestNoteDraft,
+)
+
+
+async def draft_request_note(
+    session: AsyncSession,
+    user: User,
+    llm: LLMClient,
+    limiter: RateLimiter,
+    payload: RequestNoteDraftRequest,
+    kind: Kind = RECOMMENDATION,
+) -> RequestNoteDraft:
+    """A note for a request the user is allowed to make: the same checks as
+    making it. Nothing is created or sent, and no names reach the model."""
+    job = await _open_place(
+        session,
+        user,
+        kind,
+        job_id=payload.job_id,
+        candidate_id=user.id,
+        endorser_id=payload.endorser_id,
+    )
+    profile = await profiles.get_profile(session, user.id)
+    skills = profile.skills if profile else []
+    listed = {skill.lower() for skill in skills}
+
+    def safe(text: str | None) -> str | None:
+        return redact(text, user.full_name) if text else None
+
+    data = {
+        "asking_for": kind.noun,
+        "job": {"title": job.title, "skills": job.skills},
+        "matched_skills": [skill for skill in job.skills if skill.lower() in listed],
+        "profile": {
+            "headline": safe(profile.headline if profile else None),
+            "bio": safe(profile.bio if profile else None),
+            "skills": skills,
+        },
+    }
+    return await ai_ask(session, llm, limiter, user.id, _NOTE_TASK, data)
 
 
 # --- starting one -------------------------------------------------------------

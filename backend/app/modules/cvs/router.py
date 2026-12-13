@@ -12,6 +12,8 @@ from . import service
 from .schemas import (
     BulletRewrite,
     CvAtsReport,
+    CvBuildRequest,
+    CvBuildResult,
     CvCreate,
     CvList,
     CvRead,
@@ -188,6 +190,26 @@ async def write_cv(
     write again. Numbers the CV and answers never gave are removed. Nothing is
     saved: the editor shows each change and the user decides."""
     return await service.write_cv(session, llm, limiter, current_user, cv_id, payload)
+
+
+@router.post(
+    "/{cv_id}/ai/build",
+    response_model=CvBuildResult,
+    summary="Build CV content from my own words",
+    responses=_AI,
+)
+async def build_cv(
+    cv_id: uuid.UUID,
+    payload: CvBuildRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+    llm: LLMDep,
+    limiter: LimiterDep,
+) -> CvBuildResult:
+    """Jobs, projects, bullets, skills and a summary from a few lines about what
+    you have done. Employers, tools, numbers and dates you did not write are
+    dropped. Nothing is saved: the editor shows it and you decide."""
+    return await service.build_cv(session, llm, limiter, current_user, cv_id, payload)
 
 
 @router.post(

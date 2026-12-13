@@ -29,7 +29,7 @@ const cv = (id, name, isDefault = false) => ({
 })
 
 function setup({ cvs = [], cvsFail = false } = {}) {
-  const log = { cvListAsked: 0, requests: [] }
+  const log = { cvListAsked: 0, requests: [], drafts: [] }
   fakeNetwork((config) => {
     if (config.method === 'get' && config.url === '/api/v1/recommendations/suggestions') {
       return ok(config, {
@@ -49,6 +49,11 @@ function setup({ cvs = [], cvsFail = false } = {}) {
     if (config.method === 'post' && config.url === '/api/v1/recommendations/requests') {
       log.requests.push(JSON.parse(config.data))
       return ok(config, { id: 'r-1' })
+    }
+    if (config.url === '/api/v1/ai/status') return ok(config, { available: true })
+    if (config.url === '/api/v1/recommendations/requests/ai/note') {
+      log.drafts.push(JSON.parse(config.data))
+      return ok(config, { note: 'Could you recommend me for this role?' })
     }
     return ok(config, {})
   })
@@ -159,5 +164,25 @@ describe('AskRecommendationModal: the CV they can read', () => {
     await waitFor(() => expect(log.requests).toHaveLength(1))
     expect(screen.queryByText('The CV they can read')).not.toBeInTheDocument()
     expect(log.requests[0]).not.toHaveProperty('cv_id')
+  })
+})
+
+describe('AskRecommendationModal - a note written by AI', () => {
+  afterEach(restoreNetwork)
+
+  it('fills the note box for you to edit, and sends nothing', async () => {
+    const log = setup()
+    renderModal()
+    await pickSara()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Write it with AI' }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Add a note (optional)')).toHaveValue(
+        'Could you recommend me for this role?',
+      ),
+    )
+    expect(log.drafts).toEqual([{ job_id: 'j-1', endorser_id: expect.any(String) }])
+    expect(log.requests).toEqual([])
   })
 })

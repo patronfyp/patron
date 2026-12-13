@@ -1,10 +1,10 @@
 """Request and response shapes for recommendations (Module 5, ADR 0028)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.modules.connections.models import ConnectionType
 from app.modules.connections.schemas import PersonSummary
@@ -239,3 +239,60 @@ class CompanyResponse(BaseModel):
 class CompanyRecommendationPage(BaseModel):
     items: list[CompanyRecommendation]
     total: int
+
+
+class RequestNoteDraftRequest(BaseModel):
+    """Who I am about to ask, and for which job."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: uuid.UUID
+    endorser_id: uuid.UUID
+
+
+class RequestNoteDraft(BaseModel):
+    """An AI-drafted note to send with a request. The candidate edits it."""
+
+    note: str = Field(min_length=1, max_length=600)
+
+
+class ProfileRecommendation(BaseModel):
+    """A recommendation as a profile shows it (#261)."""
+
+    id: uuid.UUID
+    recommender: PersonSummary
+    relationship: ConnectionType
+    recommendation: str
+    job_title: str
+    company_name: str
+    # Only meaningful to the person it is about, who can turn it on and off.
+    shown: bool
+
+
+class OpenTo(BaseModel):
+    """What someone is looking for (#262). Never the salary they expect."""
+
+    desired_roles: list[str]
+    work_mode: str | None
+    preferred_locations: list[str]
+    available_from: date | None
+
+
+class ProfileTrust(BaseModel):
+    """GET /recommendations/about/{user_id}: why to trust the person on this
+    profile (#260 to #263). Counts are public; a recommendation's words only when
+    its subject turned it on."""
+
+    recommendations: int
+    referrals: int
+    connections: int
+    shown: list[ProfileRecommendation]
+    open_to: OpenTo | None
+    # What the viewer and this person have both verified: "university", "employer".
+    in_common: list[str]
+
+
+class ShowOnProfile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    show: bool
