@@ -48,6 +48,8 @@ async def test_first_read_returns_an_empty_profile_at_step_one(
         "city": None,
         "phone": None,
         "linkedin_url": None,
+        "github_url": None,
+        "portfolio_url": None,
         "bio": None,
         "photo_url": None,
         "university": None,
