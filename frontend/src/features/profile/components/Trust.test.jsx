@@ -120,8 +120,19 @@ describe('OpenToCard', () => {
     renderPart(<OpenToCard userId="u-2" />)
 
     expect(await screen.findByText('Backend Engineer')).toBeInTheDocument()
-    expect(screen.getByText('Hybrid · Lahore')).toBeInTheDocument()
-    expect(screen.getByText('Available from July 2026')).toBeInTheDocument()
+    expect(screen.getByText('Hybrid')).toBeInTheDocument()
+    expect(screen.getByText('Lahore')).toBeInTheDocument()
+    // The date has passed, so they can start now.
+    expect(screen.getByText('Immediately')).toBeInTheDocument()
+    expect(screen.queryByText('Expected salary')).not.toBeInTheDocument()
+  })
+
+  it('shows your salary on your own profile only, from your own record', async () => {
+    renderPart(<OpenToCard userId="u-1" isOwn />, (config) =>
+      config.url.endsWith('/profile/me') ? { salary_min: 150000, salary_max: 200000 } : TRUST,
+    )
+
+    expect(await screen.findByText(/PKR 150k – 200k/)).toHaveTextContent('only you see this')
   })
 
   it('is not there when the server sends nothing', async () => {
@@ -137,6 +148,7 @@ describe('CompletenessCard', () => {
       config.url.includes('/verification/') ? STATUS : PROFILE,
     )
 
+    await userEvent.click(await screen.findByRole('button', { name: /what’s missing/ }))
     expect(await screen.findByRole('link', { name: 'Upload your CV' })).toHaveAttribute(
       'href',
       '/profile/edit',

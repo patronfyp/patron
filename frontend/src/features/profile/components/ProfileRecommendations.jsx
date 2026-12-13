@@ -1,3 +1,4 @@
+import { TeamOutlined } from '@ant-design/icons'
 import { App, Switch } from 'antd'
 
 import { getApiErrorMessage } from '@/shared/api/getApiErrorMessage'
@@ -28,7 +29,7 @@ function ProfileRecommendations({ userId, isOwn }) {
     )
 
   return (
-    <ProfileCard id="recommendations" title="Recommendations">
+    <ProfileCard id="recommendations" title="Recommendations" icon={<TeamOutlined />}>
       {isOwn ? (
         <p className={styles.hint}>
           Only the ones you turn on are visible to others. The rest stay private.

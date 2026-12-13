@@ -1,20 +1,24 @@
+import { CheckCircleFilled, LikeOutlined, SendOutlined, TeamOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 
 import { useProfileTrust } from '../hooks/usePublicProfile'
+import { scrollToSection } from '../lib/portfolio'
 
 import ProfileChip from './ProfileChip'
 import styles from './Trust.module.css'
 
 const COMMON = { university: 'Same university as you', employer: 'Same employer as you' }
 
-const toRecommendations = () =>
-  document.getElementById('recommendations')?.scrollIntoView({ behavior: 'smooth' })
+const toRecommendations = () => scrollToSection('recommendations')
 
 /** A count; it is a link or a button when there is somewhere to go. */
-function Count({ value, one, many, to, onClick }) {
+function Count({ value, one, many, icon, to, onClick }) {
   const content = (
     <>
       <strong>{value}</strong>
+      <i className={styles.countIcon} aria-hidden="true">
+        {icon}
+      </i>
       <span>{value === 1 ? one : many}</span>
     </>
   )
@@ -51,6 +55,7 @@ function TrustStrip({ profile, isOwn = false }) {
         <Count
           value={data.recommendations}
           one="recommendation"
+          icon={<LikeOutlined />}
           many="recommendations"
           onClick={scroll}
           to={isOwn && !scroll ? '/recommendations?tab=sent' : undefined}
@@ -58,22 +63,28 @@ function TrustStrip({ profile, isOwn = false }) {
         <Count
           value={data.referrals}
           one="referral"
+          icon={<SendOutlined />}
           many="referrals"
           to={isOwn ? '/referrals?tab=sent' : undefined}
         />
         <Count
           value={data.connections}
           one="connection"
+          icon={<TeamOutlined />}
           many="connections"
           to={isOwn ? '/connections' : undefined}
         />
       </ul>
       <div className={styles.chips}>
         {profile.university_verified ? (
-          <ProfileChip tone="success">Verified university</ProfileChip>
+          <ProfileChip tone="success" large>
+            <CheckCircleFilled aria-hidden="true" /> Verified university
+          </ProfileChip>
         ) : null}
         {profile.employer_verified ? (
-          <ProfileChip tone="success">Verified employer</ProfileChip>
+          <ProfileChip tone="success" large>
+            <CheckCircleFilled aria-hidden="true" /> Verified employer
+          </ProfileChip>
         ) : null}
         {data.in_common.map((kind) => (
           <ProfileChip key={kind} tone="accent">

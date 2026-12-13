@@ -1,10 +1,18 @@
+import { UserOutlined } from '@ant-design/icons'
+
 import styles from './AboutCard.module.css'
+import { EditMenu } from './CardActions'
 import ProfileCard from './ProfileCard'
 
 /** The bio (Figma About, 14:194). */
-function AboutCard({ bio }) {
+function AboutCard({ bio, isOwn = false }) {
   return (
-    <ProfileCard title="About">
+    <ProfileCard
+      id="about"
+      title="About"
+      icon={<UserOutlined />}
+      extra={isOwn ? <EditMenu name="About" to="/profile/edit" label="Edit profile" /> : null}
+    >
       <p className={bio ? styles.text : styles.empty}>{bio || 'No bio added yet.'}</p>
     </ProfileCard>
   )

@@ -23,11 +23,6 @@ export function profilePhoto(profile) {
   return fileUrl(profile.photo_url) ?? profile.avatar_url
 }
 
-/** "Full-Stack AI Engineer · Lahore": the headline, then the city. */
-export function headlineLine(profile) {
-  return [profile.headline, profile.city].filter(Boolean).join(' · ')
-}
-
 /** The URL when it is a plain web link, else null: it ends up in an href. */
 export function safeWebUrl(url) {
   try {

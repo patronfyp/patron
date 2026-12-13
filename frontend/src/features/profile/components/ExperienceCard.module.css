@@ -69,3 +69,17 @@
   letter-spacing: var(--patron-type-body-tracking);
   color: var(--patron-text-tertiary);
 }
+
+.dates {
+  margin-left: auto;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-tertiary);
+  white-space: nowrap;
+}
+
+.bullets {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
+}

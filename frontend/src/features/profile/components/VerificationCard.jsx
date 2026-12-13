@@ -1,3 +1,4 @@
+import { SafetyCertificateOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 
 import checkCircleIcon from '@/assets/icons/check-circle-16.svg'
@@ -48,7 +49,7 @@ function VerificationRow({ icon, tone, title, detail, chip, href, to, label }) {
   )
 }
 
-/** One row per check or link we hold: university, employer, LinkedIn, GitHub, portfolio. */
+/** One row per check we hold something for: university, employer, LinkedIn. */
 function verificationRows(profile, isOwn) {
   const rows = []
 
@@ -103,26 +104,6 @@ function verificationRows(profile, isOwn) {
     })
   }
 
-  // Links the person typed in: added, not checked by us.
-  for (const [key, title, value] of [
-    ['github', 'GitHub', profile.github_url],
-    ['portfolio', 'Portfolio', profile.portfolio_url],
-  ]) {
-    const url = safeWebUrl(value)
-    if (url) {
-      rows.push({
-        key,
-        icon: linkIcon,
-        tone: 'accent',
-        title,
-        detail: url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''),
-        href: url,
-        label: title,
-        chip: <ProfileChip tone="accent">Added</ProfileChip>,
-      })
-    }
-  }
-
   return rows
 }
 
@@ -131,7 +112,12 @@ function VerificationCard({ profile, isOwn = false }) {
   const rows = verificationRows(profile, isOwn)
 
   return (
-    <ProfileCard title="Verification center" column="side">
+    <ProfileCard
+      id="verification"
+      title="Verification center"
+      icon={<SafetyCertificateOutlined />}
+      column="side"
+    >
       {rows.length ? (
         <ul className={styles.rows}>
           {rows.map(({ key, ...row }) => (

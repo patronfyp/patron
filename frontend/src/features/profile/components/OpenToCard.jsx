@@ -1,4 +1,7 @@
+import { ShopOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
+
+import { useProfile } from '@/features/onboarding'
 
 import { useProfileTrust } from '../hooks/usePublicProfile'
 
@@ -23,19 +26,42 @@ const SEARCH = {
 }
 const MODES = { on_site: 'On-site', hybrid: 'Hybrid', remote: 'Remote' }
 
-const month = (value) =>
-  new Date(value).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+const availability = (value) =>
+  new Date(value) <= new Date()
+    ? 'Immediately'
+    : `From ${new Date(value).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`
+
+function Fact({ label, children }) {
+  return (
+    <div className={styles.fact}>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+/** Salary is private: read from my own profile, never from the public one. */
+function ExpectedSalary() {
+  const { data } = useProfile()
+  const amounts = [data?.salary_min, data?.salary_max].filter(Boolean)
+  if (!amounts.length) return null
+
+  const range = [...new Set(amounts)].map((amount) => `${Math.round(amount / 1000)}k`).join(' – ')
+  return (
+    <Fact label="Expected salary">
+      PKR {range} <span className={styles.private}>only you see this</span>
+    </Fact>
+  )
+}
 
 /** What the person is looking for (#262). The server decides who may see it. */
-function OpenToCard({ userId }) {
+function OpenToCard({ userId, isOwn = false }) {
   const { data } = useProfileTrust(userId)
   const open = data?.open_to
   if (!open) return null
 
-  const where = [MODES[open.work_mode], ...open.preferred_locations].filter(Boolean)
-
   return (
-    <ProfileCard title="Open to" column="side">
+    <ProfileCard id="open-to" title="Open to" icon={<ShopOutlined />} column="side">
       {open.desired_roles.length ? (
         <div className={styles.chips}>
           {open.desired_roles.map((role) => (
@@ -45,15 +71,23 @@ function OpenToCard({ userId }) {
               className={styles.chipLink}
               title="See these jobs"
             >
-              <ProfileChip tone="accent">{ROLES[role] ?? role}</ProfileChip>
+              <ProfileChip tone="success" large>
+                {ROLES[role] ?? role}
+              </ProfileChip>
             </Link>
           ))}
         </div>
       ) : null}
-      {where.length ? <p className={styles.hint}>{where.join(' · ')}</p> : null}
-      {open.available_from ? (
-        <p className={styles.hint}>Available from {month(open.available_from)}</p>
-      ) : null}
+      <dl className={styles.facts}>
+        {open.work_mode ? <Fact label="Work mode">{MODES[open.work_mode]}</Fact> : null}
+        {open.preferred_locations.length ? (
+          <Fact label="Preferred locations">{open.preferred_locations.join(', ')}</Fact>
+        ) : null}
+        {isOwn ? <ExpectedSalary /> : null}
+        {open.available_from ? (
+          <Fact label="Availability">{availability(open.available_from)}</Fact>
+        ) : null}
+      </dl>
     </ProfileCard>
   )
 }

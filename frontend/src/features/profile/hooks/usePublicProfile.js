@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { getProfilePortfolio } from '../api/portfolio.api'
 import { getPublicProfile } from '../api/profile.api'
 import { getProfileTrust, setShownOnProfile } from '../api/trust.api'
 
@@ -47,5 +48,15 @@ export function useShowOnProfile(userId) {
     mutationFn: setShownOnProfile,
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: [...profileKeys.all, 'trust', userId] }),
+  })
+}
+
+/** The CV sections behind a profile; empty when its owner keeps them private. */
+export function useProfilePortfolio(userId) {
+  return useQuery({
+    queryKey: [...profileKeys.all, 'portfolio', userId],
+    queryFn: () => getProfilePortfolio(userId),
+    enabled: Boolean(userId),
+    retry: retryUnlessClientError,
   })
 }

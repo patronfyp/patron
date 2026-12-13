@@ -15,7 +15,6 @@
 .counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 28px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -23,8 +22,8 @@
 
 .count {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 10px;
   font: var(--patron-type-body-s);
   color: var(--patron-text-secondary);
 }
@@ -51,6 +50,28 @@
 
 .chipLink:hover > * {
   text-decoration: underline;
+}
+
+.counts > li {
+  display: flex;
+  align-items: center;
+  padding: 0 40px;
+  border-left: 1px solid var(--patron-border-default);
+}
+
+.counts > li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.count span {
+  text-transform: capitalize;
+}
+
+.countIcon {
+  align-self: center;
+  font-size: 18px;
+  color: var(--patron-text-secondary);
 }
 
 .count strong {
@@ -104,4 +125,45 @@
   gap: 8px;
   font: var(--patron-type-caption-medium);
   color: var(--patron-text-tertiary);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.fact {
+  display: flex;
+  gap: 12px;
+  font: var(--patron-type-body-s);
+}
+
+.fact dt {
+  flex: 0 0 132px;
+  color: var(--patron-text-tertiary);
+}
+
+.fact dd {
+  margin: 0;
+  color: var(--patron-text-primary);
+}
+
+.private {
+  display: block;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-tertiary);
+}
+
+@media (max-width: 700px) {
+  .counts {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .counts > li {
+    padding: 0;
+    border-left: 0;
+  }
 }

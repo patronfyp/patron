@@ -12,7 +12,7 @@
 /* The glow and grid are positioned in px as in Figma (14:105, 14:106). */
 .cover {
   position: relative;
-  height: 150px;
+  height: 92px;
   overflow: hidden;
   background: var(--patron-bg-inverse);
 }
@@ -35,15 +35,10 @@
 
 .identity {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 0 28px 24px;
-}
-
-.top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+  padding: 0 28px 22px;
 }
 
 /* The 112px photo in a 5px ring of the card's colour (14:147). */
@@ -54,6 +49,8 @@
   justify-content: center;
   width: 112px;
   height: 112px;
+  margin-top: -20px;
+  position: relative;
   overflow: hidden;
   border: 5px solid var(--patron-bg-surface);
   border-radius: 50%;
@@ -69,10 +66,20 @@
   object-fit: cover;
 }
 
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-end;
+  padding-top: 16px;
+  margin-left: auto;
+}
+
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
-  padding-bottom: 8px;
+  justify-content: flex-end;
 }
 
 /* Button/secondary and Button/dark on this frame: 40px high, radius 8 (14:148,
@@ -103,8 +110,11 @@
 
 .text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 6px;
+  min-width: 260px;
+  padding-top: 16px;
 }
 
 .nameRow {
@@ -146,9 +156,106 @@
   color: var(--patron-text-secondary);
 }
 
-.chips {
+.line {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 6px;
+  gap: 12px;
+  align-items: center;
+}
+
+.city {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
+}
+
+.mark,
+.portfolio {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  color: var(--patron-text-primary);
+}
+
+.portfolio {
+  font: var(--patron-type-body-s);
+  text-decoration: underline;
+}
+
+.linkedin,
+.github,
+.portfolio > span:first-child {
+  display: inline-flex;
+  font-size: 20px;
+}
+
+/* LinkedIn keeps its own blue, as its brand asks. */
+.linkedin {
+  color: #0a66c2;
+}
+
+.mark:focus-visible,
+.portfolio:focus-visible,
+.completeMore:focus-visible {
+  outline: 2px solid var(--patron-accent-primary);
+  outline-offset: 2px;
+  border-radius: var(--patron-radius-sm);
+}
+
+.complete {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 16px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-subtle);
+}
+
+.completeTitle {
+  margin: 0;
+  font: var(--patron-type-body-semibold);
+  color: var(--patron-text-primary);
+}
+
+.completeText,
+.completeMore {
+  margin: 0;
+  padding: 0;
+  font: var(--patron-type-caption);
+  color: var(--patron-text-secondary);
+}
+
+.completeMore {
+  border: 0;
+  background: none;
+  color: var(--patron-accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.todo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--patron-type-body-s);
+}
+
+@media (max-width: 700px) {
+  .aside {
+    align-items: stretch;
+    width: 100%;
+    padding-top: 0;
+    margin-left: 0;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
 }

@@ -71,7 +71,8 @@ describe('ProfilePage', () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Sarah Chen' })
-    expect(screen.getByText('Full-Stack Engineer · Lahore')).toBeInTheDocument()
+    expect(screen.getByText('Full-Stack Engineer')).toBeInTheDocument()
+    expect(screen.getByText('Lahore')).toBeInTheDocument()
     expect(screen.getByText('LUMS ’26 · Verified')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Verified' })).toBeInTheDocument()
   })
@@ -148,14 +149,76 @@ describe('ProfilePage', () => {
     })
     renderPage()
 
-    expect(await screen.findByRole('link', { name: 'GitHub' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/sarah',
     )
-    expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Portfolio' })).toHaveAttribute(
       'href',
       'https://sarah.dev',
     )
+    expect(screen.getByRole('link', { name: 'GitHub of Sarah Chen' })).toHaveAttribute(
+      'href',
+      'https://github.com/sarah',
+    )
+  })
+
+  it('shows the CV sections the server sends, with a tab for each', async () => {
+    fakeNetwork((config) =>
+      ok(
+        config,
+        config.url.endsWith('/portfolio')
+          ? {
+              experience: [
+                {
+                  title: 'Intern',
+                  organisation: 'Acme',
+                  location: 'Lahore',
+                  start: '2025-06',
+                  end: '2025-08',
+                  current: false,
+                  bullets: ['Wrote the billing tests.'],
+                },
+              ],
+              education: [],
+              projects: [
+                {
+                  title: 'Job board',
+                  organisation: 'Python, FastAPI',
+                  location: '',
+                  start: '',
+                  end: '',
+                  current: false,
+                  bullets: [],
+                },
+              ],
+              certifications: [],
+              languages: [{ name: 'Urdu', level: 'Native' }],
+              achievements: [],
+            }
+          : {},
+      ),
+    )
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Job board' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Intern' })).toBeInTheDocument()
+    expect(screen.getByText('Jun 2025 – Aug 2025')).toBeInTheDocument()
+    expect(screen.getByText('Urdu · Native')).toBeInTheDocument()
+    const tabs = within(screen.getByRole('navigation', { name: 'Profile sections' }))
+    expect(tabs.getByRole('button', { name: 'Projects' })).toBeInTheDocument()
+    expect(tabs.queryByRole('button', { name: 'Certifications' })).not.toBeInTheDocument()
+    restoreNetwork()
+  })
+
+  it('scores trust only from what can be checked', async () => {
+    renderPage()
+
+    const card = (await screen.findByRole('heading', { name: 'Trust & Credibility' })).closest(
+      'section',
+    )
+    // A verified university and a LinkedIn link: two of the five checks.
+    expect(card).toHaveTextContent('40%')
   })
 
   it('lists the skills', async () => {
@@ -168,7 +231,7 @@ describe('ProfilePage', () => {
 
   it('links LinkedIn only when the address is a web link', async () => {
     renderPage()
-    expect(await screen.findByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open LinkedIn' })).toHaveAttribute(
       'href',
       'https://www.linkedin.com/in/sarah',
     )
@@ -179,7 +242,7 @@ describe('ProfilePage', () => {
     renderPage()
 
     await screen.findByRole('heading', { name: 'Sarah Chen' })
-    expect(screen.queryByRole('link', { name: 'LinkedIn' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /LinkedIn/ })).not.toBeInTheDocument()
   })
 
   it('says so when there is nothing to show instead of leaving a card blank', async () => {
