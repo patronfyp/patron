@@ -111,6 +111,7 @@ class ProfileRead(BaseModel):
     github_url: str | None
     portfolio_url: str | None
     bio: str | None
+    show_cv_sections: bool
     # Read from the model, turned into `photo_url` below, never returned.
     photo_key: str | None = Field(exclude=True)
 
@@ -210,6 +211,42 @@ def _dedupe(values: list[str]) -> list[str]:
     return result
 
 
+class PortfolioEntry(BaseModel):
+    """A job, degree, project or certificate, as the CV has it."""
+
+    title: str
+    organisation: str
+    location: str
+    start: str | None
+    end: str | None
+    current: bool
+    bullets: list[str]
+
+
+class PortfolioLanguage(BaseModel):
+    name: str
+    level: str
+
+
+class PortfolioSection(BaseModel):
+    """A section the person named themselves, such as "Achievements"."""
+
+    heading: str
+    bullets: list[str]
+
+
+class ProfilePortfolio(BaseModel):
+    """GET /profile/{user_id}/portfolio: the default CV's sections. Never its
+    contact details; empty for others unless the owner turned it on."""
+
+    experience: list[PortfolioEntry] = []
+    education: list[PortfolioEntry] = []
+    projects: list[PortfolioEntry] = []
+    certifications: list[PortfolioEntry] = []
+    languages: list[PortfolioLanguage] = []
+    achievements: list[PortfolioSection] = []
+
+
 class ProfileUpdate(BaseModel):
     """PATCH /profile/me. Only fields sent change; null clears text, `[]` a list."""
 
@@ -223,6 +260,7 @@ class ProfileUpdate(BaseModel):
     github_url: str | None = Field(default=None, max_length=255)
     portfolio_url: str | None = Field(default=None, max_length=255)
     bio: str | None = Field(default=None, max_length=280)
+    show_cv_sections: bool = False
 
     university: str | None = Field(default=None, max_length=200)
     degree: str | None = Field(default=None, max_length=150)

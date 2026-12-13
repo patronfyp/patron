@@ -43,6 +43,14 @@ async def latest_data(session: AsyncSession, user_id: uuid.UUID) -> dict[str, An
     return result.scalar_one_or_none()
 
 
+async def default_data(session: AsyncSession, user_id: uuid.UUID) -> dict[str, Any] | None:
+    """The content of the person's default CV, or None without one."""
+    result = await session.execute(
+        select(Cv.data).where(Cv.user_id == user_id, Cv.is_default).limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
 async def get_for_user(session: AsyncSession, user_id: uuid.UUID, cv_id: uuid.UUID) -> Cv | None:
     result = await session.execute(select(Cv).where(Cv.id == cv_id, Cv.user_id == user_id))
     return result.scalar_one_or_none()

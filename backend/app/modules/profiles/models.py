@@ -113,6 +113,8 @@ class Profile(Base):
     # Typed by the user and not checked: shown as added, never as verified.
     github_url: Mapped[str | None] = mapped_column(String(255), default=None)
     portfolio_url: Mapped[str | None] = mapped_column(String(255), default=None)
+    # A CV is private; its sections show on the profile only when turned on.
+    show_cv_sections: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     bio: Mapped[str | None] = mapped_column(String(280), default=None)
     # Storage key, e.g. "photos/<uuid>.jpg" - never a URL; ProfileRead builds that.
     photo_key: Mapped[str | None] = mapped_column(String(100), default=None)
