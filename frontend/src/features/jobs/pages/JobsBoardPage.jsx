@@ -65,10 +65,11 @@ function SavedJobs() {
 }
 
 /**
- * `/jobs` - the jobs board (Figma Candidate · Jobs, 10:449; #132). Search,
+ * `/jobs` - the jobs board (#132). A dark search header, filters on the left
+ * and the jobs as rows. Search,
  * filters, the Saved view and "For you" (jobs listing a skill on my profile,
- * best match first, Module 10.7) live in the address bar. Figma's referral
- * filters wait for referrals.
+ * best match first, Module 10.7) live in the address bar. Referral filters
+ * wait for referrals.
  */
 function JobsBoardPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -119,16 +120,19 @@ function JobsBoardPage() {
   const chips = activeFilterChips(filters)
 
   return (
-    <div className={showSaved ? `${styles.page} ${styles.single}` : styles.page}>
-      {showSaved ? null : (
-        <JobFilters key={panelKey} filters={filters} onChange={apply} onReset={reset} />
-      )}
+    <div className={styles.page}>
+      <header className={styles.hero}>
+        <div className={styles.intro}>
+          <h2 className={styles.heading}>{showSaved ? 'Saved jobs' : 'Find your next role'}</h2>
+          <p className={styles.lead}>
+            {showSaved
+              ? 'The roles you bookmarked, kept in one place.'
+              : 'Search open roles by title, company or skill.'}
+          </p>
+        </div>
 
-      <section className={styles.results} aria-label={showSaved ? 'Saved jobs' : 'Jobs'}>
         <div className={styles.searchRow}>
-          {showSaved ? (
-            <h2 className={styles.heading}>Saved jobs</h2>
-          ) : (
+          {showSaved ? null : (
             <Input
               className={styles.search}
               prefix={<Icon src={searchIcon} className={styles.searchIcon} />}
@@ -145,7 +149,7 @@ function JobsBoardPage() {
               icon={<Icon src={sparkleIcon} size={16} />}
               onClick={toggleForYou}
               aria-pressed={forYou}
-              className={forYou ? styles.savedOn : undefined}
+              className={forYou ? `${styles.toggle} ${styles.on}` : styles.toggle}
             >
               For you
             </Button>
@@ -154,12 +158,21 @@ function JobsBoardPage() {
             icon={<Icon src={bookmarkIcon} size={16} />}
             onClick={toggleSaved}
             aria-pressed={showSaved}
-            className={showSaved ? styles.savedOn : undefined}
+            className={showSaved ? `${styles.toggle} ${styles.on}` : styles.toggle}
           >
             {showSaved ? 'All jobs' : 'Saved'}
           </Button>
         </div>
+      </header>
 
+      {showSaved ? null : (
+        <JobFilters key={panelKey} filters={filters} onChange={apply} onReset={reset} />
+      )}
+
+      <section
+        className={showSaved ? `${styles.results} ${styles.wide}` : styles.results}
+        aria-label={showSaved ? 'Saved jobs' : 'Jobs'}
+      >
         {!showSaved && chips.length ? (
           <ul className={styles.chips} aria-label="Filters in use">
             {chips.map((chip) => (

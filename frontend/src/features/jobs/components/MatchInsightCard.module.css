@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
+  padding: 12px;
   border: 1px solid var(--patron-ai-border);
   border-radius: var(--patron-radius-lg);
   background: var(--patron-ai-tint);
@@ -13,9 +13,10 @@
 }
 
 .button {
-  align-self: flex-start;
+  align-self: stretch;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   color: var(--patron-ai-text);
   background: var(--patron-ai-subtle);

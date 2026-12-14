@@ -53,8 +53,8 @@ function ShareButton() {
 }
 
 /**
- * `/jobs/:jobId` - one job (Figma Candidate · Job Detail, 10:1098; #132).
- * Real data only: the header, the posting and the company. The Match Ring
+ * `/jobs/:jobId` - one job (#132). A dark header like the jobs board's, then
+ * the posting with the side cards. Real data only. The Match Ring
  * and AI Insight card (#158) only show when the backend has a real score;
  * "Who can refer you" (#203) only while the job is open. Its Team tab has no
  * data behind it yet.
@@ -117,7 +117,11 @@ function JobDetailPage() {
     <div className={styles.page}>
       <section className={styles.header}>
         <CompanyLogo company={job.company} size="lg" />
-        {typeof job.match === 'number' ? <MatchRing score={job.match} /> : null}
+        {typeof job.match === 'number' ? (
+          <span className={styles.match}>
+            <MatchRing score={job.match} />
+          </span>
+        ) : null}
         <div className={styles.headline}>
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{job.title}</h1>
