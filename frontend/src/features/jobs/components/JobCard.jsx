@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 
-import arrowRightIcon from '@/assets/icons/arrow-right-14.svg'
 import briefcaseIcon from '@/assets/icons/briefcase-14.svg'
 import cashIcon from '@/assets/icons/cash-14.svg'
 import clockIcon from '@/assets/icons/clock-14.svg'
@@ -24,25 +23,27 @@ import SaveButton from './SaveButton'
 const SKILLS_SHOWN = 4
 
 /**
- * Card / Job (Figma 7:1034) with real data only. Left out until its engine
- * exists: the referrer lines under the divider (#132); the footer shows when
- * it was posted instead. The Match pill (#158) only shows when the backend
+ * One job, with real data only. It lays itself out as a row when it has the
+ * width and as a card when it doesn't. The whole card opens the job. The
+ * referrer lines wait for their engine (#132). The Match pill (#158) only shows when the backend
  * has something honest to say - never for a recruiter or a skill-less profile.
  *
  * @param {{ job: import('../api/board.api').BoardJob }} props
  */
 function JobCard({ job }) {
   const facts = [
+    { icon: cashIcon, text: salaryText(job), strong: true },
     { icon: briefcaseIcon, text: jobTypeLabel(job.job_type) },
-    { icon: cashIcon, text: salaryText(job) },
     { icon: clockIcon, text: jobLevelLabel(job.level) },
   ].filter((fact) => fact.text)
   const extraSkills = job.skills.length - SKILLS_SHOWN
 
   return (
     <article className={styles.card}>
-      <div className={styles.head}>
-        <CompanyLogo company={job.company} />
+      <div className={styles.body}>
+        <div className={styles.logo}>
+          <CompanyLogo company={job.company} />
+        </div>
         <div className={styles.names}>
           <h3 className={styles.title}>
             <Link to={`/jobs/${job.id}`} className={styles.titleLink}>
@@ -56,45 +57,46 @@ function JobCard({ job }) {
             {` · ${job.location} · ${workModeLabel(job.work_mode)}`}
           </p>
         </div>
-        {typeof job.match === 'number' ? <MatchPill score={job.match} /> : null}
-        <SaveButton job={job} />
-      </div>
+        <div className={styles.actions}>
+          {typeof job.match === 'number' ? <MatchPill score={job.match} /> : null}
+          <span className={styles.save}>
+            <SaveButton job={job} />
+          </span>
+        </div>
 
-      {facts.length ? (
-        <ul className={styles.facts}>
-          {facts.map((fact) => (
-            <li key={fact.icon} className={styles.fact}>
-              <Icon src={fact.icon} size={14} />
-              {fact.text}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+        {facts.length ? (
+          <ul className={styles.facts}>
+            {facts.map((fact) => (
+              <li
+                key={fact.icon}
+                className={fact.strong ? `${styles.fact} ${styles.strong}` : styles.fact}
+              >
+                <Icon src={fact.icon} size={14} />
+                {fact.text}
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
-      {job.skills.length ? (
-        <ul className={styles.skills} aria-label="Skills">
-          {job.skills.slice(0, SKILLS_SHOWN).map((skill) => (
-            <li key={skill} className={styles.skill}>
-              {skill}
-            </li>
-          ))}
-          {extraSkills > 0 ? <li className={styles.skill}>+{extraSkills}</li> : null}
-        </ul>
-      ) : null}
+        {job.skills.length ? (
+          <ul className={styles.skills} aria-label="Skills">
+            {job.skills.slice(0, SKILLS_SHOWN).map((skill) => (
+              <li key={skill} className={styles.skill}>
+                {skill}
+              </li>
+            ))}
+            {extraSkills > 0 ? <li className={styles.skill}>+{extraSkills}</li> : null}
+          </ul>
+        ) : null}
 
-      <div className={styles.divider} />
-
-      <div className={styles.footer}>
-        {/* Open on the board; a saved job may since have closed. */}
-        {job.status === 'open' ? (
-          <span className={styles.posted}>{postedText(job.published_at)}</span>
-        ) : (
-          <JobStatusChip status={job.status} />
-        )}
-        <Link to={`/jobs/${job.id}`} className={styles.view} tabIndex={-1} aria-hidden="true">
-          View Opportunity
-          <Icon src={arrowRightIcon} size={14} />
-        </Link>
+        <div className={styles.footer}>
+          {/* Open on the board; a saved job may since have closed. */}
+          {job.status === 'open' ? (
+            <span className={styles.posted}>{postedText(job.published_at)}</span>
+          ) : (
+            <JobStatusChip status={job.status} />
+          )}
+        </div>
       </div>
     </article>
   )

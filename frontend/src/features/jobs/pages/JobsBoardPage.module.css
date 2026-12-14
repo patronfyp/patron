@@ -1,75 +1,112 @@
-/* Candidate · Jobs, Figma 10:449: a 260px Filters panel, 24px gap, then the
-   search row (40px), 18px to the chips, 18px to the count, 18px to the
-   cards - two 402px columns, 20px apart. --patron-* from config/theme.js. */
+/* The jobs board: a dark search header across the top, then filters beside the
+   list. --patron-* from config/theme.js. */
 
 .page {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
-  max-width: 1188px;
-  padding: 28px 40px 56px;
+  padding: 16px 40px 40px;
 }
 
-/* The Saved view has no filters. */
-.single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.results {
+.hero {
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  min-width: 0;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: var(--patron-radius-xl);
+  background: var(--patron-hero-bg);
+  box-shadow: var(--patron-elevation-2);
+}
+
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.heading {
+  margin: 0;
+  font: var(--patron-type-h3);
+  letter-spacing: var(--patron-type-h3-tracking);
+  color: var(--patron-hero-text);
+}
+
+.lead {
+  margin: 0;
+  font: var(--patron-type-body-s);
+  letter-spacing: var(--patron-type-body-s-tracking);
+  color: var(--patron-hero-text-soft);
 }
 
 .searchRow {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .search {
   flex: 1;
-  height: 40px;
+  height: 44px;
 }
 
 .searchIcon {
   color: var(--patron-text-tertiary);
 }
 
-.heading {
-  flex: 1;
-  margin: 0;
-  font: var(--patron-type-h4);
-  letter-spacing: var(--patron-type-h4-tracking);
-  color: var(--patron-text-primary);
+/* The view switches, glass on the dark header. */
+.hero .toggle {
+  height: 44px;
+  border-color: var(--patron-hero-glass-border);
+  background: var(--patron-hero-glass-bg);
+  color: var(--patron-hero-text);
 }
 
-.savedOn {
+.hero .toggle:hover {
+  border-color: var(--patron-hero-text-soft);
+  background: var(--patron-hero-glass-bg);
+  color: var(--patron-hero-text);
+}
+
+.hero .on,
+.hero .on:hover {
   border-color: var(--patron-accent-primary);
-  color: var(--patron-accent-text);
+  background: var(--patron-accent-primary);
+  color: var(--patron-text-on-accent);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The Saved view has no filters. */
+.wide {
+  grid-column: 1 / -1;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Chip/neutral, 30px, with an x (10:1042). */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
+  height: 28px;
   padding: 0 10px;
   border: 1px solid var(--patron-border-default);
-  border-radius: var(--patron-radius-sm);
-  background: var(--patron-bg-subtle);
+  border-radius: var(--patron-radius-pill);
+  background: var(--patron-bg-surface);
   font: var(--patron-type-caption-medium);
   letter-spacing: var(--patron-type-caption-medium-tracking);
   color: var(--patron-text-secondary);
@@ -88,6 +125,14 @@
 
 @media (max-width: 860px) {
   .page {
-    padding: 20px 16px 40px;
+    padding: 12px 16px 32px;
+  }
+
+  .searchRow {
+    flex-wrap: wrap;
+  }
+
+  .search {
+    flex-basis: 100%;
   }
 }

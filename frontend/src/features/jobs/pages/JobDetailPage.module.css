@@ -1,29 +1,44 @@
-/* Candidate · Job Detail, Figma 10:1098: a header Card (28px padding, radius
-   16), 28px gap, then a 704px posting card and a 380px side column 24px
-   apart. --patron-* variables from config/theme.js. */
+/* One job: a dark header matching the jobs board, then the posting with the
+   match, referral and company cards beside it. --patron-* from config/theme.js. */
 
 .page {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  max-width: 1188px;
-  padding: 28px 40px 56px;
+  gap: 16px;
+  padding: 16px 40px 40px;
 }
 
-/* 10:1258: logo, 20px, the headline, then the buttons. */
 .header {
-  display: flex;
-  align-items: flex-start;
-  gap: 20px;
-  padding: 28px;
-  border: 1px solid var(--patron-border-default);
+  display: grid;
+  grid-template-areas:
+    'logo headline match'
+    'logo actions actions';
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px 18px;
+  align-items: start;
+  padding: 20px 24px;
   border-radius: var(--patron-radius-xl);
+  background: var(--patron-hero-bg);
+  box-shadow: var(--patron-elevation-2);
+}
+
+.header > :first-child {
+  grid-area: logo;
+  border: 1px solid var(--patron-hero-glass-border);
+}
+
+.match {
+  grid-area: match;
+  justify-self: end;
+  display: flex;
+  padding: 4px;
+  border-radius: 50%;
   background: var(--patron-bg-surface);
 }
 
 .headline {
+  grid-area: headline;
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
@@ -38,19 +53,18 @@
 
 .title {
   margin: 0;
-  font: var(--patron-type-h2);
-  letter-spacing: var(--patron-type-h2-tracking);
-  color: var(--patron-text-primary);
+  font: var(--patron-type-h3);
+  letter-spacing: var(--patron-type-h3-tracking);
+  color: var(--patron-hero-text);
 }
 
-/* Chip/success (10:1203). */
 .hiring {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 24px;
-  padding: 0 8px;
-  border-radius: var(--patron-radius-sm);
+  padding: 0 10px;
+  border-radius: var(--patron-radius-pill);
   background: var(--patron-status-success-subtle);
   font: var(--patron-type-caption-medium);
   letter-spacing: var(--patron-type-caption-medium-tracking);
@@ -60,18 +74,17 @@
 
 .subline {
   margin: 0;
-  font: var(--patron-type-body-l);
-  letter-spacing: var(--patron-type-body-l-tracking);
-  color: var(--patron-text-secondary);
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
+  color: var(--patron-hero-text-soft);
 }
 
-/* 20px between facts, 6px above them (10:1236). */
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: 8px;
   margin: 0;
-  padding: 6px 0 0;
+  padding: 4px 0 0;
   list-style: none;
 }
 
@@ -79,54 +92,86 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font: var(--patron-type-body-s);
-  letter-spacing: var(--patron-type-body-s-tracking);
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--patron-hero-glass-border);
+  border-radius: var(--patron-radius-pill);
+  background: var(--patron-hero-glass-bg);
+  font: var(--patron-type-body-s-medium);
+  letter-spacing: var(--patron-type-body-s-medium-tracking);
   white-space: nowrap;
-  color: var(--patron-text-secondary);
+  color: var(--patron-hero-text);
 }
 
 .actions {
+  grid-area: actions;
   display: flex;
-  flex: none;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Glass buttons on the dark header; the primary one keeps its green. */
+.actions :global(.ant-btn-default),
+.actions :global(.ant-btn-default:hover) {
+  border-color: var(--patron-hero-glass-border);
+  background: var(--patron-hero-glass-bg);
+  color: var(--patron-hero-text);
+}
+
+.actions :global(.ant-btn-default:hover) {
+  border-color: var(--patron-hero-text-soft);
+}
+
+.actions :global(.ant-btn-default[aria-pressed='true']) {
+  border-color: var(--patron-accent-primary);
+}
+
+/* The primary action leads the row. */
+.actions :global(.ant-btn-primary) {
+  order: -1;
 }
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
   align-items: start;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 28px;
+  padding: 4px 24px;
   border: 1px solid var(--patron-border-default);
   border-radius: var(--patron-radius-xl);
   background: var(--patron-bg-surface);
+  box-shadow: var(--patron-elevation-button);
 }
 
-/* 10:1271: an H4 title, 12px, Body L text. */
 .section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  padding: 18px 0;
+}
+
+.section + .section {
+  border-top: 1px solid var(--patron-border-subtle);
 }
 
 .sectionTitle {
   margin: 0;
-  font: var(--patron-type-h4);
-  letter-spacing: var(--patron-type-h4-tracking);
+  font: var(--patron-type-title);
+  letter-spacing: var(--patron-type-title-tracking);
   color: var(--patron-text-primary);
 }
 
 /* The recruiter's own line breaks are kept. */
 .text {
+  max-width: 80ch;
   margin: 0;
-  font: var(--patron-type-body-l);
-  letter-spacing: var(--patron-type-body-l-tracking);
+  font: var(--patron-type-body);
+  letter-spacing: var(--patron-type-body-tracking);
   white-space: pre-line;
   overflow-wrap: anywhere;
   color: var(--patron-text-secondary);
@@ -135,20 +180,18 @@
 .skills {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Chip/neutral, 22px (7:683). */
 .skill {
   display: flex;
   align-items: center;
-  height: 22px;
-  padding: 0 7px;
-  border: 1px solid var(--patron-border-default);
-  border-radius: var(--patron-radius-sm);
+  height: 26px;
+  padding: 0 11px;
+  border-radius: var(--patron-radius-pill);
   background: var(--patron-bg-subtle);
   font: var(--patron-type-caption-medium);
   letter-spacing: var(--patron-type-caption-medium-tracking);
@@ -158,18 +201,18 @@
 .side {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 .side .card {
-  gap: 14px;
-  padding: 20px;
+  gap: 10px;
+  padding: 16px;
 }
 
 .company {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .companyNames {
@@ -232,19 +275,24 @@
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .header {
-    flex-wrap: wrap;
-  }
 }
 
 @media (max-width: 860px) {
   .page {
-    padding: 20px 16px 40px;
+    padding: 12px 16px 32px;
   }
 
-  .header,
+  .header {
+    grid-template-areas:
+      'logo match'
+      'headline headline'
+      'actions actions';
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    padding: 16px;
+  }
+
   .card {
-    padding: 20px;
+    padding: 4px 16px;
   }
 }

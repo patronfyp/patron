@@ -107,6 +107,8 @@ export const elevation = {
   2: '0 2px 4px rgba(34, 38, 43, 0.04), 0 8px 20px rgba(34, 38, 43, 0.07)',
   3: '0 4px 10px rgba(34, 38, 43, 0.06), 0 24px 48px rgba(34, 38, 43, 0.14)',
   glow: '0 10px 32px rgba(18, 160, 107, 0.35)',
+  // A card under the pointer.
+  lift: '0 8px 24px rgba(34, 38, 43, 0.09), 0 1px 2px rgba(34, 38, 43, 0.06)',
   // Candidate · Profile (14:2): the hairline under a secondary button and a card.
   button: '0 0 0 rgba(34, 38, 43, 0.04), 0 1px 1px rgba(34, 38, 43, 0.05)',
   // Button/dark (14:157) and Button/primary: the drop shadow plus a 1px highlight.
@@ -287,6 +289,15 @@ export const readiness = {
   captionType: { size: 11, lineHeight: 14, weight: 500, tracking: 2 },
 }
 
+/** The dark header band at the top of a page (the jobs board). */
+export const hero = {
+  bg: `radial-gradient(90% 160% at 100% 0%, rgba(18, 160, 107, 0.34) 0%, rgba(11, 138, 163, 0.12) 45%, transparent 72%), ${brand.deep}`,
+  text: brand.onBrand,
+  textSoft: brand.onBrandSoft,
+  glassBg: brand.chipBg,
+  glassBorder: brand.chipBorder,
+}
+
 // `600 36px/44px 'Geist', ...` - a style as a CSS `font` shorthand.
 const fontShorthand = ({ size, lineHeight, weight }, family = FONT_SANS) =>
   `${weight} ${size}px/${lineHeight}px ${family}`
@@ -311,6 +322,7 @@ export function cssVariables() {
   Object.entries(tokens).forEach(([group, values]) => add(group, values))
   Object.entries(trust).forEach(([tier, values]) => add(`trust-${tier}`, values))
   add('elevation', elevation)
+  add('hero', hero)
   add('radius', {
     sm: `${theme.token.borderRadiusSM}px`,
     md: `${theme.token.borderRadius}px`,

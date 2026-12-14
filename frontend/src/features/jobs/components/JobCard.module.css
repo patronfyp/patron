@@ -1,29 +1,44 @@
-/* Card / Job, Figma 7:1034: 20px padding, radius 14, Elevation/1, 16px
-   between rows. --patron-* variables from config/theme.js. */
+/* One job. Stacked when narrow; a row with posted date on the right when the
+   card is wide. --patron-* variables from config/theme.js. */
 
 .card {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  position: relative;
+  container-type: inline-size;
   min-width: 0;
-  padding: 20px;
   border: 1px solid var(--patron-border-default);
   border-radius: var(--patron-radius-card);
   background: var(--patron-bg-surface);
   box-shadow: var(--patron-elevation-button);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-.head {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
+.card:hover {
+  border-color: var(--patron-accent-primary);
+  box-shadow: var(--patron-elevation-lift);
+}
+
+.body {
+  display: grid;
+  grid-template-areas:
+    'logo names actions'
+    'facts facts facts'
+    'skills skills skills'
+    'footer footer footer';
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto 1fr;
+  gap: 8px 12px;
+  height: 100%;
+  padding: 14px 16px;
+}
+
+.logo {
+  grid-area: logo;
 }
 
 .names {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
+  grid-area: names;
   min-width: 0;
 }
 
@@ -44,7 +59,24 @@
   color: var(--patron-text-primary);
 }
 
-.titleLink:hover {
+/* The title's link covers the card. */
+.titleLink::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--patron-radius-card);
+  content: '';
+}
+
+.titleLink:focus-visible {
+  outline: none;
+}
+
+.titleLink:focus-visible::after {
+  outline: 2px solid var(--patron-accent-primary);
+  outline-offset: 2px;
+}
+
+.card:hover .titleLink {
   color: var(--patron-accent-text);
 }
 
@@ -52,6 +84,13 @@
   font: var(--patron-type-body-s);
   letter-spacing: var(--patron-type-body-s-tracking);
   color: var(--patron-text-secondary);
+}
+
+/* Above the card's link, so they stay clickable. */
+.companyLink,
+.save {
+  position: relative;
+  z-index: 1;
 }
 
 .companyLink {
@@ -63,6 +102,18 @@
   text-decoration: underline;
 }
 
+.actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.save {
+  display: inline-flex;
+}
+
 .facts,
 .skills {
   display: flex;
@@ -72,9 +123,9 @@
   list-style: none;
 }
 
-/* 8px between rows, 16px between facts (7:682). */
 .facts {
-  gap: 8px 16px;
+  grid-area: facts;
+  gap: 4px 16px;
 }
 
 .fact {
@@ -87,18 +138,23 @@
   color: var(--patron-text-secondary);
 }
 
-.skills {
-  gap: 8px;
+.strong {
+  font: var(--patron-type-body-s-semibold);
+  letter-spacing: var(--patron-type-body-s-semibold-tracking);
+  color: var(--patron-text-primary);
 }
 
-/* Chip/neutral, 22px (7:683). */
+.skills {
+  grid-area: skills;
+  gap: 6px;
+}
+
 .skill {
   display: flex;
   align-items: center;
   height: 22px;
-  padding: 0 7px;
-  border: 1px solid var(--patron-border-default);
-  border-radius: var(--patron-radius-sm);
+  padding: 0 9px;
+  border-radius: var(--patron-radius-pill);
   background: var(--patron-bg-subtle);
   font: var(--patron-type-caption-medium);
   letter-spacing: var(--patron-type-caption-medium-tracking);
@@ -106,43 +162,57 @@
   color: var(--patron-text-secondary);
 }
 
-.divider {
-  height: 1px;
-  margin-top: auto;
-  background: var(--patron-border-subtle);
-}
-
 .footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  grid-area: footer;
+  align-self: end;
 }
 
 .posted {
   font: var(--patron-type-caption);
   letter-spacing: var(--patron-type-caption-tracking);
+  white-space: nowrap;
   color: var(--patron-text-tertiary);
 }
 
-/* Button/secondary, 32px (7:721). */
-.view {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--patron-border-default);
-  border-radius: var(--patron-radius-md);
-  background: var(--patron-bg-surface);
-  box-shadow: var(--patron-elevation-button);
-  font: var(--patron-type-body-s-semibold);
-  letter-spacing: var(--patron-type-body-s-semibold-tracking);
-  white-space: nowrap;
-  color: var(--patron-text-primary);
+/* Wide: everything sits beside the logo, the date in the bottom right. */
+@container (min-width: 560px) {
+  .body {
+    grid-template-areas:
+      'logo names actions'
+      'logo facts facts'
+      'logo skills footer';
+    grid-template-rows: auto auto auto;
+    column-gap: 14px;
+  }
+
+  .footer {
+    justify-self: end;
+  }
 }
 
-.view:hover {
-  border-color: var(--patron-border-strong);
-  color: var(--patron-text-primary);
+/* Wider still: facts and skills share one line, so the row is two lines. */
+@container (min-width: 760px) {
+  .body {
+    grid-template-areas:
+      'logo names names actions'
+      'logo facts skills footer';
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    row-gap: 6px;
+    padding: 12px 16px;
+  }
+
+  .logo {
+    align-self: center;
+  }
+
+  .facts,
+  .skills {
+    align-self: center;
+  }
+
+  .skills {
+    padding-left: 12px;
+    border-left: 1px solid var(--patron-border-default);
+  }
 }
