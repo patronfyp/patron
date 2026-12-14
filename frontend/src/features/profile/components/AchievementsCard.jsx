@@ -1,6 +1,6 @@
 import { StarOutlined } from '@ant-design/icons'
 
-import { AddPrompt } from './CardActions'
+import { AddPrompt, EditMenu } from './CardActions'
 import styles from './Portfolio.module.css'
 import ProfileCard from './ProfileCard'
 
@@ -9,7 +9,16 @@ function AchievementsCard({ sections, isOwn = false }) {
   if (!sections.length && !isOwn) return null
 
   return (
-    <ProfileCard id="achievements" title="Achievements" icon={<StarOutlined />}>
+    <ProfileCard
+      id="achievements"
+      title="Achievements"
+      icon={<StarOutlined />}
+      extra={
+        isOwn ? (
+          <EditMenu name="Achievements" links={[{ to: '/cvs', label: 'Edit in CV Builder' }]} />
+        ) : null
+      }
+    >
       {sections.length ? (
         sections.map((section) => (
           <div key={section.heading}>

@@ -221,6 +221,29 @@ describe('ProfilePage', () => {
     expect(card).toHaveTextContent('40%')
   })
 
+  it('on your own profile, every section says where it is edited', async () => {
+    useAuthStore.setState({ user: { id: 'u-2' } })
+    renderPage('/profile/u-2')
+    await screen.findByRole('heading', { name: 'Sarah Chen' })
+
+    for (const name of ['Education', 'Projects', 'Skills', 'Certifications', 'Languages']) {
+      expect(screen.getByRole('button', { name: `${name} options` })).toBeInTheDocument()
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Education options' }))
+    expect(await screen.findByRole('link', { name: 'Edit degree and year' })).toHaveAttribute(
+      'href',
+      '/profile/edit#edit-education',
+    )
+  })
+
+  it('offers no editing on someone else’s profile', async () => {
+    useAuthStore.setState({ user: { id: 'someone-else' } })
+    renderPage('/profile/u-2')
+    await screen.findByRole('heading', { name: 'Sarah Chen' })
+
+    expect(screen.queryByRole('button', { name: /options$/ })).not.toBeInTheDocument()
+  })
+
   it('lists the skills', async () => {
     renderPage()
 

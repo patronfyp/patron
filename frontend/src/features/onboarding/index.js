@@ -1,4 +1,5 @@
 export { default as CvStep } from './components/CvStep'
+export { default as DegreeFields } from './components/DegreeFields'
 export { default as EmailCodeVerification } from './components/EmailCodeVerification'
 export { default as JobPreferences } from './components/JobPreferences'
 export { default as JobTitleFields } from './components/JobTitleFields'

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { TagOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 
-import { ViewAll } from './CardActions'
+import { EditMenu, ViewAll } from './CardActions'
 import ProfileCard from './ProfileCard'
 import ProfileChip from './ProfileChip'
 import styles from './SkillsCard.module.css'
@@ -11,7 +11,7 @@ import styles from './SkillsCard.module.css'
 const SHOWN = 8
 
 /** Figma Skills (14:338). Each skill opens the jobs that ask for it. */
-function SkillsCard({ skills }) {
+function SkillsCard({ skills, isOwn = false }) {
   const [all, setAll] = useState(false)
   const visible = all ? skills : skills.slice(0, SHOWN)
 
@@ -20,7 +20,17 @@ function SkillsCard({ skills }) {
       id="skills"
       title="Skills"
       icon={<TagOutlined />}
-      extra={skills.length > SHOWN ? <ViewAll open={all} onToggle={() => setAll(!all)} /> : null}
+      extra={
+        <>
+          {skills.length > SHOWN ? <ViewAll open={all} onToggle={() => setAll(!all)} /> : null}
+          {isOwn ? (
+            <EditMenu
+              name="Skills"
+              links={[{ to: '/profile/edit#edit-skills', label: 'Edit skills' }]}
+            />
+          ) : null}
+        </>
+      }
     >
       {skills.length ? (
         <ul className={styles.chips}>

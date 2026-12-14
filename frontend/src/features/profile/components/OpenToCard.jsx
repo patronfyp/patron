@@ -5,6 +5,7 @@ import { useProfile } from '@/features/onboarding'
 
 import { useProfileTrust } from '../hooks/usePublicProfile'
 
+import { EditMenu } from './CardActions'
 import ProfileCard from './ProfileCard'
 import ProfileChip from './ProfileChip'
 import styles from './Trust.module.css'
@@ -61,7 +62,20 @@ function OpenToCard({ userId, isOwn = false }) {
   if (!open) return null
 
   return (
-    <ProfileCard id="open-to" title="Open to" icon={<ShopOutlined />} column="side">
+    <ProfileCard
+      id="open-to"
+      title="Open to"
+      icon={<ShopOutlined />}
+      column="side"
+      extra={
+        isOwn ? (
+          <EditMenu
+            name="Open to"
+            links={[{ to: '/profile/edit#edit-preferences', label: 'Edit preferences' }]}
+          />
+        ) : null
+      }
+    >
       {open.desired_roles.length ? (
         <div className={styles.chips}>
           {open.desired_roles.map((role) => (

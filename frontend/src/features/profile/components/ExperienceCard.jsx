@@ -23,7 +23,11 @@ function ExperienceCard({ profile, entries = [], isOwn = false }) {
       id="experience"
       title="Experience"
       icon={<SolutionOutlined />}
-      extra={isOwn ? <EditMenu name="Experience" to="/cvs" label="Edit in CV Builder" /> : null}
+      extra={
+        isOwn ? (
+          <EditMenu name="Experience" links={[{ to: '/cvs', label: 'Edit in CV Builder' }]} />
+        ) : null
+      }
       tight
     >
       {profile.employer_name || others.length ? (

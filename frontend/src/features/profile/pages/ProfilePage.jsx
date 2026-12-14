@@ -116,9 +116,9 @@ function Profile({ profile, isOwn }) {
           {isOwn ? <CvSectionsSwitch /> : null}
           <AboutCard bio={profile.bio} isOwn={isOwn} />
           <ExperienceCard profile={profile} entries={experience} isOwn={isOwn} />
-          <EducationCard profile={profile} entries={education} />
+          <EducationCard profile={profile} entries={education} isOwn={isOwn} />
           <ProjectsCard projects={projects} isOwn={isOwn} />
-          <SkillsCard skills={profile.skills} />
+          <SkillsCard skills={profile.skills} isOwn={isOwn} />
           <CertificationsCard certifications={certifications} isOwn={isOwn} />
           <AchievementsCard sections={achievements} isOwn={isOwn} />
           <LanguagesCard languages={languages} isOwn={isOwn} />

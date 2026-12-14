@@ -6,18 +6,37 @@ import clockIcon from '@/assets/icons/clock-12.svg'
 import { matchingEntry, period } from '../lib/portfolio'
 import { shortUniversity } from '../lib/profileView'
 
+import { EditMenu } from './CardActions'
 import styles from './ExperienceCard.module.css'
 import ExperienceRow, { VerifiedChip } from './ExperienceRow'
 import ProfileCard from './ProfileCard'
 
 /** The degree over its university, then anything else studied on the CV. */
-function EducationCard({ profile, entries = [] }) {
+function EducationCard({ profile, entries = [], isOwn = false }) {
   const short = shortUniversity(profile.university)
   const main = profile.university ? matchingEntry(entries, profile.university) : null
   const others = entries.filter((entry) => entry !== main)
 
   return (
-    <ProfileCard id="education" title="Education" icon={<ReadOutlined />} tight>
+    <ProfileCard
+      id="education"
+      title="Education"
+      icon={<ReadOutlined />}
+      extra={
+        isOwn ? (
+          <EditMenu
+            name="Education"
+            links={[
+              ...(profile.university
+                ? [{ to: '/profile/edit#edit-education', label: 'Edit degree and year' }]
+                : []),
+              { to: '/cvs', label: 'Add more in CV Builder' },
+            ]}
+          />
+        ) : null
+      }
+      tight
+    >
       {profile.university || others.length ? (
         <ul className={styles.rows}>
           {profile.university ? (

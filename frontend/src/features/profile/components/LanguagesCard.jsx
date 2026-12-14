@@ -1,6 +1,6 @@
 import { GlobalOutlined } from '@ant-design/icons'
 
-import { AddPrompt } from './CardActions'
+import { AddPrompt, EditMenu } from './CardActions'
 import styles from './Portfolio.module.css'
 import ProfileCard from './ProfileCard'
 import ProfileChip from './ProfileChip'
@@ -9,7 +9,16 @@ function LanguagesCard({ languages, isOwn = false }) {
   if (!languages.length && !isOwn) return null
 
   return (
-    <ProfileCard id="languages" title="Languages" icon={<GlobalOutlined />}>
+    <ProfileCard
+      id="languages"
+      title="Languages"
+      icon={<GlobalOutlined />}
+      extra={
+        isOwn ? (
+          <EditMenu name="Languages" links={[{ to: '/cvs', label: 'Edit in CV Builder' }]} />
+        ) : null
+      }
+    >
       {languages.length ? (
         <div className={styles.tags}>
           {languages.map((language) => (

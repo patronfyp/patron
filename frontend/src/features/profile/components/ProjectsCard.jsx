@@ -4,7 +4,7 @@ import { CodeOutlined } from '@ant-design/icons'
 
 import { period } from '../lib/portfolio'
 
-import { AddPrompt, ViewAll } from './CardActions'
+import { AddPrompt, EditMenu, ViewAll } from './CardActions'
 import styles from './Portfolio.module.css'
 import ProfileCard from './ProfileCard'
 import ProfileChip from './ProfileChip'
@@ -23,7 +23,14 @@ function ProjectsCard({ projects, isOwn = false }) {
       id="projects"
       title="Projects"
       icon={<CodeOutlined />}
-      extra={projects.length > SHOWN ? <ViewAll open={all} onToggle={() => setAll(!all)} /> : null}
+      extra={
+        <>
+          {projects.length > SHOWN ? <ViewAll open={all} onToggle={() => setAll(!all)} /> : null}
+          {isOwn ? (
+            <EditMenu name="Projects" links={[{ to: '/cvs', label: 'Edit in CV Builder' }]} />
+          ) : null}
+        </>
+      }
     >
       {projects.length ? (
         <ul className={styles.items}>

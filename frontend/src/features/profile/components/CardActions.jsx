@@ -4,13 +4,18 @@ import { Link } from 'react-router-dom'
 
 import styles from './Portfolio.module.css'
 
-/** The "⋯" on your own cards: where this card's content is edited. */
-export function EditMenu({ name, to, label }) {
+/**
+ * The "⋯" on your own cards: where this card's content is edited.
+ *
+ * @param {object} props
+ * @param {string} props.name - the card's, for the button's label
+ * @param {Array<{ to: string, label: string }>} props.links
+ */
+export function EditMenu({ name, links }) {
+  const items = links.map(({ to, label }) => ({ key: to, label: <Link to={to}>{label}</Link> }))
+
   return (
-    <Dropdown
-      trigger={['click']}
-      menu={{ items: [{ key: 'edit', label: <Link to={to}>{label}</Link> }] }}
-    >
+    <Dropdown trigger={['click']} menu={{ items }}>
       <Button type="text" size="small" aria-label={`${name} options`}>
         <EllipsisOutlined />
       </Button>

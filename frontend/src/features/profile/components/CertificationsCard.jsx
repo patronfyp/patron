@@ -4,7 +4,7 @@ import { TrophyOutlined } from '@ant-design/icons'
 
 import { monthLabel } from '../lib/portfolio'
 
-import { AddPrompt, ViewAll } from './CardActions'
+import { AddPrompt, EditMenu, ViewAll } from './CardActions'
 import styles from './Portfolio.module.css'
 import ProfileCard from './ProfileCard'
 
@@ -23,7 +23,14 @@ function CertificationsCard({ certifications, isOwn = false }) {
       title="Certifications"
       icon={<TrophyOutlined />}
       extra={
-        certifications.length > SHOWN ? <ViewAll open={all} onToggle={() => setAll(!all)} /> : null
+        <>
+          {certifications.length > SHOWN ? (
+            <ViewAll open={all} onToggle={() => setAll(!all)} />
+          ) : null}
+          {isOwn ? (
+            <EditMenu name="Certifications" links={[{ to: '/cvs', label: 'Edit in CV Builder' }]} />
+          ) : null}
+        </>
       }
     >
       {certifications.length ? (

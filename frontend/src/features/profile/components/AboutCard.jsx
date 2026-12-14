@@ -11,7 +11,11 @@ function AboutCard({ bio, isOwn = false }) {
       id="about"
       title="About"
       icon={<UserOutlined />}
-      extra={isOwn ? <EditMenu name="About" to="/profile/edit" label="Edit profile" /> : null}
+      extra={
+        isOwn ? (
+          <EditMenu name="About" links={[{ to: '/profile/edit', label: 'Edit profile' }]} />
+        ) : null
+      }
     >
       <p className={bio ? styles.text : styles.empty}>{bio || 'No bio added yet.'}</p>
     </ProfileCard>
