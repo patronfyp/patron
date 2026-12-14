@@ -1,11 +1,10 @@
-import { Progress } from 'antd'
+import { Popover, Progress } from 'antd'
 import { Link } from 'react-router-dom'
 
 import { profileStrength, useProfile } from '@/features/onboarding'
 import { useVerificationStatus } from '@/features/verification'
 
-import ProfileCard from './ProfileCard'
-import styles from './Trust.module.css'
+import styles from './ProfileHeader.module.css'
 
 /** On your own profile: how complete it is and what to add next (#264). */
 function CompletenessCard() {
@@ -14,19 +13,40 @@ function CompletenessCard() {
   if (!profile?.skills || !status) return null
 
   const strength = profileStrength(profile, status)
-  if (strength.remaining === 0) return null
+  const todo = (
+    <ul className={styles.todo}>
+      {strength.missing.map((item) => (
+        <li key={item.todo}>
+          <Link to={item.to}>{item.todo}</Link>
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
-    <ProfileCard title={`Your profile is ${strength.percent}% complete`} column="side">
-      <Progress percent={strength.percent} showInfo={false} size="small" />
-      <ul className={styles.todo}>
-        {strength.missing.map((item) => (
-          <li key={item.todo}>
-            <Link to={item.to}>{item.todo}</Link>
-          </li>
-        ))}
-      </ul>
-    </ProfileCard>
+    <div className={styles.complete}>
+      <Progress
+        type="circle"
+        size={60}
+        percent={strength.percent}
+        strokeColor="var(--patron-accent-primary)"
+        format={(percent) => `${percent}%`}
+      />
+      <div>
+        <h2 className={styles.completeTitle}>
+          {strength.remaining ? `Profile ${strength.percent}% complete` : 'Profile complete'}
+        </h2>
+        {strength.remaining ? (
+          <Popover trigger="click" content={todo} placement="bottomRight">
+            <button type="button" className={styles.completeMore}>
+              See what’s missing ({strength.remaining})
+            </button>
+          </Popover>
+        ) : (
+          <p className={styles.completeText}>Everything is filled in.</p>
+        )}
+      </div>
+    </div>
   )
 }
 

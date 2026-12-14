@@ -23,7 +23,14 @@ from app.core.uploads import CONTENT_TYPES
 from app.modules.auth.cookies import clear_refresh_cookie
 
 from . import account_data, service
-from .schemas import AccountDeletion, CvReview, ProfileRead, ProfileUpdate, PublicProfileRead
+from .schemas import (
+    AccountDeletion,
+    CvReview,
+    ProfilePortfolio,
+    ProfileRead,
+    ProfileUpdate,
+    PublicProfileRead,
+)
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -285,3 +292,18 @@ async def get_public_profile(
     """What any signed-in user may see about another - never phone, CV, salary
     or preferences."""
     return await service.get_public_profile(session, user_id)
+
+
+@router.get(
+    "/{user_id}/portfolio",
+    response_model=ProfilePortfolio,
+    summary="The CV sections on a profile",
+    responses={**_UNAUTHORIZED, 404: {"description": "No such user, or deactivated"}},
+)
+async def get_portfolio(
+    user_id: uuid.UUID, current_user: CurrentUser, session: SessionDep
+) -> ProfilePortfolio:
+    """Experience, education, projects, certificates, languages and the
+    person's own sections from their default CV. Others get them only when the
+    owner turned "show on my profile" on."""
+    return await service.get_portfolio(session, current_user, user_id)

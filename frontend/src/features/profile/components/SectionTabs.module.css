@@ -1,0 +1,40 @@
+/* Section pills on a profile. --patron-* variables from config/theme.js. */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tab {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--patron-border-default);
+  border-radius: 999px;
+  background: var(--patron-bg-surface);
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.tab:hover {
+  background: var(--patron-bg-subtle);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--patron-accent-primary);
+  outline-offset: 1px;
+}
+
+.active,
+.active:hover {
+  border-color: var(--patron-bg-inverse);
+  background: var(--patron-bg-inverse);
+  font: var(--patron-type-body-s-semibold);
+  color: var(--patron-text-inverse);
+}

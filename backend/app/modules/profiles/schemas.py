@@ -38,6 +38,14 @@ _MAX_SALARY = 10_000_000
 # After normalising: a + and 10-15 digits.
 _PHONE_PATTERN = re.compile(r"^\+\d{10,15}$")
 # linkedin.com/in/<slug>, with or without scheme and subdomain.
+_GITHUB_PATTERN = re.compile(
+    r"(?:https?://)?(?:www\.)?github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/?", re.IGNORECASE
+)
+# Each label ends at its dot, so there is only one way to read an address.
+_WEB_PATTERN = re.compile(
+    r"(?:https?://)?(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24}(?::\d{1,5})?(?:[/?#]\S*)?",
+    re.IGNORECASE,
+)
 _LINKEDIN_PATTERN = re.compile(
     r"^(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/in/([A-Za-z0-9\-_%]{3,100})/?$",
     re.IGNORECASE,
@@ -100,7 +108,10 @@ class ProfileRead(BaseModel):
     city: str | None
     phone: str | None
     linkedin_url: str | None
+    github_url: str | None
+    portfolio_url: str | None
     bio: str | None
+    show_cv_sections: bool
     # Read from the model, turned into `photo_url` below, never returned.
     photo_key: str | None = Field(exclude=True)
 
@@ -174,6 +185,8 @@ class PublicProfileRead(BaseModel):
     city: str | None
     bio: str | None
     linkedin_url: str | None
+    github_url: str | None
+    portfolio_url: str | None
     university: str | None
     degree: str | None
     graduation_year: int | None
@@ -198,6 +211,42 @@ def _dedupe(values: list[str]) -> list[str]:
     return result
 
 
+class PortfolioEntry(BaseModel):
+    """A job, degree, project or certificate, as the CV has it."""
+
+    title: str
+    organisation: str
+    location: str
+    start: str | None
+    end: str | None
+    current: bool
+    bullets: list[str]
+
+
+class PortfolioLanguage(BaseModel):
+    name: str
+    level: str
+
+
+class PortfolioSection(BaseModel):
+    """A section the person named themselves, such as "Achievements"."""
+
+    heading: str
+    bullets: list[str]
+
+
+class ProfilePortfolio(BaseModel):
+    """GET /profile/{user_id}/portfolio: the default CV's sections. Never its
+    contact details; empty for others unless the owner turned it on."""
+
+    experience: list[PortfolioEntry] = []
+    education: list[PortfolioEntry] = []
+    projects: list[PortfolioEntry] = []
+    certifications: list[PortfolioEntry] = []
+    languages: list[PortfolioLanguage] = []
+    achievements: list[PortfolioSection] = []
+
+
 class ProfileUpdate(BaseModel):
     """PATCH /profile/me. Only fields sent change; null clears text, `[]` a list."""
 
@@ -208,7 +257,10 @@ class ProfileUpdate(BaseModel):
     city: str | None = Field(default=None, max_length=100)
     phone: str | None = Field(default=None, max_length=30)
     linkedin_url: str | None = Field(default=None, max_length=255)
+    github_url: str | None = Field(default=None, max_length=255)
+    portfolio_url: str | None = Field(default=None, max_length=255)
     bio: str | None = Field(default=None, max_length=280)
+    show_cv_sections: bool = False
 
     university: str | None = Field(default=None, max_length=200)
     degree: str | None = Field(default=None, max_length=150)
@@ -273,6 +325,32 @@ class ProfileUpdate(BaseModel):
         if match is None:
             raise ValueError("Enter your LinkedIn profile URL, e.g. linkedin.com/in/your-name")
         return f"https://www.linkedin.com/in/{match.group(1)}"
+
+    @field_validator("github_url")
+    @classmethod
+    def _normalise_github(cls, value: str | None) -> str | None:
+        """A GitHub profile, not a repository; stored in one form."""
+        if value is None or not value.strip():
+            return None
+        match = _GITHUB_PATTERN.fullmatch(value.strip())
+        if match is None:
+            raise ValueError("Enter your GitHub profile URL, e.g. github.com/your-name")
+        return f"https://github.com/{match.group(1)}"
+
+    @field_validator("portfolio_url")
+    @classmethod
+    def _normalise_portfolio(cls, value: str | None) -> str | None:
+        """Any web address; other schemes are refused because it becomes a link."""
+        if value is None or not value.strip():
+            return None
+        url = value.strip()
+        if _WEB_PATTERN.fullmatch(url) is None:
+            raise ValueError("Enter a web address, e.g. yourname.dev")
+        if not url.lower().startswith(("http://", "https://")):
+            url = f"https://{url}"
+        if len(url) > 255:
+            raise ValueError("This address is too long")
+        return url
 
     @field_validator("graduation_year")
     @classmethod

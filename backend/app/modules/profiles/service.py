@@ -21,6 +21,8 @@ from app.modules.ai.service import ask as ai_ask
 from app.modules.auth import repository as auth_repository
 from app.modules.auth.models import User
 from app.modules.companies import repository as companies_repository
+from app.modules.cvs import repository as cvs_repository
+from app.modules.cvs.schemas import CvData, Section
 from app.modules.skills import service as skills_service
 from app.modules.verification import repository as verification_repository
 from app.modules.verification.models import DocumentStatus, VerificationKind
@@ -35,6 +37,10 @@ from .schemas import (
     AtsCheck,
     CvFeedback,
     CvReview,
+    PortfolioEntry,
+    PortfolioLanguage,
+    PortfolioSection,
+    ProfilePortfolio,
     ProfileUpdate,
     PublicProfileRead,
     photo_url,
@@ -76,6 +82,8 @@ async def get_public_profile(session: AsyncSession, user_id: uuid.UUID) -> Publi
         city=profile.city if profile else None,
         bio=profile.bio if profile else None,
         linkedin_url=profile.linkedin_url if profile else None,
+        github_url=profile.github_url if profile else None,
+        portfolio_url=profile.portfolio_url if profile else None,
         university=profile.university if profile else None,
         degree=profile.degree if profile else None,
         graduation_year=profile.graduation_year if profile else None,
@@ -85,6 +93,48 @@ async def get_public_profile(session: AsyncSession, user_id: uuid.UUID) -> Publi
         primary_role=profile.primary_role if profile else None,
         university_verified=university is not None,
         employer_verified=employer is not None,
+    )
+
+
+async def get_portfolio(
+    session: AsyncSession, viewer: User, user_id: uuid.UUID
+) -> ProfilePortfolio:
+    """The default CV's sections for a profile. The owner always sees them;
+    others only when turned on. A section hidden on the CV stays hidden."""
+    user = await auth_repository.get_by_id(session, user_id)
+    if user is None or not user.is_active:
+        raise NotFoundError("Profile not found")
+    if viewer.id != user_id:
+        profile = await repository.get_by_user_id(session, user_id)
+        if profile is None or not profile.show_cv_sections:
+            return ProfilePortfolio()
+    stored = await cvs_repository.default_data(session, user_id)
+    if stored is None:
+        return ProfilePortfolio()
+
+    data = CvData.model_validate(stored)
+    hidden = set(data.layout.hidden)
+
+    def entries(section: Section) -> list[PortfolioEntry]:
+        if section in hidden:
+            return []
+        return [
+            PortfolioEntry(**entry.model_dump())
+            for entry in getattr(data, section.value)
+            if entry.title or entry.organisation
+        ]
+
+    return ProfilePortfolio(
+        experience=entries(Section.EXPERIENCE),
+        education=entries(Section.EDUCATION),
+        projects=entries(Section.PROJECTS),
+        certifications=entries(Section.CERTIFICATIONS),
+        languages=[]
+        if Section.LANGUAGES in hidden
+        else [PortfolioLanguage(**language.model_dump()) for language in data.languages],
+        achievements=[]
+        if Section.CUSTOM in hidden
+        else [PortfolioSection(**section.model_dump()) for section in data.custom],
     )
 
 

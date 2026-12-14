@@ -8,6 +8,7 @@ import { wizardTheme } from '@/config/theme'
 import { useAuthStore } from '@/features/auth'
 import {
   CvStep,
+  DegreeFields,
   JobTitleFields,
   PreferencesStep,
   ProfileStep,
@@ -106,6 +107,12 @@ function EditProfileForm({ profile, verifiedUniversity, status }) {
         <ProfileCard title="Profile">
           <ProfileStep profile={profile} />
         </ProfileCard>
+        {/* The university itself is tied to its verification, so only these two. */}
+        {profile.university ? (
+          <ProfileCard id="edit-education" title="Education">
+            <DegreeFields />
+          </ProfileCard>
+        ) : null}
         {isReferrer ? (
           <ProfileCard title="Referrer settings">
             <JobTitleFields />
@@ -114,10 +121,10 @@ function EditProfileForm({ profile, verifiedUniversity, status }) {
         ) : null}
         {showCandidateSections ? (
           <>
-            <ProfileCard title="Skills">
+            <ProfileCard id="edit-skills" title="Skills">
               <SkillsStep />
             </ProfileCard>
-            <ProfileCard title="Preferences">
+            <ProfileCard id="edit-preferences" title="Preferences">
               <PreferencesStep />
             </ProfileCard>
           </>

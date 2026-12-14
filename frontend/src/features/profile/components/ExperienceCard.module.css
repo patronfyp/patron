@@ -14,6 +14,11 @@
   border-bottom: 1px solid var(--patron-border-subtle);
 }
 
+.row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
 /* The company logo tile. Figma tints each one with the company's own colours;
    there is no logo or colour in the data, so every tile is the dark neutral. */
 .logo {
@@ -63,4 +68,18 @@
   font: var(--patron-type-body);
   letter-spacing: var(--patron-type-body-tracking);
   color: var(--patron-text-tertiary);
+}
+
+.dates {
+  margin-left: auto;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-tertiary);
+  white-space: nowrap;
+}
+
+.bullets {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
 }

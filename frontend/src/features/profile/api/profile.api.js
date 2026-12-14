@@ -13,6 +13,8 @@ import { api } from '@/shared/api/client'
  * @property {string | null} city
  * @property {string | null} bio
  * @property {string | null} linkedin_url
+ * @property {string | null} github_url
+ * @property {string | null} portfolio_url
  * @property {string | null} university
  * @property {string | null} degree
  * @property {number | null} graduation_year

@@ -1,0 +1,15 @@
+.box {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 20px;
+  border: 1px dashed var(--patron-border-default);
+  border-radius: var(--patron-radius-card);
+  background: var(--patron-bg-surface);
+}
+
+.text {
+  margin: 0;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
+}

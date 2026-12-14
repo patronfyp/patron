@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { EnvironmentFilled, ExportOutlined } from '@ant-design/icons'
 import { App, Button } from 'antd'
 import { useNavigate } from 'react-router-dom'
 
@@ -15,24 +16,43 @@ import { ConnectButton, useRelationship } from '@/features/connections'
 import { RecommendSomeoneModal } from '@/features/recommendations'
 import Icon from '@/shared/components/Icon/Icon'
 
-import {
-  headlineLine,
-  initials,
-  profilePhoto,
-  shortUniversity,
-  shortYear,
-} from '../lib/profileView'
+import { useProfileTrust } from '../hooks/usePublicProfile'
+import { profileLinks } from '../lib/portfolio'
+import { initials, profilePhoto, shortUniversity, shortYear } from '../lib/profileView'
 
+import CompletenessCard from './CompletenessCard'
+import LinkIcon from './LinkIcon'
 import ProfileChip from './ProfileChip'
 import styles from './ProfileHeader.module.css'
 
-/** The trust chips under the headline: one each for the university and the employer. */
+/** LinkedIn and GitHub as marks, the portfolio by name. */
+function Links({ profile }) {
+  return profileLinks(profile).map((link) => (
+    <a
+      key={link.key}
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={link.key === 'portfolio' ? styles.portfolio : styles.mark}
+      aria-label={`Open ${link.label}`}
+    >
+      <LinkIcon kind={link.key} className={styles[link.key]} />
+      {link.key === 'portfolio' ? (
+        <>
+          Portfolio <ExportOutlined aria-hidden="true" />
+        </>
+      ) : null}
+    </a>
+  ))
+}
+
+/** The trust chips: one each for the university and the employer. */
 function TrustChips({ profile }) {
   const university = shortUniversity(profile.university)
   const year = shortYear(profile.graduation_year)
 
   return (
-    <div className={styles.chips}>
+    <>
       {profile.university && profile.university_verified ? (
         <ProfileChip tone="alum" icon={capIcon} iconSize={14} large trust>
           {[university, year].filter(Boolean).join(' ')} · Verified
@@ -53,12 +73,13 @@ function TrustChips({ profile }) {
           {profile.employer_name} · not verified
         </ProfileChip>
       ) : null}
-    </div>
+    </>
   )
 }
 
 /**
- * The identity card (Figma 14:191): cover, photo, name, headline and trust chips.
+ * The identity card (Figma 14:191): cover, photo, name, headline, links and
+ * trust chips, with the actions and, on your own, how complete it is.
  *
  * @param {object} props
  * @param {import('../api/profile.api').PublicProfile} props.profile
@@ -71,6 +92,7 @@ function ProfileHeader({ profile, isOwn = false }) {
   const isVerified = profile.university_verified || profile.employer_verified
   // Someone else's profile: where I stand with them, for the Connect button.
   const { data: relationship } = useRelationship(profile.user_id, { enabled: !isOwn })
+  const { data: trust } = useProfileTrust(profile.user_id)
   const [recommending, setRecommending] = useState(false)
 
   const handleShare = async () => {
@@ -90,10 +112,47 @@ function ProfileHeader({ profile, isOwn = false }) {
       </div>
 
       <div className={styles.identity}>
-        <div className={styles.top}>
-          <span className={styles.avatar}>
-            {photo ? <img src={photo} alt={profile.full_name} /> : initials(profile.full_name)}
-          </span>
+        <span className={styles.avatar}>
+          {photo ? <img src={photo} alt={profile.full_name} /> : initials(profile.full_name)}
+        </span>
+
+        <div className={styles.text}>
+          <div className={styles.nameRow}>
+            <h1 className={styles.name}>{profile.full_name}</h1>
+            {isVerified ? (
+              <span className={styles.tick} role="img" aria-label="Verified">
+                <Icon src={checkIcon} size={14} />
+              </span>
+            ) : null}
+          </div>
+          {profile.headline ? <p className={styles.headline}>{profile.headline}</p> : null}
+          {profile.city || trust?.open_to?.desired_roles.length ? (
+            <div className={styles.line}>
+              {profile.city ? (
+                <span className={styles.city}>
+                  <EnvironmentFilled aria-hidden="true" /> {profile.city}
+                </span>
+              ) : null}
+              {trust?.open_to?.desired_roles.length ? (
+                <ProfileChip tone="success" large>
+                  Open to Work
+                </ProfileChip>
+              ) : null}
+            </div>
+          ) : null}
+          {relationship?.mutual_count ? (
+            <p className={styles.mutual}>
+              {relationship.mutual_count} mutual{' '}
+              {relationship.mutual_count === 1 ? 'connection' : 'connections'}
+            </p>
+          ) : null}
+          <div className={styles.line}>
+            <Links profile={profile} />
+            <TrustChips profile={profile} />
+          </div>
+        </div>
+
+        <div className={styles.aside}>
           <div className={styles.actions}>
             <Button className={styles.share} onClick={handleShare}>
               <Icon src={shareIcon} size={16} />
@@ -121,37 +180,17 @@ function ProfileHeader({ profile, isOwn = false }) {
               </>
             ) : null}
           </div>
-        </div>
-
-        {!isOwn ? (
-          <RecommendSomeoneModal
-            open={recommending}
-            onClose={() => setRecommending(false)}
-            candidate={{ user_id: profile.user_id, full_name: profile.full_name }}
-          />
-        ) : null}
-
-        <div className={styles.text}>
-          <div className={styles.nameRow}>
-            <h1 className={styles.name}>{profile.full_name}</h1>
-            {isVerified ? (
-              <span className={styles.tick} role="img" aria-label="Verified">
-                <Icon src={checkIcon} size={14} />
-              </span>
-            ) : null}
-          </div>
-          {headlineLine(profile) ? (
-            <p className={styles.headline}>{headlineLine(profile)}</p>
-          ) : null}
-          {relationship?.mutual_count ? (
-            <p className={styles.mutual}>
-              {relationship.mutual_count} mutual{' '}
-              {relationship.mutual_count === 1 ? 'connection' : 'connections'}
-            </p>
-          ) : null}
-          <TrustChips profile={profile} />
+          {isOwn ? <CompletenessCard /> : null}
         </div>
       </div>
+
+      {!isOwn ? (
+        <RecommendSomeoneModal
+          open={recommending}
+          onClose={() => setRecommending(false)}
+          candidate={{ user_id: profile.user_id, full_name: profile.full_name }}
+        />
+      ) : null}
     </section>
   )
 }

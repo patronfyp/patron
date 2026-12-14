@@ -30,3 +30,27 @@
   letter-spacing: var(--patron-type-title-tracking);
   color: var(--patron-text-primary);
 }
+
+/* Sections stop below the top of the window when a tab jumps to them. */
+.card {
+  scroll-margin-top: 16px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon {
+  display: inline-flex;
+  font-size: 18px;
+  color: var(--patron-text-secondary);
+}
+
+.extra {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin-left: auto;
+}

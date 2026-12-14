@@ -13,6 +13,8 @@ import { api } from '@/shared/api/client'
  * @property {string | null} city
  * @property {string | null} phone - "+923001234567"
  * @property {string | null} linkedin_url
+ * @property {string | null} github_url
+ * @property {string | null} portfolio_url
  * @property {string | null} bio
  * @property {string | null} photo_url - an API path; pass it through `fileUrl` (shared/api/fileUrl.js)
  * @property {string | null} university

@@ -1,0 +1,91 @@
+/* The CV sections on a profile. --patron-* variables from config/theme.js. */
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.thumb,
+.badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--patron-radius-logo);
+  font-size: 24px;
+}
+
+.thumb {
+  width: 84px;
+  height: 64px;
+  background: var(--patron-bg-inverse);
+  color: var(--patron-accent-brand);
+}
+
+.badge {
+  width: 56px;
+  height: 44px;
+  background: var(--patron-accent-subtle);
+  color: var(--patron-accent-text);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  font: var(--patron-type-body-semibold);
+  color: var(--patron-text-primary);
+}
+
+.sub,
+.empty {
+  margin: 0;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bullets {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font: var(--patron-type-body-s);
+  color: var(--patron-text-secondary);
+}
+
+.more {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: var(--patron-type-body-s-semibold);
+  color: var(--patron-accent-text);
+  cursor: pointer;
+}
+
+.more:hover {
+  text-decoration: underline;
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--patron-accent-primary);
+  outline-offset: 2px;
+}

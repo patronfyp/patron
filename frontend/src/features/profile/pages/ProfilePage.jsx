@@ -4,15 +4,23 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuthStore } from '@/features/auth'
 
 import AboutCard from '../components/AboutCard'
-import CompletenessCard from '../components/CompletenessCard'
+import AchievementsCard from '../components/AchievementsCard'
+import CertificationsCard from '../components/CertificationsCard'
+import ConnectCard from '../components/ConnectCard'
+import CvSectionsSwitch from '../components/CvSectionsSwitch'
+import EducationCard from '../components/EducationCard'
 import ExperienceCard from '../components/ExperienceCard'
+import LanguagesCard from '../components/LanguagesCard'
 import OpenToCard from '../components/OpenToCard'
 import ProfileHeader from '../components/ProfileHeader'
 import ProfileRecommendations from '../components/ProfileRecommendations'
+import ProjectsCard from '../components/ProjectsCard'
+import SectionTabs from '../components/SectionTabs'
 import SkillsCard from '../components/SkillsCard'
+import TrustScoreCard from '../components/TrustScoreCard'
 import TrustStrip from '../components/TrustStrip'
 import VerificationCard from '../components/VerificationCard'
-import { usePublicProfile } from '../hooks/usePublicProfile'
+import { useProfilePortfolio, useProfileTrust, usePublicProfile } from '../hooks/usePublicProfile'
 
 import styles from './ProfilePage.module.css'
 
@@ -67,21 +75,60 @@ function ProfilePage() {
     )
   }
 
+  return <Profile profile={profile} isOwn={userId === currentUserId} />
+}
+
+/** The page once the profile is here: header, counts, tabs, then two columns. */
+function Profile({ profile, isOwn }) {
+  const userId = profile.user_id
+  const { data: trust } = useProfileTrust(userId)
+  const { data: portfolio } = useProfilePortfolio(userId)
+  const {
+    experience = [],
+    education = [],
+    projects = [],
+    certifications = [],
+    languages = [],
+    achievements = [],
+  } = portfolio ?? {}
+
+  // A tab only for what is on the page: your own has every section.
+  const tabs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'experience', label: 'Experience' },
+    { id: 'education', label: 'Education' },
+    { id: 'skills', label: 'Skills' },
+    (isOwn || projects.length > 0) && { id: 'projects', label: 'Projects' },
+    (isOwn || certifications.length > 0) && { id: 'certifications', label: 'Certifications' },
+    (isOwn || achievements.length > 0) && { id: 'achievements', label: 'Achievements' },
+    (isOwn || languages.length > 0) && { id: 'languages', label: 'Languages' },
+    trust?.shown?.length > 0 && { id: 'recommendations', label: 'Recommendations' },
+    { id: 'trust', label: 'Trust & Referrals' },
+  ].filter(Boolean)
+
   return (
-    <div className={styles.page}>
-      <ProfileHeader profile={profile} isOwn={userId === currentUserId} />
-      <TrustStrip profile={profile} />
+    <div className={styles.page} id="overview">
+      <ProfileHeader profile={profile} isOwn={isOwn} />
+      <TrustStrip profile={profile} isOwn={isOwn} />
+      <SectionTabs tabs={tabs} />
       <div className={styles.columns}>
         <div className={styles.main}>
-          <AboutCard bio={profile.bio} />
-          <ExperienceCard profile={profile} />
-          <ProfileRecommendations userId={userId} isOwn={userId === currentUserId} />
+          {isOwn ? <CvSectionsSwitch /> : null}
+          <AboutCard bio={profile.bio} isOwn={isOwn} />
+          <ExperienceCard profile={profile} entries={experience} isOwn={isOwn} />
+          <EducationCard profile={profile} entries={education} isOwn={isOwn} />
+          <ProjectsCard projects={projects} isOwn={isOwn} />
+          <SkillsCard skills={profile.skills} isOwn={isOwn} />
+          <CertificationsCard certifications={certifications} isOwn={isOwn} />
+          <AchievementsCard sections={achievements} isOwn={isOwn} />
+          <LanguagesCard languages={languages} isOwn={isOwn} />
+          <ProfileRecommendations userId={userId} isOwn={isOwn} />
         </div>
         <div className={styles.side}>
-          {userId === currentUserId ? <CompletenessCard /> : null}
-          <OpenToCard userId={userId} />
-          <VerificationCard profile={profile} />
-          <SkillsCard skills={profile.skills} />
+          <OpenToCard userId={userId} isOwn={isOwn} />
+          <VerificationCard profile={profile} isOwn={isOwn} />
+          <TrustScoreCard profile={profile} />
+          <ConnectCard profile={profile} isOwn={isOwn} />
         </div>
       </div>
     </div>

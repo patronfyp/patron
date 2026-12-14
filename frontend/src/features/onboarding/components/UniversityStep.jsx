@@ -1,4 +1,4 @@
-import { Col, Form, Input, Row, Select } from 'antd'
+import { Form, Select } from 'antd'
 
 import capIcon from '@/assets/icons/cap-16.svg'
 import chevronDownIcon from '@/assets/icons/chevron-down.svg'
@@ -6,6 +6,7 @@ import fileIcon from '@/assets/icons/file-18.svg'
 import mailIcon from '@/assets/icons/mail-18.svg'
 import Icon from '@/shared/components/Icon/Icon'
 
+import DegreeFields from './DegreeFields'
 import DocumentUpload from './DocumentUpload'
 import EmailCodeVerification from './EmailCodeVerification'
 import OptionCards from './OptionCards'
@@ -33,14 +34,6 @@ const UNIVERSITIES = [
 ]
 
 const UNIVERSITY_OPTIONS = UNIVERSITIES.map(({ name }) => ({ value: name, label: name }))
-
-// The backend accepts 1950 up to eight years ahead (profiles/schemas.py).
-const FIRST_YEAR = 1950
-const LAST_YEAR = new Date().getFullYear() + 8
-const GRADUATION_YEARS = Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, index) => {
-  const year = LAST_YEAR - index
-  return { value: year, label: String(year) }
-})
 
 /**
  * Step 3 - university, degree, year and how to verify it (Figma 9:203).
@@ -90,31 +83,7 @@ function UniversityStep({ defaultEmail, verifiedEmail, hasPendingDocument }) {
         />
       </Form.Item>
 
-      <Row gutter={16}>
-        <Col xs={24} sm={12}>
-          <Form.Item
-            name="degree"
-            label="Degree"
-            rules={[{ required: true, message: 'Enter your degree' }]}
-          >
-            <Input placeholder="e.g. BSc Computer Science" maxLength={150} />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item
-            name="graduation_year"
-            label="Graduation year"
-            rules={[{ required: true, message: 'Select your graduation year' }]}
-          >
-            <Select
-              showSearch
-              placeholder="Year"
-              options={GRADUATION_YEARS}
-              suffixIcon={<Icon src={chevronDownIcon} className={styles.fieldIcon} />}
-            />
-          </Form.Item>
-        </Col>
-      </Row>
+      <DegreeFields />
 
       <Form.Item
         name="verification_method"

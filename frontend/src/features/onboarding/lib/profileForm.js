@@ -9,6 +9,8 @@ export const PROFILE_FIELDS = [
   'city',
   'phone',
   'linkedin_url',
+  'github_url',
+  'portfolio_url',
   'bio',
   'university',
   'degree',
